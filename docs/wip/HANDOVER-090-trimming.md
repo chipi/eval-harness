@@ -7,8 +7,8 @@ next session does not pay to rediscover any of it.
 
 ## Now (2026-12-25)
 
-Nothing is open. Every branch named in the sections below is merged into main, the last with the pull request that
-carries this sentence; the sections are the record of how each got there, dated as written, and what one calls left
+Nothing is open. Every branch named in the sections below is merged into main (the last as #67, `51bfe627c`) and
+deleted; the sections are the record of how each got there, dated as written, and what one calls left
 was left then and has been done since.
 
 The trimming branch itself is merged: PR #58, merge commit `e603765ab` on main. Every one of the 148 operations declares its result's
@@ -224,6 +224,45 @@ list. What it is worth knowing, as background:
   0.9 is in development and is not being released.
 - **A merge is the owner's, one pull request at a time** (admin override, `gh pr merge N --merge --admin`); a go for
   one pull request does not carry to the next.
+- **The real-catalog browser test is part of CI's `budget` job** (`make browser-real-check`, after `budget-check`). It
+  is the one gate that reads this repository's own goal pages in a browser; a change to a chart or a catalog page is
+  run against it locally before a push (`tests/test_catalog_real_browser.py --catalog .build/budget-catalog`).
+- **The MBP is often loaded by other projects' test runs** (a load average over 100 on 2026-12-25): a local browser
+  test that times out on a page load there says nothing about the code. Run it again, or read CI's clean runner.
+
+### The repository after the housekeeping of 2026-12-25
+
+- **Main** is `51bfe627c`, green on all 25 checks, with pull requests #58 to #67 merged. The pull request that carries
+  this section changes this file only.
+- **Branches on GitHub:** `main`, and five that hold work main does not have and were left as they are:
+  `mbpp-code` (the draft pull request #9, the MBPP+ experiment, October), `fleet/r4-oldcode`,
+  `fleet/triage-delim-r5`, `harness-upgrade-guide` and `next-experiments-r2` (no pull request). Twenty branches whose
+  pull requests are merged were deleted, each checked first: fully on main, or equal to its merged pull request's head.
+- **Checkouts on the MBP:** `~/Projects/eval-harness-090-trimming` (where this work was done; on main, clean) and
+  `~/Projects/eval-harness` (on `fix/macos-portability`, which is on main, with an untracked `docs/wip/` that this
+  work did not touch). The session's scratch worktrees are removed.
+- **Outside the repository:** the summary cup's two key files in the owner's home folder on the MBP.
+
+### Where the ground is thin
+
+Observations from the review, none of them started and none of them a plan: the owner chooses what, if anything,
+becomes work.
+
+- **The install pin on main names a tag that does not exist yet.** The READMEs, the guide and tutorial 1 pin
+  `@v0.9.0`; the newest tag is `v0.8.3`. The published site and docs pin `v0.8.3` and work. A reader of main on GitHub
+  who copies the install line gets an error until 0.9.0 is tagged.
+- **Some first reads of this repository's own data are slow.** In the dev traces of 2026-12-25, a cold
+  `GET /api/v1/systems` took about 20 s, `GET /api/v1/arms` 12 to 16 s and the MCP `check` tool 17 to 21 s: the same
+  kind of repeated reading the `090-perf` work removed from two other paths.
+- **The docs gate reads commands in code spans, not names in running text.** Most of the roughly 200 doc corrections
+  of this review were one-word command names in prose, which `check_commands.py` does not see.
+- **The docs' statistical and behavioural claims were mostly not traced to code.** The reviewers checked commands,
+  flags, names, statuses and counts; what the paired tests, the look levels and the recommendation rules are said to
+  do was read, not verified.
+- **No newcomer run has exercised `evh scorer validate`.** It needs people's ratings, and the scenario has none: every
+  judged number of every scenario run is labelled unvalidated.
+- **Published example prices drift from the bill.** The proxy billed mistral-small at about 1.6 times the price the
+  examples publish, so a dry run's estimate starts low.
 
 ## Where the branch stood
 
