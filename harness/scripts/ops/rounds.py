@@ -509,7 +509,7 @@ OPS = (
            "reason": {"type": "string", "default": "", "description": "why the --retire arms are dropped"},
            "budget_usd": {"type": "number", "description": "what the round may spend"},
            "reference": {"type": "string", "description": "the reference whose promoted baseline the round starts from, when the goal has one per reference on the dataset (ADR-0031; \"\" for none); default: the latest promoted"},
-           "baseline": {"type": "string", "description": "the run the round starts from, by its system id (its latest measured run on --dataset) or its run id; default: the dataset's promoted baseline. What `pair-test --round` and `rounds` read the round's arms against"},
+           "baseline": {"type": "string", "description": "the run the round starts from, by its system id (its latest measured run on --dataset) or its run id; default: the dataset's promoted baseline. What `evh stats pair --round` and `evh round evidence` read the round's arms against"},
        }),
     Op("round-carry", "decision", "carry an arm of an earlier round, or a system already measured on the dataset, into the open round, unchanged",
        "POST", "/goals/{goal}/rounds/{round}/carry", "evaluation_harness.rounds:carry_body",

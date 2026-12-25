@@ -162,4 +162,24 @@ for line in ("check --env", "init", "self-test", "capture scrub", "skills"):
     code, out = evh(*line.split(), "--help")
     check(f"`evh {line}` takes --json", code == 0 and "--json" in out, out[-300:])
 
+# A reader that closes the pipe early (`evh … | head`) ends the command quietly: no traceback, exit 141 (as a
+# program killed by SIGPIPE reports). It ended in a 45-line traceback and exit 70 (the newcomer run, 2026-12-25).
+piped = subprocess.Popen(
+    [sys.executable, str(HARNESS / "scripts" / "cli.py"), "docs", "runbook", "--print"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+    encoding="utf-8",
+)
+assert piped.stdout is not None and piped.stderr is not None
+first = piped.stdout.readline()
+piped.stdout.close()
+err = piped.stderr.read()
+code = piped.wait(timeout=60)
+check(
+    "a closed pipe ends the command quietly: its first line was read, no traceback, exit 141",
+    bool(first.strip()) and code == 141 and "Traceback" not in err and "BrokenPipe" not in err,
+    (code, err[-300:]),
+)
+
 sys.exit(summary())

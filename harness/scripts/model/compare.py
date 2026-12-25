@@ -329,6 +329,12 @@ def _warnings(ctx: dict) -> list:
             "against its own outputs, so every other arm reads as worse. Compare the others to each "
             "other with another baseline."
         )
+    for a in series:
+        if a != ctx["baseline"] and A.describe(a).get("wrote_reference"):
+            w.append(
+                f"{_label(a)} wrote the reference these arms are scored against: it is graded against its own "
+                "outputs, so it reads as better than every other arm. Read the others against each other."
+            )
     hashes = {a: A.input_hashes(a) for a in series}
     base_h = hashes.get(ctx["baseline"], {})
     for a, h in hashes.items():

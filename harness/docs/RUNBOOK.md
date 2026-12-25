@@ -2451,6 +2451,7 @@ Every command, `make` target and `evh` subcommand, for scripts and CI that branc
 | `70` | an error nothing caught: a traceback on stderr, from the harness or the project's own code (an adapter, a scorer) | `evh` |
 | `75` | a server could not be reached: nothing is wrong with the command; run it again later and it resumes | `evh run create` |
 | `130` | interrupted (Ctrl-C) | `evh` |
+| `141` | the reader of its output closed the pipe (`evh … \| head`); nothing more is written and there is no traceback | `evh` |
 
 Each number has one meaning, so a script or an agent branches on it without reading the text.
 In a checkout, `make` runs the same scripts but exits `2` for any failed target; the script's

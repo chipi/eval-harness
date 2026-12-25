@@ -302,6 +302,9 @@ evh round open brief_summary --dataset briefs_v1 --from r1 \
     --change "briefs_mistral_small_v2: the prompt asks for the news and its key facts, at most 25 words, as plain text" \
     --keep briefs_mistral_small_v1,briefs_opus_v1 \
     --retire briefs_lead1_v1 --reason "<why it is dropped>" --budget-usd 0.05
+# Retiring `briefs_lead1_v1` takes it out of the round's line-up and of what the goal may recommend, even where it
+# scores highest (the first sentence led on ROUGE-L in the 2026-12-25 run): the goal's answer is then the best arm still
+# in play. Say in the reason why a leader is dropped (no model, so not a candidate to ship), or keep it.
 # In a round with --budget-usd a new arm must declare a price, or its run is refused (not-configured): a local model too,
 # with usd_per_mtok_in: 0 and usd_per_mtok_out: 0 in its params (0 is a price). The `lead` and `hf` providers are the
 # project's own, so they need it; the bundled `echo` does not.

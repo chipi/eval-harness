@@ -582,4 +582,15 @@ check(
     sorted(seen_table),
 )
 
+# The harness's own judged measures are higher-is-better by what they are: `evh check` asked a project to declare a
+# direction for judge_score_unvalidated, a measure the harness itself writes (the newcomer run, 2026-12-25).
+check(
+    "a judged measure's direction is known by its name, not assumed",
+    all(
+        _runs.direction_source(m, goals={}) == ("higher", "the name table")
+        for m in ("judge_score", "judge_score_unvalidated", "judge_won", "judge_won_unvalidated")
+    ),
+    [_runs.direction_source(m, goals={}) for m in ("judge_score", "judge_score_unvalidated")],
+)
+
 sys.exit(summary())

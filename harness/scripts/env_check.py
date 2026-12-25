@@ -194,7 +194,15 @@ def facts() -> dict[str, Any]:
         for name in ready[role]
         if _providers.route({"provider": name, "model": "-"}, role).key == _providers.NO_KEY
     }
-    any_key = any((role, name) not in local for role in ready for name in ready[role])
+    key_rows = {"arm": _key_file_rows(named, "arm"), "judge": _key_file_rows(named_judges, "judge")}
+    # A key a system's or a judge's own key_file holds is a usable credential too: a project whose every hosted system
+    # names one read "No usable credential" while its runs were billed (the newcomer run, 2026-12-25).
+    in_files = any(
+        r.get("variable", "").endswith("KEY") and r.get("state") != "not set"
+        for rows in key_rows.values()
+        for r in rows
+    )
+    any_key = in_files or any((role, name) not in local for role in ready for name in ready[role])
     cap = env_float("EVAL_MAX_COST_USD")
     # Only a failure when it can actually cost something. A fresh drop-in with no keys runs `provider: echo` offline,
     # where a cap is moot: failing there would train people to ignore this command.
@@ -213,7 +221,7 @@ def facts() -> dict[str, Any]:
         "files_read": list(dict.fromkeys(files)),
         "providers": table,
         "can_call": ready,
-        "key_files": {"arm": _key_file_rows(named, "arm"), "judge": _key_file_rows(named_judges, "judge")},
+        "key_files": key_rows,
         "local": sorted({n for _r, n in local}),
         "any_key": any_key,
         "example_route": _example_route(),
@@ -275,7 +283,17 @@ def say(f: dict[str, Any]) -> str:
             if v["judges"].startswith(_providers.JUDGE_PREFIX):  # removed in 0.9.0: said with what to do
                 out.append(f"  {_providers.removed_judge_var_said(_providers.JUDGE_PREFIX + v['variable'])}")
     for role, label in (("arm", "arms"), ("judge", "judges")):
-        out.append(f"  {label} can call: {', '.join(f['can_call'][role]) or 'none'}")
+        through = sum(
+            1
+            for r in f["key_files"][role]
+            if r.get("variable", "").endswith("KEY") and r.get("state") != "not set"
+        )
+        own = (
+            f" (with the shell's and .env's keys; {through} more through a key_file, below)"
+            if through
+            else ""
+        )
+        out.append(f"  {label} can call: {', '.join(f['can_call'][role]) or 'none'}{own}")
     for role in ("arm", "judge"):
         if f["key_files"][role]:
             out += _say_key_files(f["key_files"][role], role)

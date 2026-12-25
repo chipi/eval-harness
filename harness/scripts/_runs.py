@@ -329,6 +329,8 @@ def goal_datasets(goal: dict) -> list[str]:
 #: What `direction_source` names for a measure nothing speaks for: no goal, no run, no name in the name table. It is read
 #: as higher-is-better (a result never moves for it) and `assumed_note` says so wherever a ranking rests on it.
 ASSUMED = "the default (nothing declares it)"
+#: The measures the harness's own judging writes (`evh scorer judge`, a blind sheet): a score or a win, higher is better.
+JUDGED = frozenset({"judge_score", "judge_score_unvalidated", "judge_won", "judge_won_unvalidated"})
 
 
 def assumed_note(metric: str, source: str, covers: Iterable[str] = ()) -> str | None:
@@ -424,6 +426,8 @@ def direction_source(
         return "neutral", "the runs' kinds" if kind else "the name table"
     if lower_is_better(metric):
         return "lower", "the name table"
+    if metric in JUDGED:
+        return "higher", "the name table"
     return "higher", ASSUMED
 
 
