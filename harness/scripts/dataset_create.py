@@ -931,6 +931,14 @@ def body(
             "bad-argument",
         )
 
+    if limit is not None and (manifest or source or update_fields or lineage_only):
+        die(
+            "--limit takes the first files of --source-dir: not with --manifest, --source, --update-fields or "
+            "--lineage-only"
+            + (" (a table source takes one in its query: --query '{\"limit\": 20, ...}')" if source else ""),
+            "bad-argument",
+        )
+
     if lineage_only:
         return _lineage_only(
             dataset_id, from_, out, previous, fset, update_fields, fields, manifest, source, force

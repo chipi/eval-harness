@@ -277,13 +277,29 @@ def run_system(
     return r.returncode, paid, runs
 
 
+def cluster_of(goal: str, s: dict[str, Any], dataset: str) -> str | None:
+    """The item field the study's tests on `dataset` count related items by: the goal's `cluster:` for it, else for the
+    study's own dataset (a test set the goal lists without one holds the same kind of items, often the other side of one
+    split). None: item by item."""
+    from evaluation_harness import _common  # noqa: PLC0415
+
+    doc = _common.load_goals().get(goal) or {}
+    return _common.goal_cluster(doc, dataset) or _common.goal_cluster(doc, str(s["dataset"]))
+
+
 def compare(
-    dataset: str, a: str, b: str, metric: str, lower: bool, margin: float | None = None
+    dataset: str,
+    a: str,
+    b: str,
+    metric: str,
+    lower: bool,
+    margin: float | None = None,
+    cluster: str | None = None,
 ) -> dict[str, Any]:
     """`pair-test` of two arms on the dataset (nominal: a study's p values are research): its values, or
     {"error"} when it refuses."""
     try:
-        return pair_test(dataset, a, b, metric, lower, margin)
+        return pair_test(dataset, a, b, metric, lower, margin, cluster=cluster)
     except Problem as exc:
         return {"error": f"ERROR ({exc.kind}): {exc}"}
 
@@ -296,6 +312,7 @@ def pair_test(
     lower: bool,
     margin: float | None = None,
     look_level: float | None = None,
+    cluster: str | None = None,
 ) -> dict[str, Any]:
     """The `stats-pair` operation's answer, in this process; the model's refusal (`Problem`) is raised."""
     from evaluation_harness import ops  # noqa: PLC0415
@@ -305,6 +322,8 @@ def pair_test(
         inputs["margin"] = margin
     if look_level is not None:
         inputs["look_level"] = look_level
+    if cluster is not None:
+        inputs["cluster"] = cluster
     return ops.OPS["stats-pair"].call(dataset=dataset, **inputs)
 
 
@@ -411,17 +430,18 @@ def trial(
         return append(goal, sid, line)
     acc = s.get("accept") or {}
     margin = acc.get("margin") if isinstance(acc, dict) else None
-    vs_best = compare(s["dataset"], cid, best_cid, metric, lower)
+    cluster = cluster_of(goal, s, s["dataset"])
+    vs_best = compare(s["dataset"], cid, best_cid, metric, lower, cluster=cluster)
     vs_best["mean_b"] = _mean(list(_runs_of(s["dataset"], best_cid)), metric)
     vs_base = (
-        compare(s["dataset"], cid, base_cid, metric, lower, margin if margin is not None else None)
+        compare(s["dataset"], cid, base_cid, metric, lower, margin, cluster)
         if base_cid != best_cid or margin is not None
         else vs_best
     )
     limits = []
     for lim in s.get("limits") or []:
         lo = lim.get("direction") == "lower"
-        v = compare(s["dataset"], cid, base_cid, str(lim["metric"]), lo)
+        v = compare(s["dataset"], cid, base_cid, str(lim["metric"]), lo, cluster=cluster)
         if v.get("error"):
             limits.append({**lim, "error": v["error"]})
             continue

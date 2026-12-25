@@ -13,6 +13,7 @@ level).
 
 import math
 import random
+import statistics
 import sys
 from pathlib import Path
 
@@ -155,6 +156,18 @@ check(
     and stats.detectable_margin(0.01, 29)
     > stats.detectable_margin(0.01, 3)
     > stats.detectable_margin(0.01, 1),
+)
+# A bootstrap-t is held to half the level (0.0125), and Holm's first step divides that: a margin worked out at 0.025 was
+# shown 71% of the time, not 80%. A group with one is told the margin its strictest test can show.
+ses = [se for v in (bin_v, cont_v) if (se := stats.paired_se(v, lead_v))]
+check(
+    "the detectable margin is worked out at the level the group's tests are held to",
+    d["detectable"] is not None
+    and abs(
+        d["detectable"] - stats.detectable_margin(statistics.median(ses), 2, level=stats.NONINF_LEVEL / 2)
+    )
+    < 1e-9,
+    (d["detectable"], ses),
 )
 check(
     "decide says what margin this group can detect, beside the goal's",

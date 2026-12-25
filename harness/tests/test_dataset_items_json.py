@@ -275,6 +275,17 @@ check(
 )
 r = create("ex_v5", "--manifest", "m.csv", "--exclude", "x")
 check("exclude: with --manifest is refused", r.returncode != 0 and "--exclude" in out(r), out(r)[-300:])
+# `--limit 20` beside a source was ignored without a word, and all 100 items frozen (2026-12-25).
+for name, args in (
+    ("--manifest", ("--manifest", "m.csv")),
+    ("--source", ("--source", "folder", "--query", '{"path": "tree"}')),
+):
+    r = create("lim_v1", *args, "--limit", "1")
+    check(
+        f"limit: with {name} is refused, nothing written",
+        r.returncode != 0 and "--limit" in out(r) and not exists("lim_v1"),
+        out(r)[-300:],
+    )
 
 # ── --update-fields --fields-from-item: the frozen items' own bytes ─────────────────────────────────────────
 fieldset(

@@ -686,7 +686,9 @@ def _detectable(
         )
     ]
     if ses and tests:
-        detectable = stats.detectable_margin(statistics.median(ses), len(tests))
+        # At the level the strictest of them is held to: a bootstrap-t's is half of Tango's.
+        level = min(t["level"] for t in tests.values())
+        detectable = stats.detectable_margin(statistics.median(ses), len(tests), level=level)
         unit = "clusters" if clusters is not None else "items"
         n_units = max((t.get("units") or 0) for t in tests.values())
         why.append(

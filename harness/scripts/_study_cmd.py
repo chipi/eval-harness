@@ -312,19 +312,21 @@ def confirm_body(
     )
 
 
-def cannot_show(n: int, reach: float | None, level: float, rule: str, margin: float) -> str:
-    """Why `n` test items cannot confirm at this look, and how many can: the refusal's reason, in numbers (5 items of a 20-item
+def cannot_show(
+    n: int, reach: float | None, level: float, rule: str, margin: float, unit: str = "items"
+) -> str:
+    """Why `n` test items (or clusters of them, `unit`) cannot confirm at this look, and how many can: the refusal's reason, in numbers (5 items of a 20-item
     dataset split 0.4 are refused, and the message must say how many are enough)."""
     from evaluation_harness import stats  # noqa: PLC0415
 
     least = stats.least_items(level, rule, margin)
     best = f"reach p {reach:.4g} at best" if reach is not None else "are too few for this rule"
     need = (
-        f"this look needs at least {least} items ({level:.4%}); a later look has a lower level and needs more"
+        f"this look needs at least {least} {unit} ({level:.4%}); a later look has a lower level and needs more"
         if least
-        else f"no number of items reaches {level:.4%}"
+        else f"no number of {unit} reaches {level:.4%}"
     )
-    return f"{n} test items {best}; {need}."
+    return f"{n} test {unit} {best}; {need}."
 
 
 def _trial_to_confirm(
@@ -448,7 +450,7 @@ def _confirm(
     override_no_evidence: bool,
     require_named: Any,
 ) -> dict[str, Any]:
-    from evaluation_harness import _looks, stats  # noqa: PLC0415
+    from evaluation_harness import _common, _looks, stats  # noqa: PLC0415
 
     goal, sid = model_studies.resolve(study)
     s, st = model_studies.spec(goal, sid), model_studies.state(goal, sid)
@@ -463,10 +465,16 @@ def _confirm(
     if rule == "noninferiority" and limit is None:
         die("--rule noninferiority needs a margin (--margin, or accept.margin in the spec)", "bad-argument")
     items, excluded = _unseen_items(goal, s, test)
+    # Related items are one piece of evidence: what a look can show is counted in clusters, as its test will be.
+    cluster = _study.cluster_of(goal, s, test)
+    n, unit = len(items), "items"
+    if cluster:
+        n = len(stats.clustered(dict.fromkeys(items, 0.0), _common.item_clusters(test, cluster))[0])
+        unit = f"clusters of {cluster}"
     trial_cid, base_cid = t["system_id"], st["baseline"]
     on = f"-on-{test}"
     k = _looks.key(test, trial_cid + on, base_cid + on, metric, rule)
-    reach = stats.min_attainable_p_one_sided(n=len(items), rule=rule, margin=limit or 0.0)
+    reach = stats.min_attainable_p_one_sided(n=n, rule=rule, margin=limit or 0.0)
     number, reused = _looks.next_number(test, k)
     level = _looks.level(number)
     can = reach is not None and reach <= level
@@ -475,12 +483,13 @@ def _confirm(
     )
     _events.say(
         f"  {len(items)} test item(s) ({excluded} left out: in the validation set or shown to a sampler)"
+        + (f", counted as {n} {unit}" if cluster else "")
     )
-    _events.say(f"  look {number}{' (the same question: reused)' if reused else ''}, one-sided at {level:.4%}; these items "
+    _events.say(f"  look {number}{' (the same question: reused)' if reused else ''}, one-sided at {level:.4%}; these {unit} "
           + (f"reach p {reach:.4g} at best" if reach is not None else "are too few for the test (under 100)")
           + ("" if can else ": they cannot show it"))  # fmt: skip
     if not can:
-        _events.say("  " + cannot_show(len(items), reach, level, rule, limit or 0.0))
+        _events.say("  " + cannot_show(n, reach, level, rule, limit or 0.0, unit))
     if dry_run:  # decides nothing: names nobody
         return {
             "dry_run": {"items": len(items), "look": number, "level": level, "can_reach": can},
@@ -489,7 +498,7 @@ def _confirm(
     who = require_named("evh study confirm")
     if not can and not override_no_evidence:
         die(
-            f"the test items could never show it. {cannot_show(len(items), reach, level, rule, limit or 0.0)}\n"
+            f"the test items could never show it. {cannot_show(n, reach, level, rule, limit or 0.0, unit)}\n"
             "  Either add fresh items (a split of a larger dataset), or pass --override-no-evidence: a person's call "
             "(an agent is refused) that reads the test side anyway, spends this look, and ends 'inconclusive' whatever "
             "it finds.",
@@ -508,7 +517,7 @@ def _confirm(
         _open_sealed(test, [trial_cid, base_cid], look, who, f"study-confirm {goal}/{sid} trial {t['k']}")
     runs = _run_both((trial_cid, base_cid), test=test, goal=goal, s=s, ids_file=ids_file)
     try:
-        v = _study.pair_test(test, trial_cid, base_cid, metric, lower, limit, float(level))
+        v = _study.pair_test(test, trial_cid, base_cid, metric, lower, limit, float(level), cluster)
     except Problem as exc:
         die(f"pair-test refused: ERROR ({exc.kind}): {exc}", "failed")
     lv = v.get("look") or {}
