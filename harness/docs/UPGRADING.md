@@ -76,7 +76,8 @@ verdict reads another baseline). This section lists what moves a result or stops
   no value) was read as no cap, and with no cap a paid run spends without a limit. It is now refused (`not-configured`), naming
   the variable. Give it an amount (`0` spends nothing), or remove the line for no cap. A script that blanked it to clear an
   inherited cap unsets it instead (`env -u EVAL_MAX_COST_USD`, `unset EVAL_MAX_COST_USD`). Other variables read blank as unset,
-  as before.
+  as before, `EVAL_JUDGE_MAX_COST_USD` among them: a blank one falls back to the scorer's `cost_cap_usd` or
+  `EVAL_MAX_COST_USD`, and `evh scorer judge` refuses a paid pass with none of the three, so a judge never runs uncapped.
 - **A promotion over a guard is refused.** `evh run promote` and `evh round close --promote` refuse (`not-allowed`) an arm that
   the goal's `success_criteria.axes` limits rule out, which the goal page already showed as out and a round could promote. Inside
   a round the limit `baseline` is the round's baseline (`evh round open --baseline`, or the promoted one when it opened). A refused
