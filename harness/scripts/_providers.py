@@ -25,7 +25,9 @@ expanded) its credentials come from. For a call by that system the provider's ke
 nowhere else: a file that lacks the key variable is refused (`not-configured`, naming the file and the variable) and the
 shell's and .env's key is never used in its place. The address (`LITELLM_BASE_URL`, ...) is
 taken from the file first, then the system's `base_url`, the shell and .env as for any system. A file that cannot be
-read is refused (`check_key_file`, and `problems` for any caller) before a call is made. A project adapter that calls
+read, or that is not a regular file of the user's own closed to everyone else (`_common.read_key_file`), is refused
+(`check_key_file`, and `problems` for any caller) before a call is made. EVH_KEY_FILE names one for every system and
+judge that names none (`key_file_named`). A project adapter that calls
 `complete` with the system's params gets the same.
 
 A 401 or a 403 is the key's, not the item's: `complete` stops the run there (`_refused_key`), naming the variable.
@@ -163,23 +165,48 @@ def identity_params(params: dict[str, Any]) -> dict[str, Any]:
 KeyFile = tuple[str, dict[str, str]]
 
 
-def key_file_of(params: dict[str, Any]) -> KeyFile | None:
-    """The key file `params` name, read; None when they name none or it cannot be read (`key_file_problem` says why)."""
-    if params.get("key_file") is None:
-        return None
+#: The setting that names a key file for every system and judge that names none: an absolute path (`~` expanded), never
+#: a key, so a key is never exported into a shell (the operator's rule, 2026-12-26). A system's own `key_file` outranks it.
+KEY_FILE_VAR = "EVH_KEY_FILE"
+
+
+def key_file_named(params: dict[str, Any]) -> tuple[Any, str] | None:
+    """(the key file a call with `params` reads its credentials from, as written; the param or setting that named it):
+    the system's own `key_file`, else EVH_KEY_FILE; None when neither names one."""
+    if params.get("key_file") is not None:
+        return params["key_file"], "key_file"
+    if os.environ.get(KEY_FILE_VAR):
+        return os.environ[KEY_FILE_VAR], KEY_FILE_VAR
+    return None
+
+
+def _read_named(params: dict[str, Any]) -> tuple[dict[str, str] | None, str | None]:
     from evaluation_harness._common import read_key_file  # noqa: PLC0415
 
-    found, _why = read_key_file(params["key_file"])
-    return (str(params["key_file"]), found) if found is not None else None
+    value, name = key_file_named(params) or (None, "key_file")
+    if name == KEY_FILE_VAR and not os.path.isabs(os.path.expanduser(str(value))):
+        return (
+            None,
+            f"{KEY_FILE_VAR} {value} cannot be read: it must be an absolute path (to the file, never the key)",
+        )
+    return read_key_file(value, name)
+
+
+def key_file_of(params: dict[str, Any]) -> KeyFile | None:
+    """The key file `params` name (else EVH_KEY_FILE's), read; None when none is named or it cannot be read
+    (`key_file_problem` says why)."""
+    named = key_file_named(params)
+    if named is None:
+        return None
+    found, _why = _read_named(params)
+    return (str(named[0]), found) if found is not None else None
 
 
 def key_file_problem(params: dict[str, Any]) -> str | None:
-    """Why the `key_file` `params` name cannot be used, None when they name none or it can."""
-    if params.get("key_file") is None:
+    """Why the key file `params` name (else EVH_KEY_FILE's) cannot be used, None when none is named or it can."""
+    if key_file_named(params) is None:
         return None
-    from evaluation_harness._common import read_key_file  # noqa: PLC0415
-
-    return read_key_file(params["key_file"])[1]
+    return _read_named(params)[1]
 
 
 def _not_in_file(path: str, var: str) -> str:
@@ -192,8 +219,9 @@ def _not_in_file(path: str, var: str) -> str:
 def check_key_file(params: dict[str, Any], system_id: str, role: str = "arm") -> None:
     """Before a system's first call: a `key_file` that cannot be read, or that lacks the provider's key, is refused
     (`not-configured`), naming the file, the variable and the system; one inside the project and not ignored by git is
-    warned about, since a key file that is committed is a key that is leaked."""
-    if params.get("key_file") is None:
+    warned about, since a key file that is committed is a key that is leaked. EVH_KEY_FILE's file is checked the same."""
+    named = key_file_named(params)
+    if named is None:
         return
     from evaluation_harness._common import die  # noqa: PLC0415
 
@@ -201,22 +229,21 @@ def check_key_file(params: dict[str, Any], system_id: str, role: str = "arm") ->
         die(f"system {system_id}: {why}; nothing was called", "not-configured")
     if params.get("provider") in SPECS and not route(params, role).key:
         var = str(params.get("api_key_env") or SPECS[params["provider"]].key_env)
-        die(
-            f"system {system_id}: {_not_in_file(str(params['key_file']), var)}; nothing was called",
-            "not-configured",
-        )
+        die(f"system {system_id}: {_not_in_file(str(named[0]), var)}; nothing was called", "not-configured")
     warn_key_file_uncovered(params, f"system {system_id}")
 
 
 def warn_key_file_uncovered(params: dict[str, Any], who: str) -> None:
-    """A WARNING when the `key_file` `params` name is inside the project, in a git checkout and not ignored."""
-    if params.get("key_file") is None:
+    """A WARNING when the key file `params` name (else EVH_KEY_FILE's) is inside the project, in a git checkout and
+    not ignored."""
+    named = key_file_named(params)
+    if named is None or not isinstance(named[0], str):
         return
     from evaluation_harness._common import key_file_uncovered  # noqa: PLC0415
 
-    if key_file_uncovered(params["key_file"]):
+    if key_file_uncovered(named[0]):
         _events.say(
-            f"  WARNING: {who}: key_file {params['key_file']} is inside the project and git does not "
+            f"  WARNING: {who}: {named[1]} {named[0]} is inside the project and git does not "
             "ignore it. A key file must not be committed: add it to .gitignore, or keep it outside the project."
         )
 
@@ -227,7 +254,7 @@ def removed_judge_vars(params: dict[str, Any], role: str) -> list[str]:
     runs on. [] for an arm, a judge with a `key_file`, or an unknown provider. A guard for whoever upgrades, not an old
     reader: the variable is never read as a key."""
     provider = params.get("provider")
-    if role != "judge" or params.get("key_file") is not None or provider not in SPECS:
+    if role != "judge" or key_file_named(params) is not None or provider not in SPECS:
         return []
     spec = SPECS[provider]
     names = [str(params.get("api_key_env") or spec.key_env)]

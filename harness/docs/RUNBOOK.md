@@ -2542,8 +2542,10 @@ worked then can stop now**: add the key to the file, or drop the `key_file`). Th
 `OPENAI_BASE_URL`, ...) is taken from the file, then the system's `base_url`, the exported environment and
 `.env`. A key file from the homelab carries `LITELLM_BASE_URL` beside `LITELLM_API_KEY`, and `LITELLM_BASE_URL`
 is the one address variable the harness reads for the `litellm` provider; a key file that lacks it needs the
-system's `base_url`. A `key_file` that is missing, is not a file or cannot
-be read is refused (`not-configured`) before any call, naming the file and the system; one inside the project and
+system's `base_url`. A `key_file` that is missing, is not a regular file (a symbolic link is not followed), is open to
+the group or to others (its mode must be `600` or `400`), is owned by another user, is over 4,096 bytes, is not ASCII or
+cannot be read is refused (`not-configured`) before any call, naming the file and the system (**0.9.0**: before, any
+readable file was read; `chmod 600` a key file that is refused for its mode); one inside the project and
 not gitignored is warned about, since a key file must not be committed (keep it outside the project, or ignore
 it). `evh check --env` lists the key files read and, per system and key, where it comes from (`key_file keys/a.env`,
 `shell`, `.env`) and, for a key the file lacks, `not in key_file keys/a.env`; it lists judges that name one
@@ -2553,6 +2555,12 @@ the file does not hold is followed by `(FILE: VAR is not in the file)`. A key's 
 path is recorded in the system's params and is not part of any fingerprint (where a key is kept is not what was
 measured). A project adapter that calls the bundled providers (`_providers.complete(prompt, params, role="arm",
 ...)`) with the system's params gets the same; one that reads `os.environ` itself does not see `key_file`.
+
+**One key file for every system** (0.9.0). `EVH_KEY_FILE=PATH`, an absolute path (`~` expanded) and never a key, is the
+key file of every system and judge that names no `key_file` of its own: their keys are read from it alone, as from a
+`key_file`, with the same checks, and `evh check --env` lists them under it. So a key is never exported into a shell or
+sourced from a file: name the file, and the harness reads it. A system's or judge's own `key_file` outranks it, so a judge
+that must run on its own key and budget keeps naming its file.
 
 | Variable | What it does |
 |---|---|
@@ -2564,6 +2572,7 @@ measured). A project adapter that calls the bundled providers (`_providers.compl
 | `EVAL_STORE_READONLY` | `1`: open the project's database read-only (a release is; a folder that is not writable does it without this); a write is refused, never made |
 | any of these | `evh check --env` says where each set variable came from ((.env), (shell), (shell, over .env)) |
 | `EVAL_GOALS_DIR` | read goals here instead of `<data>/goals`, relative to the project (for goals kept outside the data root) |
+| `EVH_KEY_FILE` | the key file (an absolute path, never a key) of every system and judge that names no `key_file` (above) |
 | `EVAL_MAX_COST_USD` | the most one command spends, every pass of `--repeat` together, as far as a cost is known (a call with no bill and no declared price is not counted); the run stops, keeps its results, resumes; 0 runs only a system known to be free (provider echo, a recorded arm, or both prices declared 0) |
 | `EVAL_MAX_RETRIES`, `EVAL_RETRY_MAX_DELAY` | retries around every provider call, the only layer that retries (the SDK clients do not): 8 attempts, a 60 s backoff cap by default (`evh check --env` prints the values in force) |
 | `EVAL_BUILD_REF` | the identity of the system under test (default: the git SHA) |

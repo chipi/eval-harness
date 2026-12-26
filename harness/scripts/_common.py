@@ -10,11 +10,13 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
+import errno
 import functools
 import hashlib
 import json
 import os
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -152,8 +154,13 @@ def dotenv_pairs(path: Path) -> list[tuple[str, str]]:
     """The (name, value) lines of a `.env` file, as load_dotenv reads them; [] when there is none."""
     if not path.is_file():
         return []
+    return dotenv_lines(path.read_text(encoding="utf-8"))
+
+
+def dotenv_lines(text: str) -> list[tuple[str, str]]:
+    """The (name, value) lines of a `.env` file's text."""
     out = []
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
@@ -178,20 +185,55 @@ def key_file_path(value: str) -> Path:
     return (project_root() / Path(value).expanduser()).resolve()
 
 
-def read_key_file(value: Any) -> tuple[dict[str, str] | None, str | None]:
+#: A key file holds a few lines; one larger than this is not a key file.
+KEY_FILE_BYTES = 4096
+
+
+def read_key_file(value: Any, name: str = "key_file") -> tuple[dict[str, str] | None, str | None]:
     """(the variables of the dotenv-format file a system's `key_file` names, None) or (None, why it cannot be read).
-    The why names the file as written and never a line of it."""
+    Refused unless it is a regular file (a symbolic link is not followed: it could be pointed anywhere), owned by the user
+    running the command, closed to the group and to others, at most KEY_FILE_BYTES, and ASCII: a key file anyone else can
+    read or swap is a key anyone else holds. The why names the file as written (`name`: the param or the setting it came
+    from) and never a line of it."""
     if not isinstance(value, str) or not value.strip():
-        return None, f"key_file must be a path, as a string; got {value!r}"
-    path = key_file_path(value)
-    if not path.exists():
-        return None, f"key_file {value} cannot be read: no such file ({path})"
-    if not path.is_file():
-        return None, f"key_file {value} cannot be read: it is not a file ({path})"
+        return None, f"{name} must be a path, as a string; got {value!r}"
+    path = project_root() / Path(value).expanduser()
+
+    def refused(why: str) -> tuple[None, str]:
+        return None, f"{name} {value} cannot be read: {why} ({path})"
+
     try:
-        return dict(dotenv_pairs(path)), None
-    except (OSError, UnicodeDecodeError) as exc:
-        return None, f"key_file {value} cannot be read: {type(exc).__name__} ({path})"
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except FileNotFoundError:
+        return refused("no such file")
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            return refused("it is a symbolic link; name the file itself")
+        return refused(type(exc).__name__)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return refused("it is not a file")
+        if os.name == "posix":
+            if st.st_mode & 0o077:
+                return refused(
+                    f"its mode is {st.st_mode & 0o777:04o}, open to the group or others; chmod 600 it"
+                )
+            if st.st_uid != os.geteuid():
+                return refused("it is owned by another user")
+        raw = b""
+        while chunk := os.read(fd, KEY_FILE_BYTES + 1 - len(raw)):
+            raw += chunk
+            if len(raw) > KEY_FILE_BYTES:
+                return refused(f"it is over {KEY_FILE_BYTES} bytes, larger than a key file")
+    except OSError as exc:
+        return refused(type(exc).__name__)
+    finally:
+        os.close(fd)
+    try:
+        return dict(dotenv_lines(raw.decode("ascii"))), None
+    except UnicodeDecodeError:
+        return refused("it is not ASCII")
 
 
 def key_file_uncovered(value: str) -> bool:
