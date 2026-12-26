@@ -2554,7 +2554,10 @@ named the same way (the file, `shell`, `.env`, `system's base_url param`, or `de
 the file does not hold is followed by `(FILE: VAR is not in the file)`. A key's value is never printed or recorded; the
 path is recorded in the system's params and is not part of any fingerprint (where a key is kept is not what was
 measured). A project adapter that calls the bundled providers (`_providers.complete(prompt, params, role="arm",
-...)`) with the system's params gets the same; one that reads `os.environ` itself does not see `key_file`.
+...)`) with the system's params gets the same. One that calls its model itself reads the file through
+`credentials(params)` (`from evaluation_harness.adapter import credentials`): the file's variables by their own names,
+checked the same way, `{}` when no file is named (**0.9.0**); it never sees `key_file` in `os.environ`, and must not put a
+key there, where every child process inherits it.
 
 **One key file for every system** (0.9.0). `EVH_KEY_FILE=PATH`, an absolute path (`~` expanded) and never a key, is the
 key file of every system and judge that names no `key_file` of its own: their keys are read from it alone, as from a

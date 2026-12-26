@@ -209,6 +209,21 @@ def key_file_problem(params: dict[str, Any]) -> str | None:
     return _read_named(params)[1]
 
 
+def credentials(params: dict[str, Any]) -> dict[str, str]:
+    """For a project adapter that calls its model itself: the variables of the key file its system names (`key_file`,
+    else EVH_KEY_FILE), read with the same checks; {} when neither names one. A file that cannot be used is refused
+    (`not-configured`) before the adapter calls anything. The values are keys: never print or record them, and never put
+    them in os.environ, where every child process would inherit them."""
+    if key_file_named(params) is None:
+        return {}
+    if why := key_file_problem(params):
+        from evaluation_harness._common import die  # noqa: PLC0415
+
+        die(f"{why}; nothing was called", "not-configured")
+    kf = key_file_of(params)
+    return dict(kf[1]) if kf else {}
+
+
 def _not_in_file(path: str, var: str) -> str:
     return (
         f"key_file {path} has no {var}: a system that names a key_file uses only that file for its key, "

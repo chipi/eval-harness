@@ -420,6 +420,39 @@ try:
     r, seen = smoke("sys_project")
     check("a project adapter calling _providers.complete with the system's params: the key_file applies",
           r.returncode == 0 and carried(seen, KEY_A), (said(r)[-400:], seen))  # fmt: skip
+
+    # ── K7: a project adapter that calls its model itself reads the key file through `credentials` (0.9.0) ──
+    (proj / "own_adapter.py").write_text(
+        "import json, urllib.request\n"
+        "from evaluation_harness.adapter import Result, credentials, score  # noqa: F401\n\n"
+        "def call_system(text, params):\n"
+        "    c = credentials(params)\n"
+        "    req = urllib.request.Request(c['GATEWAY_URL'] + '/chat/completions', data=b'{}', method='POST',\n"
+        "        headers={'Authorization': 'Bearer ' + c['GATEWAY_KEY'], 'Content-Type': 'application/json'})\n"
+        "    with urllib.request.urlopen(req) as r:\n"
+        "        out = json.load(r)['choices'][0]['message']['content']\n"
+        "    return Result(output=out, cost_usd=0.0)\n",
+        encoding="utf-8",
+    )
+    keyfile(outside / "gw.env", f"GATEWAY_KEY={KEY_B}\nGATEWAY_URL={BASE}\n")
+    system("sys_own", "~/gw.env", adapter="own_adapter.py")
+    r, seen = smoke("sys_own")
+    check("K7 an adapter that calls its model itself: `credentials(params)` gives it its key_file's values, by its names",
+          r.returncode == 0 and carried(seen, KEY_B), (said(r)[-400:], seen))  # fmt: skip
+    system("sys_own_env", None, adapter="own_adapter.py")
+    r, seen = smoke("sys_own_env", with_env={**env, "EVH_KEY_FILE": str(outside / "gw.env")})
+    check("K7 ... and EVH_KEY_FILE's, for a system that names none",
+          r.returncode == 0 and carried(seen, KEY_B), (said(r)[-400:], seen))  # fmt: skip
+    system("sys_own_open", "keys/open.env", adapter="own_adapter.py")
+    r, seen = smoke("sys_own_open")
+    check("K7 a key file the checks refuse: refused before the adapter calls anything (not-configured)",
+          r.returncode != 0 and "ERROR (not-configured)" in said(r) and "chmod 600" in said(r) and not seen,
+          (said(r)[-400:], seen))  # fmt: skip
+    check(
+        "K7 the adapter's process environment never holds the key",
+        KEY_B not in os.environ.get("GATEWAY_KEY", ""),
+        "",
+    )
     files_line = next(
         (ln for ln in evh("check", "--env").stdout.splitlines() if ln.startswith("files read")), ""
     )
@@ -466,6 +499,7 @@ try:
         proj / "keys" / "big.env",
         proj / "keys" / "utf.env",
         outside / "b.env",
+        outside / "gw.env",
     }
     wrote = []
     for root, _dirs, names in os.walk(proj):

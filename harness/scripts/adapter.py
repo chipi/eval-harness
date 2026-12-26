@@ -36,6 +36,9 @@ from evaluation_harness import _providers
 # A reference with several right answers ({"accept": [...]}) read as its answers: `score` reads references through it.
 from evaluation_harness._label_sets import answers  # adapters import it from here
 
+# An adapter that calls its model itself reads its system's key file through this (`key_file`, else EVH_KEY_FILE).
+from evaluation_harness._providers import credentials  # noqa: F401  adapters import it from here
+
 
 @dataclass
 class Result:
