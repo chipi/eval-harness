@@ -86,6 +86,7 @@ check(
 # A project whose only key is in a system's own key_file has a usable credential, and the lines say where it is.
 kf = proj / "arm.env"
 kf.write_text("OPENROUTER_API_KEY=sk-file-not-printed-0000000000\n", encoding="utf-8")
+kf.chmod(0o600)  # a key file open to others is refused (0.9.0)
 (proj / ".env").write_text("", encoding="utf-8")
 import _runstore  # noqa: E402
 from evaluation_harness import _format  # noqa: E402

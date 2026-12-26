@@ -19,8 +19,8 @@ text back as `<item_id>.txt` in the reference's folder, as its manifest's `sourc
 from before 0.8.1, and drops `authored_with`, `system_under_test` and `params` from a reference's manifest (the run `from_run`
 names holds them), which moves the reference's digest and the fingerprint hashes of the runs scored against it.
 
-The first four items, the eighth and the last three before "No action needed" can stop a run that worked before; the third and
-fourth, the three after them and the last two can move a result (a run read in one place before is read in another, or a round's
+The first five items, the ninth and the last three before "No action needed" can stop a run that worked before; the fourth and
+fifth, the three after them and the last two can move a result (a run read in one place before is read in another, or a round's
 verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 
 - **Every command is `evh <domain> <verb>`, and the 0.8.3 names are gone** ([RFC-043](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-043-commands-by-domain.md)).
@@ -41,6 +41,11 @@ verdict reads another baseline). This section lists what moves a result or stops
   (`system: <id>`); the judge fingerprint is the same wherever the key is kept. To use the arms' key (`<NAME>`), unset
   `EVAL_JUDGE_<NAME>`. A judge that has a `key_file` ignores a set variable and is not stopped. The address variable,
   `EVAL_JUDGE_<BASE URL VARIABLE>`, is refused the same way. Find them with `env | grep '^EVAL_JUDGE_'` and in your `.env`; `EVAL_JUDGE_MAX_COST_USD`, the judges' budget, is not one of them and is still read.
+- **A key file others could read is refused.** A `key_file` (a system's or a judge's) is read only when it is a regular file (a
+  symbolic link is not followed), owned by you, closed to the group and to others, at most 4,096 bytes and ASCII; otherwise the
+  call is refused before it is made (`ERROR (not-configured)`), saying which. 0.8.3 read any readable file. Most key files are
+  refused for their mode: `chmod 600` the file. `evh check --env` shows each one's state without a call. New beside it:
+  `EVH_KEY_FILE=PATH` (an absolute path, never a key) is the key file of every system and judge that names none.
 - **A promotion over a guard is refused.** `evh run promote` and `evh round close --promote` refuse (`not-allowed`) an arm that
   the goal's `success_criteria.axes` limits rule out, which the goal page already showed as out and a round could promote. Inside
   a round the limit `baseline` is the round's baseline (`evh round open --baseline`, or the promoted one when it opened). A refused

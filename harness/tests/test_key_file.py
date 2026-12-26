@@ -7,7 +7,9 @@ A throwaway project with systems on a fake OpenAI-shaped server that keeps each 
 request carries the key of its own file; a system that names a key_file uses only that file for its key (0.8.3): one
 that lacks the key is refused before any call, naming the file and the variable, and nothing falls through to the shell or
 .env; the address may still come from the shell or .env; a missing, unreadable or mistyped key_file is refused before any
-call, naming the file and the system; a key file inside a git checkout and not ignored is warned about; the dry run and env-check say where each key comes from; the file's path is outside every
+call, naming the file and the system; one that is a link, open to others, too large or not ASCII is refused too (0.9.0);
+EVH_KEY_FILE is the key file of a system that names none, and a system's own outranks it; a key file inside a git
+checkout and not ignored is warned about; the dry run and env-check say where each key comes from; the file's path is outside every
 identity hash; and no key's value is in anything the harness printed or wrote. Keys here are fake, low-entropy strings.
 """
 
@@ -107,6 +109,12 @@ def system(sid: str, key_file: Any = None, adapter: str | None = None) -> None:
     )
 
 
+def keyfile(path: Path, text: str, encoding: str = "utf-8") -> None:
+    """A key file as a person keeps one: readable by its owner alone (a key file open to others is refused, 0.9.0)."""
+    path.write_text(text, encoding=encoding)
+    path.chmod(0o600)
+
+
 def carried(seen: list[str], key: str) -> bool:
     """Every call of the smoke (it calls an item twice, to see whether the output repeats) carried this key."""
     return bool(seen) and set(seen) == {key}
@@ -133,9 +141,9 @@ try:
         f"OPENAI_API_KEY={KEY_DOTENV}\nLITELLM_API_KEY={KEY_PROXY}\n", encoding="utf-8"
     )
     (proj / "keys").mkdir()
-    (proj / "keys" / "a.env").write_text(f"# a's key\nOPENAI_API_KEY={KEY_A}\n", encoding="utf-8")
-    (outside / "b.env").write_text(f'OPENAI_API_KEY="{KEY_B}"\n', encoding="utf-8")
-    (proj / "keys" / "other.env").write_text("SOMETHING_ELSE=1\n", encoding="utf-8")
+    keyfile(proj / "keys" / "a.env", f"# a's key\nOPENAI_API_KEY={KEY_A}\n", encoding="utf-8")
+    keyfile(outside / "b.env", f'OPENAI_API_KEY="{KEY_B}"\n', encoding="utf-8")
+    keyfile(proj / "keys" / "other.env", "SOMETHING_ELSE=1\n", encoding="utf-8")
     system("sys_a", "keys/a.env")
     system("sys_b", "~/b.env")
     system("sys_plain")
@@ -200,9 +208,7 @@ try:
             )
 
     # ── K4: a key_file is the only place its system's key is read from ───────
-    (proj / "keys" / "lacks.env").write_text(
-        f"LITELLM_BASE_URL={BASE.removesuffix('/v1')}\n", encoding="utf-8"
-    )
+    keyfile(proj / "keys" / "lacks.env", f"LITELLM_BASE_URL={BASE.removesuffix('/v1')}\n", encoding="utf-8")
     _runstore.write_text(
         proj,
         "systems/sys_lacks.yaml",
@@ -259,6 +265,49 @@ try:
     check("the same file once ignored: no warning, and the call still carries its key",
           "must not be committed" not in said(r) and carried(seen, KEY_A), (said(r)[-300:], seen))  # fmt: skip
 
+    # ── K5: a key file others could read or swap is refused (0.9.0) ──────────
+    keys = proj / "keys"
+    (keys / "open.env").write_text(f"OPENAI_API_KEY={KEY_A}\n", encoding="utf-8")
+    (keys / "open.env").chmod(0o644)
+    (keys / "link.env").symlink_to(keys / "a.env")
+    keyfile(keys / "big.env", "#" * 4100 + f"\nOPENAI_API_KEY={KEY_A}\n")
+    keyfile(keys / "utf.env", f"# na\u00efve\nOPENAI_API_KEY={KEY_A}\n")
+    refused = (
+        ("sys_open", "keys/open.env", "mode is 0644, open to the group or others; chmod 600 it"),
+        ("sys_link", "keys/link.env", "it is a symbolic link"),
+        ("sys_big", "keys/big.env", "over 4096 bytes"),
+        ("sys_utf", "keys/utf.env", "not ASCII"),
+        ("sys_dir", "keys", "it is not a file"),
+    )
+    for sid, kf, why in refused:
+        system(sid, kf)
+        r, seen = smoke(sid)
+        check(f"K5 {sid}: refused before any call (not-configured), saying why ({why}), no key said",
+              r.returncode != 0 and "ERROR (not-configured)" in said(r) and why in said(r) and kf in said(r)
+              and not seen and not any(k in said(r) for k in ALL_KEYS), (said(r)[-400:], seen))  # fmt: skip
+        _runstore.unlink(proj, f"systems/{sid}.yaml")
+
+    # ── K6: EVH_KEY_FILE, one key file for every system that names none (0.9.0) ──
+    by_file = {**env, "EVH_KEY_FILE": str(outside / "b.env")}
+    r, seen = smoke("sys_plain", with_env=by_file)
+    check("K6 EVH_KEY_FILE: a system with no key_file sends that file's key, not the shell's or .env's",
+          r.returncode == 0 and carried(seen, KEY_B), (said(r)[-300:], seen))  # fmt: skip
+    r, seen = smoke("sys_a", with_env=by_file)
+    check("K6 a system's own key_file outranks EVH_KEY_FILE", r.returncode == 0 and carried(seen, KEY_A),
+          (said(r)[-300:], seen))  # fmt: skip
+    for value, why in (("keys/a.env", "must be an absolute path"), (str(keys / "open.env"), "chmod 600 it")):
+        r, seen = smoke("sys_plain", with_env={**env, "EVH_KEY_FILE": value})
+        check(f"K6 EVH_KEY_FILE={value}: refused before any call, naming the setting ({why})",
+              r.returncode != 0 and "EVH_KEY_FILE" in said(r) and why in said(r) and not seen,
+              (said(r)[-400:], seen))  # fmt: skip
+    r = evh("run", "create", "--system", "sys_plain", "--dataset", "tk_v1", "--dry-run", with_env=by_file)
+    check("K6 the dry run says the key comes from EVH_KEY_FILE's file",
+          r.returncode == 0 and f"key_file {outside / 'b.env'}" in r.stdout, (r.stdout[:600], r.stderr[-200:]))  # fmt: skip
+    out = evh("check", "--env", with_env=by_file).stdout
+    row = next((ln for ln in out.splitlines() if ln.startswith("  sys_plain") and "OPENAI_API_KEY" in ln), "")
+    check("K6 env-check lists a system that reads EVH_KEY_FILE, with the file", str(outside / "b.env") in row,
+          out[-1800:])  # fmt: skip
+
     # ── the dry run says where each key comes from ───────────────────────────
     for sid, where in (
         ("sys_a", "key_file keys/a.env"),
@@ -301,8 +350,10 @@ try:
           and "judge-kf-v1/system_j" in section and "not in key_file keys/lacks.env" in section, section[-800:])  # fmt: skip
 
     # ── a LiteLLM system: the file also names its base URL ───────────────────
-    (proj / "keys" / "proxy.env").write_text(
-        f"LITELLM_API_KEY={KEY_PROXY}\nLITELLM_BASE_URL={BASE.removesuffix('/v1')}\n", encoding="utf-8"
+    keyfile(
+        proj / "keys" / "proxy.env",
+        f"LITELLM_API_KEY={KEY_PROXY}\nLITELLM_BASE_URL={BASE.removesuffix('/v1')}\n",
+        encoding="utf-8",
     )
     _runstore.write_text(
         proj,
@@ -315,8 +366,8 @@ try:
           r.returncode == 0 and carried(seen, KEY_PROXY), (said(r)[-300:], seen))  # fmt: skip
 
     # ── the address's source is said as the key's is ─────────────────────────
-    (proj / "keys" / "keyonly.env").write_text(f"LITELLM_API_KEY={KEY_PROXY}\n", encoding="utf-8")
-    (proj / "keys" / "or.env").write_text(f"OPENROUTER_API_KEY={KEY_A}\n", encoding="utf-8")
+    keyfile(proj / "keys" / "keyonly.env", f"LITELLM_API_KEY={KEY_PROXY}\n", encoding="utf-8")
+    keyfile(proj / "keys" / "or.env", f"OPENROUTER_API_KEY={KEY_A}\n", encoding="utf-8")
     for sid, kf, provider in (
         ("sys_keyonly", "keys/keyonly.env", "litellm"),
         ("sys_or", "keys/or.env", "openrouter"),
@@ -410,6 +461,10 @@ try:
         proj / "keys" / "keyonly.env",
         proj / "keys" / "or.env",
         proj / "keys" / "lacks.env",
+        proj / "keys" / "open.env",
+        proj / "keys" / "link.env",
+        proj / "keys" / "big.env",
+        proj / "keys" / "utf.env",
         outside / "b.env",
     }
     wrote = []
