@@ -908,20 +908,24 @@ def dearest_note(f: dict, up: str = "") -> str:
 
 
 def remeasured_counts(f: dict) -> dict:
-    """What the re-measured scores would do to the two headlines, taken at face value: how many
-    evals the dearest model would be first in, and how many a free model would lose: a local arm first on the
-    primary, and the re-measured leader hosted and significantly above it. On AG News that leader is not significantly
-    above the fine-tunes (REPORT_CLASSIFICATION §3.4, checked by check_report_claims), so only summarisation is lost."""
+    """What the re-measured scores would do to the headlines, by rank alone: how many evals the dearest model would be
+    first in, and the evals a free model leads on the primary and a hosted one leads re-measured. No count of evals a
+    free model stays level in: a stricter test makes "not significantly different" easier, so that would flatter it."""
     r = f["remeasure"]
     by = {x["slug"]: x for x in f["evals"]}
     pairs = (("ag-news", r["ag"]["arms"]), ("summarization", r["summ"]["arms"]))
     top = {s: max(rows, key=lambda a: a["v2"]) for s, rows in pairs}
     return {
         "dearest_first": sum(by[s]["dearest"]["arm"] == top[s]["arm"] for s, _ in pairs),
-        "local_lost": sum(
-            by[s]["top"]["kind"] == "local" and top[s]["kind"] == "hosted" for s in ("summarization",)
-        ),
+        "overtaken": [
+            by[s]["bench"] for s, _ in pairs if by[s]["top"]["kind"] == "local" and top[s]["kind"] == "hosted"
+        ],
     }
+
+
+def local_overtaken(f: dict) -> str:
+    """The evals where a free model leads on the primary and a hosted one re-measured, in words."""
+    return " and ".join(remeasured_counts(f)["overtaken"])
 
 
 def home(f: dict) -> str:
@@ -1207,7 +1211,7 @@ def home(f: dict) -> str:
   <div class="stats">
     <div class="stat"><div class="n">{f["dearest_not_best_frontier"]}<small>/{f["frontier_exps"]}</small></div>{marks(f["dearest_not_best_frontier"], f["frontier_exps"])}<div class="l">evals with frontier models where the most expensive model was not the best (the same model each time; SciFact ran only the twelve cheapest hosted models)</div></div>
     <div class="stat"><div class="n">{ties}<small>/{len(exps)}</small></div>{marks(ties, len(exps))}<div class="l">leaderboards where the leader is not significantly different from others (at 100–280 items)</div></div>
-    <div class="stat"><div class="n">$0</div>{marks(f["local_first_or_contender"], len(exps))}<div class="l">for a model that is first, or not significantly different from first, in {f["local_first_or_contender"]} of the {len(exps)}; {f["local_first_or_contender"] - remeasured_counts(f)["local_lost"]} of {len(exps)} if the <a href="evals/judging.html">re-measured scores</a> are taken at face value</div></div>
+    <div class="stat"><div class="n">$0</div>{marks(f["local_first_or_contender"], len(exps))}<div class="l">for a model that is first, or not significantly different from first, in {f["local_first_or_contender"]} of the {len(exps)}; on the <a href="evals/judging.html">re-measured scores</a> a hosted model ranks first on {local_overtaken(f)}, where a free one did</div></div>
     <div class="stat"><div class="n">{cal_ok}<small>/{cal_n}</small></div>{marks(cal_ok, cal_n)}<div class="l">published models re-run here that score what their papers report (within the run's 95% interval plus 2 points), {cal_in} inside the interval itself (<a href="evals.html#trust">the checks</a>)</div></div>
   </div>
   <p class="note" style="margin-top:28px"><b>No figure on this site is typed in by hand.</b> Every figure is recomputed from the committed runs each time the site is built, and every number the prose quotes must appear in the report it comes from, or the build fails. Behind the reports, a checker verifies {f["claims_checked"]} claims against the runs on every commit.</p>
@@ -1387,7 +1391,7 @@ def landing(f: dict) -> str:
   <div class="stats">
     <div class="stat"><div class="n">{f["dearest_not_best_frontier"]}<small>/{f["frontier_exps"]}</small></div><div class="l">evals with frontier models where the most expensive model was not the best (the same model each time; SciFact ran only the twelve cheapest hosted models)</div></div>
     <div class="stat"><div class="n">{ties}<small>/{len(exps)}</small></div><div class="l">leaderboards where the leader is not significantly different from others (at 100–280 items)</div></div>
-    <div class="stat"><div class="n">$0</div><div class="l">for a model that is first, or not significantly different from first, in {f["local_first_or_contender"]} of the {len(exps)}; {f["local_first_or_contender"] - remeasured_counts(f)["local_lost"]} of {len(exps)} if the <a href="evals/judging.html">re-measured scores</a> are taken at face value</div></div>
+    <div class="stat"><div class="n">$0</div><div class="l">for a model that is first, or not significantly different from first, in {f["local_first_or_contender"]} of the {len(exps)}; on the <a href="evals/judging.html">re-measured scores</a> a hosted model ranks first on {local_overtaken(f)}, where a free one did</div></div>
     <div class="stat"><div class="n">{cal_ok}<small>/{cal_n}</small></div><div class="l">published models re-run here that score what their papers report (within the run's 95% interval plus 2 points), {cal_in} inside the interval itself (<a href="evals.html#trust">the checks</a>)</div></div>
   </div>
 </div></section>
@@ -1530,6 +1534,7 @@ H.require, H.kind_of, H.both, H.legend, H.spread, H.ordinal, H.BLOB = (
     BLOB,
 )
 H.remeasured_counts = remeasured_counts
+H.local_overtaken = local_overtaken
 
 
 def findings_for(x: dict, f: dict) -> list:
