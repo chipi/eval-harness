@@ -1184,6 +1184,10 @@ def test_example_scorer_suites_pass() -> None:
             "evh reads RFC-043's grammar (step 2): domains under contexts, a domain's verbs, a command's help as typed, a shared verb handed its domain, check --env, did you mean",
         ),
         (
+            "test_cli_renamed.py",
+            "a removed 0.8.3 command or option names its replacement; the table of old names is the release notes' table",
+        ),
+        (
             "test_surface_ids.py",
             "every surface names a command by its RFC-043 id (step 3): the MCP tools, the API's operationIds, a job's operation; no name of 0.9.0 left",
         ),

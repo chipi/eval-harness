@@ -34,7 +34,8 @@ fifth, the four after them and the last two can move a result (a run read in one
 verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 
 - **Every command is `evh <domain> <verb>`, and the 0.8.3 names are gone** ([RFC-043](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-043-commands-by-domain.md)).
-  A script, a Makefile or a doc that calls an old name stops (exit 2). Most names split in two
+  A script, a Makefile or a doc that calls an old name stops (exit 2), and the refusal names the new command (`validate`: use `evh check`) or option (`--dataset-id`:
+  use `--dataset`, or the id as a positional). Most names split in two
   (`evh dataset create`); the others, and every option that changed, are in the tables of the release notes'
   [Commands by domain](https://github.com/chipi/eval-harness/blob/main/docs/releases/0.9.0.md#commands-by-domain). The parts
   of a thing's own id are positionals for every command (`evh round close G r3 --conclusion …`), and `--<domain>-id` is
