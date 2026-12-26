@@ -19,12 +19,23 @@ text back as `<item_id>.txt` in the reference's folder, as its manifest's `sourc
 from before 0.8.1, and drops `authored_with`, `system_under_test` and `params` from a reference's manifest (the run `from_run`
 names holds them), which moves the reference's digest and the fingerprint hashes of the runs scored against it.
 
-The first four items, the eighth and the last three before "No action needed" can stop a run that worked before; the third and
-fourth, the three after them and the last two can move a result (a run read in one place before is read in another, or a round's
+It also drops the placeholder actor an earlier step wrote where nobody recorded who acted (`{type: unknown, name: before
+0.8.0, from: migration}`, exactly that and nothing more): the record stays, without the field, and a baseline's becomes NAME.
+`--dry-run` needs no NAME, and says when the real run will. **In a git checkout, stage and commit the migration before `evh
+check`** (`git add -A data`; migrate ends by saying so): the step moves files (a judging set's id is in their path), and
+until git sees the moves V9 reports them as missing evidence. A project pinned to an untagged 0.9 commit migrates the same
+way, from format 7.
+
+**A script that reads `--json` changes:** every `--json` answer is the operation's own typed result, so a script that read
+`result.values.X` or `result.blocks` reads `result.X` (the release notes, "Changed", list every reply's shape).
+
+The first five items, the tenth and the last four before "No action needed" can stop a run that worked before; the fourth and
+fifth, the four after them and the last two can move a result (a run read in one place before is read in another, or a round's
 verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 
 - **Every command is `evh <domain> <verb>`, and the 0.8.3 names are gone** ([RFC-043](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-043-commands-by-domain.md)).
-  A script, a Makefile or a doc that calls an old name stops (exit 2). Most names split in two
+  A script, a Makefile or a doc that calls an old name stops (exit 2), and the refusal names the new command (`validate`: use `evh check`) or option (`--dataset-id`:
+  use `--dataset`, or the id as a positional). Most names split in two
   (`evh dataset create`); the others, and every option that changed, are in the tables of the release notes'
   [Commands by domain](https://github.com/chipi/eval-harness/blob/main/docs/releases/0.9.0.md#commands-by-domain). The parts
   of a thing's own id are positionals for every command (`evh round close G r3 --conclusion …`), and `--<domain>-id` is
@@ -41,6 +52,11 @@ verdict reads another baseline). This section lists what moves a result or stops
   (`system: <id>`); the judge fingerprint is the same wherever the key is kept. To use the arms' key (`<NAME>`), unset
   `EVAL_JUDGE_<NAME>`. A judge that has a `key_file` ignores a set variable and is not stopped. The address variable,
   `EVAL_JUDGE_<BASE URL VARIABLE>`, is refused the same way. Find them with `env | grep '^EVAL_JUDGE_'` and in your `.env`; `EVAL_JUDGE_MAX_COST_USD`, the judges' budget, is not one of them and is still read.
+- **A key file others could read is refused.** A `key_file` (a system's or a judge's) is read only when it is a regular file (a
+  symbolic link is not followed), owned by you, closed to the group and to others, at most 4,096 bytes and ASCII; otherwise the
+  call is refused before it is made (`ERROR (not-configured)`), saying which. 0.8.3 read any readable file. Most key files are
+  refused for their mode: `chmod 600` the file. `evh check --env` shows each one's state without a call. New beside it:
+  `EVH_KEY_FILE=PATH` (an absolute path, never a key) is the key file of every system and judge that names none.
 - **A promotion over a guard is refused.** `evh run promote` and `evh round close --promote` refuse (`not-allowed`) an arm that
   the goal's `success_criteria.axes` limits rule out, which the goal page already showed as out and a round could promote. Inside
   a round the limit `baseline` is the round's baseline (`evh round open --baseline`, or the promoted one when it opened). A refused
@@ -81,6 +97,16 @@ verdict reads another baseline). This section lists what moves a result or stops
   round, or expect the round to say so. `evh round evidence` gains `status` and, with such an axis, `guards`;
   `evh view chart progression` rows gain `status`; `tools/facts_dump.py` keys a closed round's `out` fact with its
   round (it reads the runs it recorded, the goal page the live arm), so a dump taken before shows those facts as new.
+- **A verdict against a goal's chosen leader is corrected for every pair**
+  ([ADR-0036](https://github.com/chipi/eval-harness/blob/main/docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)).
+  The quality test of each arm against the leader (`evh goal leaderboard`, the goal page, a round's evidence, `evh comparison
+  show --round`, `evh stats family --round`) is Holm over the k(k-1)/2 pairs among the k arms the leader was chosen from, not
+  over k-1, so an arm can go from "significant: worse" to "not significant" on the same data (42 of the 361 published goal
+  verdicts did). A pair near the stricter level is worked out again, with 400,000 draws or exactly when 30 or fewer items
+  differ, so its p can move with its verdict unchanged (3/20001 to 2/2^15 on one beta project), and a leaderboard takes
+  longer the first time. The interval shown is the paired test's 95% one, before the correction; the arm names the family
+  and level its verdict used (`family`, `threshold`; "Holm over N tests, level X"). No score, leader, contender or
+  recommendation moves.
 - **A paired test across references is refused.** `evh stats pair` and `evh stats family` refuse (`mismatch`) arms read
   against different references on a quality metric they record, which 0.8.3 tested. Name the one to read them against with
   `--reference REF` (`""` for none); an arm with no score against it needs one first (`evh run rescore --reference REF`, or
@@ -102,6 +128,11 @@ verdict reads another baseline). This section lists what moves a result or stops
   `evh round evidence`'s leader, tests and suggestions are now the goal's own, and can differ from what a round showed
   before; `evh stats bootstrap` reads every repeat of an arm, where it read the last one. A round no longer suggests promoting
   a leader that was never tested against its baseline (the baseline has no score on the measure).
+- **`evh run compare` refuses two runs on other items.** When both runs' fingerprints record `data.items_sha256` and it, or
+  `data.n_items`, differs (an `--items` subset against the whole dataset), it exits non-zero (`mismatch`) with no verdict:
+  0.8.3 printed "Fingerprints DIFFER" and still a better or worse per metric, a cost summed over 65 items against 5. The message
+  names both runs' item counts and digests; `evh stats pair D --a … --b … --items FILE` on the shared items is the comparison.
+  A run with no fingerprint, or one from before the fingerprint recorded its items, is compared as before.
 - **More is refused before it costs or misleads.** `evh run create` refuses (`mismatch`) an item whose materialized text is not the
   one the dataset froze (`evh dataset materialize` puts it back), and stops when an adapter reports a cost that is no amount;
   `EVAL_MAX_COST_USD` must be a number, 0 or more. `evh stats family --against a,b` refuses an id no run here has.

@@ -72,6 +72,7 @@ COMMANDS = {
 # package imports no project code, so reading it here loads no .env early.
 from evaluation_harness import ops as _ops  # noqa: E402
 from evaluation_harness.ops import grammar as _grammar  # noqa: E402
+from evaluation_harness.ops import removed as _removed  # noqa: E402
 
 COMMANDS.update({name: ("op_command.py", op.about) for name, op in _ops.OPS.items()})
 
@@ -114,8 +115,15 @@ def _unknown(argv: list[str]) -> str:
     import difflib  # noqa: PLC0415
 
     word = argv[0]
+    verb = argv[1] if len(argv) > 1 else ""
+    # A 0.8.3 name is refused with its replacement; an old name that is a domain now (`run`, `capture`) is one only
+    # when no verb of the domain follows.
+    if word in _removed.RENAMED and not (word in _grammar.domains() and verb and not verb.startswith("-")):
+        return (
+            f"evh: `{word}` was renamed in 0.9.0: use `evh {_removed.RENAMED[word]}` "
+            "(harness/docs/UPGRADING.md, 0.8.3 to 0.9.0)"
+        )
     if word in _grammar.domains():
-        verb = argv[1] if len(argv) > 1 else ""
         near = difflib.get_close_matches(verb, [v for v, _ in _grammar.verbs(word)], n=1)
         typed, guess = f"{word} {verb}", f"{word} {near[0]}" if near else ""
     else:

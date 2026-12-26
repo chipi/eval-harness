@@ -42,8 +42,16 @@ def _state(raw: str, secret: bool) -> str:
     return f"set ({len(raw)} chars, ends …{raw[-4:]})"
 
 
+def _reads_key_file(params: dict[str, Any]) -> bool:
+    """Whether a system or judge with `params` reads its key from a file: its own `key_file`, or EVH_KEY_FILE's when it
+    calls a hosted provider and names none."""
+    return params.get("key_file") is not None or (
+        _providers.key_file_named(params) is not None and params.get("provider") in _providers.SPECS
+    )
+
+
 def _key_file_systems() -> list[tuple[str, dict[str, Any]]]:
-    """(system id, params) of every system of the project that names a `key_file`."""
+    """(system id, params) of every system of the project that reads its key from a file (`_reads_key_file`)."""
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
     from evaluation_harness.model.systems import SYSTEM  # noqa: PLC0415
 
@@ -59,14 +67,14 @@ def _key_file_systems() -> list[tuple[str, dict[str, Any]]]:
             params = dict(SYSTEM.get(sid).get("params") or {})
         except Problem:
             continue  # `evh check` says what is wrong with a system; this command reports keys
-        if params.get("key_file") is not None:
+        if _reads_key_file(params):
             out.append((sid, params))
     return out
 
 
 def _key_file_judges() -> list[tuple[str, dict[str, Any]]]:
-    """(`scorer/judge`, params) of every judge of the project's scorers that names a `key_file`, itself or in the
-    system it names."""
+    """(`scorer/judge`, params) of every judge of the project's scorers that reads its key from a file: a `key_file`, itself
+    or in the system it names, or EVH_KEY_FILE's."""
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
     from evaluation_harness.model.scorers import SCORER, resolve_judges  # noqa: PLC0415
 
@@ -84,7 +92,7 @@ def _key_file_judges() -> list[tuple[str, dict[str, Any]]]:
         out += [
             (f"{scid}/{j.get('id')}", dict(j["params"]))
             for j in sc.get("judges") or []
-            if isinstance(j, dict) and (j.get("params") or {}).get("key_file") is not None
+            if isinstance(j, dict) and _reads_key_file(j.get("params") or {})
         ]
     return out
 

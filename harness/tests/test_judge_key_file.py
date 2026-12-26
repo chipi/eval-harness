@@ -98,8 +98,10 @@ try:
         td = Path(tmp)
         keyfile = td / "judge.env"
         keyfile.write_text(f"LITELLM_API_KEY={KEY_FILE}\nLITELLM_BASE_URL={ADDRESS}\n", encoding="utf-8")
+        keyfile.chmod(0o600)  # a key file open to others is refused (0.9.0)
         lacking = td / "lacking.env"
         lacking.write_text(f"LITELLM_BASE_URL={ADDRESS}\n", encoding="utf-8")
+        lacking.chmod(0o600)
 
         # ── the call: the file's key, whatever the shell holds ──────────────────────────────────────
         params = {"provider": "litellm", "model": "m", "usd_per_mtok_in": 0, "usd_per_mtok_out": 0}

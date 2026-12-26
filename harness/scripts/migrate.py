@@ -36,10 +36,28 @@ import time
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _events, _format, _store, migrations
+from evaluation_harness import _actor, _common, _events, _format, _store, migrations
 
 #: Set by a dry run to its scratch copy (EVAL_HOME of the child): what lets this file run the steps there.
 SCRATCH_MARK = "EVH_MIGRATE_SCRATCH_COPY"
+#: Who a dry run's copy records as acting when nobody was named: the copy is deleted, and the real run needs a name.
+DRY_RUN_ACTOR = "person:dry-run"
+
+
+def _git_status() -> subprocess.CompletedProcess[str] | None:
+    """`git status --porcelain` of the data folder; None when git cannot be run."""
+    try:
+        return subprocess.run(  # nosec B603 B607 - git, fixed arguments
+            ["git", "status", "--porcelain", "--", str(_common.DATA)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            cwd=_common.DATA,
+            encoding="utf-8",
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
 
 
 def _backup(have: int) -> None:
@@ -56,17 +74,8 @@ def _backup(have: int) -> None:
             shutil.copy2(db, copy)
             _events.say(f"backup: {copy} (restore it to undo)")
         return
-    try:
-        out = subprocess.run(  # nosec B603 B607 - git, fixed arguments
-            ["git", "status", "--porcelain", "--", str(_common.DATA)],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-            cwd=_common.DATA,
-            encoding="utf-8",
-        )
-    except (OSError, subprocess.TimeoutExpired):
+    out = _git_status()
+    if out is None:
         print("backup: git not found; the files have no undo but a copy you make", file=sys.stderr)
         return
     if out.returncode != 0:
@@ -151,6 +160,12 @@ def _dry_run() -> None:
             SCRATCH_MARK: str(scratch),
             "PYTHONIOENCODING": "utf-8",
         }
+        # A dry run shows what changes and decides nothing: a step that records who decided records a stand-in on the
+        # copy, and the real run is told it needs a name.
+        unnamed = _actor.actor()["type"] == "unknown"
+        if unnamed:
+            env["EVH_ACTOR"] = DRY_RUN_ACTOR
+            env.pop("EVH_FOR", None)
         done = subprocess.run(  # nosec B603 - this script again, fixed arguments, on the copy
             [sys.executable, str(_Path(__file__).resolve())],
             env=env,
@@ -169,6 +184,11 @@ def _dry_run() -> None:
             _events.say(line)
         if done.returncode:
             raise SystemExit(err.strip() or f"the dry run's steps failed (exit {done.returncode})")
+        if unnamed and "who runs this step" in out:
+            _events.say(
+                "  the real run records who runs it (a baseline whose promoter was not recorded is promoted by them): "
+                "evh migrate --by person:NAME"
+            )
         if err.strip():
             print(err.rstrip(), file=sys.stderr)
     finally:
@@ -223,7 +243,22 @@ def body(
         _events.say(f"{m.NUMBER}: {m.ABOUT}")
         m.run(False)
         _format.stamp(m.NUMBER)
+    _stage_hint()
     return {**out, "done": True}
+
+
+def _stage_hint() -> None:
+    """In a git checkout, the files a step moved are deleted files to git until they are staged, and `evh check` (V9,
+    which reads what git tracks) reports them as missing evidence: say to stage and commit them first."""
+    if _common.store() != "files":
+        return
+    out = _git_status()
+    if out is not None and out.returncode == 0 and out.stdout.strip():
+        rel = os.path.relpath(_common.DATA, _common.ROOT)
+        _events.say(
+            f"  stage and commit the migration before `evh check`, which compares the files with what git tracks: "
+            f"git add -A {rel} && git commit -m 'evh migrate to format {_format.FORMAT}'"
+        )
 
 
 def say_migrate(r: dict[str, Any]) -> str:

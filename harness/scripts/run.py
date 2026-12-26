@@ -1564,14 +1564,25 @@ def _say_dry_estimate(
                 f"{earlier['items']} item(s) from {earlier['runs']} run{'s' if earlier['runs'] != 1 else ''} "
                 f"of {earlier['from']}"
             )
-        _events.say(
-            f"  ESTIMATE    at most ~${est:.4f}, if every reply used max_tokens {cap_tokens}"
-            f"  ({per_item} call(s) per item, each the prompt in and max_tokens out)"
-        )
-        times = f" ({est / typical:.1f} times the typical figure above)" if typical else ""
-        _events.say(
-            f"              High because the bound assumes every call writes max_tokens {cap_tokens}{times}."
-        )
+        if typical is not None and earlier and typical > est:
+            # Earlier runs wrote more per item than the counted calls of max_tokens can: this system makes more calls
+            # per item than the dry run sees, so the bound bounds nothing (a beta's adapter: 3x typical, 6x the bound).
+            _events.say(
+                f"  ESTIMATE    ~${est:.4f} for {per_item} call(s) per item of max_tokens {cap_tokens}: not a ceiling"
+            )
+            _events.say(
+                f"              Earlier runs wrote {earlier['mean']:.0f} tokens out per item, more than "
+                f"{per_item} x {cap_tokens}: the system makes more calls per item than counted. Go by TYPICAL."
+            )
+        else:
+            _events.say(
+                f"  ESTIMATE    at most ~${est:.4f}, if every reply used max_tokens {cap_tokens}"
+                f"  ({per_item} call(s) per item, each the prompt in and max_tokens out)"
+            )
+            times = f" ({est / typical:.1f} times the typical figure above)" if typical else ""
+            _events.say(
+                f"              High because the bound assumes every call writes max_tokens {cap_tokens}{times}."
+            )
         _events.say(
             "              It bounds the length of a reply, not the number of calls: a conversation that grows, or an"
             " adapter that calls more than that, costs more;"

@@ -30,7 +30,10 @@ services:
       - /tmp:size=16m,nr_inodes=4096,uid=101,gid=101,mode=0700
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # No swap, as on every service of the box (memswap_limit = mem_limit; without it Docker lets a container swap as
+    # much again as its limit). Peaks over 2026-11-28 to 12-26: 18 MiB working set, 3 MiB resident.
     mem_limit: 64m
+    memswap_limit: 64m
     cpus: 0.5
     pids_limit: 64
     restart: unless-stopped
@@ -133,7 +136,13 @@ services:
     security_opt: ["no-new-privileges:true"]
     # 384m, not 256m: under 400+ distinct 40-arm questions the process peaked at 228 MiB of 256
     # (the 32 MB cache plus allocator growth; an independent review, 2026-10-29).
-    mem_limit: 384m
+    # 768m and no swap (memswap_limit = mem_limit): 2026-11-28 to 12-26 at 384m with 384m of swap allowed, its
+    # resident memory peaked at 318 MiB with 384 MiB swapped, about 700 MiB in all (the 32 MB answer cache, the 64 MB
+    # page cache, the view cache at its default and the process). The same ceiling as before, in memory. The view cache
+    # keeps its default (EVH_VIEW_CACHE_VALUES unset): at 750,000 the budget test ran 2.4 times as long (599 s, 248 s) for
+    # a peak 20 MB lower (299, 319 MB), 2026-12-26.
+    mem_limit: 768m
+    memswap_limit: 768m
     cpus: 0.5
     pids_limit: 64
     restart: unless-stopped
@@ -222,11 +231,14 @@ services:
       - /tmp:size=16m,nr_inodes=4096,uid=65534,gid=65534,mode=0700
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    # A hard limit (the box has no swap and a nightly pipeline). Measured 2026-11-16 in these limits, the release without
+    # A hard limit (a nightly pipeline shares the box). Measured 2026-11-16 in these limits, the release without
     # its answers file, two callers at once each calling every tool that takes no argument and three datasets'
     # leaderboards: the process peaked at 271-280 MiB (VmHWM), the cgroup with its page cache at 366-394 MiB, never
     # killed. Not measured: two of the heaviest calls with arguments (pair-test, comparison-show) at the same moment.
+    # No swap (memswap_limit = mem_limit): the box has swap now, and from 2026-11-28 to 12-26 this container kept
+    # ~200 MiB of it, its view cache warmed at the start (1.4 million scores) and never read since; ~230 MiB in all.
     mem_limit: 512m
+    memswap_limit: 512m
     cpus: 0.5
     pids_limit: 64
     restart: unless-stopped

@@ -15,8 +15,9 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from evaluation_harness._console import dump_json
 from evaluation_harness.ops import grammar, notes
@@ -62,10 +63,43 @@ def _typed(command: str) -> str:
     return command
 
 
+class _Parser(argparse.ArgumentParser):
+    """An argparse parser that says what replaced a 0.8.3 option the line carries (`--dataset-id`, `--top`): whatever it
+    is refused for, a refusal is the place the user looks."""
+
+    op: Op
+    given: tuple[str, ...] = ()
+
+    def parse_args(self, args=None, namespace=None):
+        self.given = tuple(sys.argv[1:] if args is None else args)
+        return super().parse_args(args, namespace)
+
+    def error(self, message: str) -> NoReturn:
+        notes = [n for a in self.given if (n := removed_option(self.op, a, self._option_string_actions))]
+        super().error("\n".join([message, *notes]))
+
+
+def removed_option(op: Op, word: str, own: Mapping[str, object]) -> str:
+    """What replaced a 0.8.3 option the command no longer takes ("" when `word` is not one): the input that was called
+    by it is now a positional, or an option of another name (RFC-043 section 2)."""
+    if not word.startswith("--") or word in own:
+        return ""
+    old = word.split("=")[0]
+    stem = old[2:].replace("-", "_")
+    for name in (stem, stem.removesuffix("_id")):
+        if name in op.inputs and name != "json":
+            if name in positionals(op):
+                return f"`{old}` was renamed in 0.9.0: the command takes {name.removesuffix('_id')} as a positional"
+            if (new := _flag(op, name)) != old:
+                return f"`{old}` was renamed in 0.9.0: use `{new}`"
+    return ""
+
+
 def parser(op: Op) -> argparse.ArgumentParser:
     """The command's parser, made from the operation."""
     job = op.is_job()
-    ap = argparse.ArgumentParser(prog=f"evh {_typed(op.name)}", description=op.about)
+    ap = _Parser(prog=f"evh {_typed(op.name)}", description=op.about)
+    ap.op = op
     if not job:
         for p in op.path_params():
             ap.add_argument(p, help=f"the {p}'s id")

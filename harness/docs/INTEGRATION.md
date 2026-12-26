@@ -331,7 +331,9 @@ call OpenAI or any OpenAI-compatible endpoint (`provider: openai` with a `base_u
 environment or the project's `.env` (gitignored by `evh init`), or from the file a system names
 with `key_file` in its params (first of the three; [RUNBOOK](RUNBOOK.md#environment-variables)); the harness holds none.
 An adapter of yours that calls `_providers.complete` with the system's params gets the key file too; one that
-reads `os.environ` itself does not.
+calls its model itself gets the file's variables, checked, from `credentials(params)` (`from evaluation_harness.adapter
+import credentials`), by whatever names the file uses: never read a key file with your own loader, and never put a key
+in `os.environ`.
 **Which variable each provider reads, and what goes in the system's `params`:
 [tutorial 2](../../docs/tutorials/2-hosted-llm.md#1-choose-a-provider).** `evh check --env`
 reports which are set. Judges use the same providers: each judge's `provider:` in the scorer

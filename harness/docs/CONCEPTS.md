@@ -30,7 +30,9 @@ you will lose a day attributing that to your change.
 > A metric compared across two different `dataset_id`s is not a comparison.
 > It is a coincidence.
 
-`evh run compare` refuses outright when the two runs disagree. Not a warning —
+`evh run compare` refuses outright when the two runs disagree, on the dataset or on the items
+(`data.items_sha256`, `data.n_items`: an `--items` subset against the whole dataset is two observations; `evh stats pair`
+on the shared items is the comparison). Not a warning —
 a refusal, because a warning above a number that looks authoritative gets
 scrolled past. The one comparison across datasets is `evh stats pair … --b-dataset`
 between two versions of one dataset, and it checks that they pair (same item ids,
