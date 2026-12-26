@@ -32,7 +32,8 @@ import _cli  # noqa: E402
 import _runfix  # noqa: E402
 import _runstore  # noqa: E402
 import yaml  # noqa: E402
-from evaluation_harness import _format, _sheet, stats  # noqa: E402
+from evaluation_harness import _format, _goal_view, _sheet, stats  # noqa: E402
+from evaluation_harness import catalog_build as cb  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 
 env = dict(os.environ, EVH_ACTOR="person:test", EVAL_BUILD_REF="test-chosen", EVH_P_CACHE="")
@@ -43,6 +44,12 @@ WRONG = {
     "far_v1": set(range(60)),
 }
 NEAR = {f"near{k}_v1" for k in range(1, 5)}
+# Twelve arms: a leader, ten each wrong on eight items (p 0.0078 against a level near 0.001 over 66 pairs), one wrong on sixty.
+MANY = {
+    "mlead_v1": set(),
+    **{f"mnear{k}_v1": set(range(8 * k, 8 * k + 8)) for k in range(1, 11)},
+    "mfar_v1": set(range(60)),
+}
 
 
 def put(rel, doc):
@@ -76,31 +83,34 @@ def worse(verdicts: dict) -> set:
 try:
     (proj / "data" / "systems").mkdir(parents=True)
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")
-    put("datasets/d_v1.json", {"dataset_id": "d_v1", "created_at": "2026-12-01T00:00:00Z", "items": [{"item_id": i} for i in ITEMS]})  # fmt: skip
+    for ds in ("d_v1", "d2_v1"):
+        put(f"datasets/{ds}.json", {"dataset_id": ds, "created_at": "2026-12-01T00:00:00Z", "items": [{"item_id": i} for i in ITEMS]})  # fmt: skip
     crit = {"primary": {"measure": "correct", "direction": "higher"}}
-    for gid, more in (("g", {}), ("fixed", {"compare_to": "baseline"})):
+    for gid, more in (("g", {}), ("fixed", {"compare_to": "baseline"}), ("many", {})):
+        arms_of, ds = (MANY, "d2_v1") if gid == "many" else (WRONG, "d_v1")
         put(
             f"goals/{gid}.yaml",
-            {"goal_id": gid, "title": gid, "statement": "s", "decision": "d", "datasets": [{"dataset_id": "d_v1"}],
+            {"goal_id": gid, "title": gid, "statement": "s", "decision": "d", "datasets": [{"dataset_id": ds}],
              "success_criteria": {**crit, **more}},
         )  # fmt: skip
         put(
             f"rounds/{gid}/r1.yaml",
-            {"round_id": "r1", "goal": gid, "dataset_id": "d_v1", "status": "open", "from": None, "changes": [], "hypothesis": "h",
+            {"round_id": "r1", "goal": gid, "dataset_id": ds, "status": "open", "from": None, "changes": [], "hypothesis": "h",
              "baseline": "lead_v1_r" if gid == "fixed" else None, "opened_at": "2026-12-01T00:00:00Z",
-             "arms": [{"system": s, "runs": [f"{s}_r"], "entered": {"how": "ran", "at": "2026-12-01T00:00:00Z"}} for s in WRONG]},
+             "arms": [{"system": s, "runs": [f"{s}_r"], "entered": {"how": "ran", "at": "2026-12-01T00:00:00Z"}} for s in arms_of]},
         )  # fmt: skip
-    for s, wrong in WRONG.items():
-        rows = [
-            {"item_id": i, "correct": int(n not in wrong), "_meta": {"predicted": "x"}}
-            for n, i in enumerate(ITEMS)
-        ]
-        _runfix.put_run(
-            proj / "data",
-            {"run_id": f"{s}_r", "system_id": s, "dataset_id": "d_v1", "goal": "g", "created_at": "2026-12-01T00:00:00Z",
-             "primary_metric": "correct", "scores": {"correct": 1 - len(wrong) / 120}},
-            rows,
-        )  # fmt: skip
+    for ds, arms_of in (("d_v1", WRONG), ("d2_v1", MANY)):
+        for s, wrong in arms_of.items():
+            rows = [
+                {"item_id": i, "correct": int(n not in wrong), "_meta": {"predicted": "x"}}
+                for n, i in enumerate(ITEMS)
+            ]
+            _runfix.put_run(
+                proj / "data",
+                {"run_id": f"{s}_r", "system_id": s, "dataset_id": ds, "goal": "g", "created_at": "2026-12-01T00:00:00Z",
+                 "primary_metric": "correct", "scores": {"correct": 1 - len(wrong) / 120}},
+                rows,
+            )  # fmt: skip
 
     page = result("goal", "leaderboard", "g")
     vs = rows_with(page, "vs_leader")
@@ -113,7 +123,7 @@ try:
     check(
         "each verdict against the leader names its Holm family (15 pairs among 6 arms) and its level",
         tested
-        and all(v.get("family") == 15 for v in tested.values())
+        and all(v.get("family") == 15 and v.get("family_of") == "pairs" for v in tested.values())
         and all(
             isinstance(v.get("threshold"), float)
             and (v["p"] <= v["threshold"]) == v["verdict"].startswith("significant")
@@ -121,11 +131,49 @@ try:
         ),
         tested,
     )
+    check(
+        "each tested arm carries ci_held: the interval at the level its verdict was held to, beside the 95% ci",
+        all(
+            isinstance(v.get("ci_held"), list)
+            and len(v["ci_held"]) == 2
+            and v["ci_held"][0] <= v["ci_held"][1]
+            for v in tested.values()
+        )
+        and all(v["ci_held"][0] <= v["ci"][0] and v["ci"][1] <= v["ci_held"][1] for v in tested.values()),
+        tested,
+    )
+    far = vs["far_v1"]
+    check(
+        "a clearly significant arm: its held interval excludes 0",
+        far["ci_held"][1] < 0 or far["ci_held"][0] > 0,
+        far,
+    )
+    many = rows_with(result("goal", "leaderboard", "many"), "vs_leader")
+    near_many = {a: v for a, v in many.items() if a.startswith("mnear")}
+    check(
+        "twelve arms: a moderate gap is not significant, its 95% ci excludes 0 and its held interval includes 0",
+        len(near_many) == 10
+        and all(v["verdict"] == "not significant" and v["family"] == 66 for v in near_many.values())
+        and all(v["ci"][0] > 0 or v["ci"][1] < 0 for v in near_many.values())
+        and all(v["ci_held"][0] < 0 < v["ci_held"][1] for v in near_many.values())
+        and worse(many) == {"mfar_v1"}
+        and (many["mfar_v1"]["ci_held"][1] < 0 or many["mfar_v1"]["ci_held"][0] > 0),
+        many,
+    )
     plain = _cli.run(proj, env, "goal", "leaderboard", "g").stdout
     check(
-        "... and the text line says 'Holm over 15 tests' with the level, keeping its verdict words",
-        "Holm over 15 tests, level " in plain and "not significant (Holm over 15 tests" in plain,
+        "... and the text line says what the family is ('Holm, family 15: every pair of 6 arms') with the level, keeping its verdict words",
+        "Holm, family 15: every pair of 6 arms, level " in plain
+        and "not significant (Holm, family 15: every pair of 6 arms" in plain,
         plain[-1500:],
+    )
+    cell = {"n": 120, "value": 0.9, "vs_leader": vs["far_v1"]}
+    tip = cb.axis_cell({"name": "quality", "measure": "correct", "stat": "mean"}, cell)
+    check(
+        "the catalog's per-axis cell tooltip names the family and level beside the verdict, as the text does",
+        f"vs the quality leader: significant: worse{_goal_view.holm_text(vs['far_v1'])}" in tip
+        and "Holm, family 15: every pair of 6 arms, level " in tip,
+        tip,
     )
     ev = result("round", "evidence", "g", "r1")
     said = json.dumps(ev.get("suggest"))
@@ -137,7 +185,19 @@ try:
         "--arm far_v1" in said and not any(f"--arm {a}" in said for a in NEAR) and "--promote" not in said,
         said,
     )
+    text = _cli.run(proj, env, "round", "evidence", "g", "r1").stdout
+    check(
+        "... and names its family: every pair of the round's arms, the leader chosen from them (ADR-0036)",
+        (ev.get("family"), ev.get("family_of")) == (15, "pairs")
+        and "(paired, Holm, family 15: every pair of 6 arms):" in text,
+        ({"family": ev.get("family"), "family_of": ev.get("family_of")}, text[-600:]),
+    )
     fixed = result("round", "evidence", "fixed", "r1")
+    check(
+        "... a baseline named in advance: its family is the arms tested against it",
+        (fixed.get("family"), fixed.get("family_of")) == (5, "arms"),
+        {"family": fixed.get("family"), "family_of": fixed.get("family_of")},
+    )
     check(
         "a baseline named in advance is still held to its five tests, though it leads",
         worse(rows_with(fixed.get("rows"), "verdict")) == NEAR | {"far_v1"},
@@ -173,6 +233,25 @@ try:
         (shown, asked),
     )
     sub = {s: {i: float(n not in w) for n, i in enumerate(ITEMS)} for s, w in WRONG.items()}
+    goal_doc = {"goal_id": "g", "title": "g", "statement": "s", "decision": "d", "datasets": [{"dataset_id": "d_v1"}], "success_criteria": crit}  # fmt: skip
+    on_goal, _how = _sheet._verdicts(
+        {
+            "metric": "correct",
+            "lower": False,
+            "_goal": goal_doc,
+            "goal": "g",
+            "dataset_id": "d_v1",
+            "_runs": [],
+            "_series": {t: {"correct": s} for t, s in sub.items()},
+        },
+        sub,
+    )
+    check(
+        "a sheet read through a goal names the family and level beside a verdict against the leader",
+        "significant: worse" in on_goal["far_v1"]
+        and "Holm, family 15: every pair of 6 arms, level " in on_goal["far_v1"],
+        on_goal,
+    )
     marks, _how = _sheet._verdicts({"metric": "correct", "lower": False, "_goal": None}, sub)
     check(
         "a sheet with no goal reads its best arm the same way",
@@ -194,6 +273,49 @@ try:
     limit = math.erfc(abs(sum(wide)) / math.sqrt(sum(d * d for d in wide)) / math.sqrt(2))
     check("... and drawn finer above that", 0.5 < drawn / limit < 2 and abs(drawn * 400_001 - round(drawn * 400_001)) < 1e-6, (drawn, limit))  # fmt: skip
 
+    check(
+        "the wording by family: pairs on quality, arms on another axis, tests where the answer does not say",
+        _goal_view.holm_text({"family": 15, "threshold": 0.0033, "family_of": "pairs"})
+        == " (Holm, family 15: every pair of 6 arms, level 0.0033)"
+        and _goal_view.holm_text({"family": 5, "threshold": 0.01, "family_of": "arms"})
+        == " (Holm over 5 arms, level 0.01)"
+        and _goal_view.holm_text({"family": 3, "threshold": 0.01}) == " (Holm over 3 tests, level 0.01)"
+        and _goal_view.holm_text({"family": 15, "threshold": 0.0033, "family_of": "pairs"}, level=False)
+        == " (Holm, family 15: every pair of 6 arms)"
+        and _goal_view.holm_text({"family": None, "threshold": None}) == "",
+    )
+    # ci_held is the family's Bonferroni interval, the same level for each arm; none where too few units reach it.
+    five = {
+        a: {i: float(n % 3 == 0) + 0.1 * (a == "x") for n, i in enumerate(ITEMS[:40])}
+        for a in ("lead", "x", "y")
+    }
+    held_rows = {r["arm"]: r for r in stats.compare(five, "lead", family=15, held_ci=True)["rows"]}
+    ten = {a: {i: float(n % 2) * (a == "lead") for n, i in enumerate(ITEMS[:10])} for a in ("lead", "x")}
+    few = stats.compare(ten, "lead", family=1326, held_ci=True)["rows"][0]
+    check(
+        "stats.compare held_ci: cluster_ci at 0.05 over the family, equal for every row; null on 10 units over 1326",
+        all(
+            r["ci_held"]
+            == stats.cluster_ci(
+                [five[r["arm"]][i] - five["lead"][i] for i in ITEMS[:40]], [1] * 40, 0.05 / 15
+            )
+            for r in held_rows.values()
+        )
+        and few["ci_held"] is None
+        and "ci_held" not in stats.compare(five, "lead", family=15)["rows"][0],
+        (held_rows, few),
+    )
+    # The interval at a Holm level: the inverted test up to 30 units, the t beyond, none where no p can reach the level.
+    held = {}
+    for g in (15, 20, 40):
+        rng_g = random.Random(g)
+        d = [rng_g.gauss(1.0, 1) for _ in range(g)]
+        held[g] = (stats.cluster_ci(d, [1] * g, 3.8e-5), stats.cluster_ci(d, [1] * g))
+    check(
+        "cluster_ci at alpha 3.8e-5: none on 15 units (smallest p 6e-5), and on 20 and 40 wider than the 95% one, around it",
+        held[15][0] is None and all(h[0] < c[0] < c[1] < h[1] for h, c in (held[20], held[40])),
+        held,
+    )
     # Eight equal arms, three hundred trials: how often the best of them is "significantly" ahead of another.
     rng, false = random.Random(7), {"pairs": 0, "arms": 0}
     for _ in range(300):

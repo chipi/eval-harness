@@ -262,10 +262,20 @@ def _is_harness_command() -> bool:
 DOTENV_LOADED = load_dotenv() if _is_harness_command() else 0
 
 
+#: Variables whose blank value is refused, not read as unset: with no cap a paid run spends without a limit, and a .env
+#: line left blank (`EVAL_MAX_COST_USD=`) is a cap someone meant to set (a beta, 0.9.0).
+NEVER_BLANK = ("EVAL_MAX_COST_USD",)
+
+
 def env_float(name: str, default: float | None = None) -> float | None:
     """Parse an environment variable as a float, or return the default."""
 
     raw = os.environ.get(name, "").strip()
+    if not raw and name in NEVER_BLANK and name in os.environ:
+        die(
+            f"{name} is set to nothing: give it an amount in dollars (0 spends nothing), or remove it for no cap",
+            "not-configured",
+        )
     if not raw:
         return default
     try:

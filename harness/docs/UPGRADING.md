@@ -19,8 +19,8 @@ text back as `<item_id>.txt` in the reference's folder, as its manifest's `sourc
 from before 0.8.1, and drops `authored_with`, `system_under_test` and `params` from a reference's manifest (the run `from_run`
 names holds them), which moves the reference's digest and the fingerprint hashes of the runs scored against it.
 
-It also drops the placeholder actor an earlier step wrote where nobody recorded who acted (`{type: unknown, name: before
-0.8.0, from: migration}`, exactly that and nothing more): the record stays, without the field, and a baseline's becomes NAME.
+It also drops the placeholder actor an earlier step wrote where nobody recorded who acted (`{type: unknown, name: …,
+from: migration}`, those three fields and no other, whatever the name: 0.8's says `before 0.8.0`): the record stays, without the field, and a baseline's becomes NAME.
 `--dry-run` needs no NAME, and says when the real run will. **In a git checkout, stage and commit the migration before `evh
 check`** (`git add -A data`; migrate ends by saying so): the step moves files (a judging set's id is in their path), and
 until git sees the moves V9 reports them as missing evidence. A project pinned to an untagged 0.9 commit migrates the same
@@ -28,6 +28,21 @@ way, from format 7.
 
 **A script that reads `--json` changes:** every `--json` answer is the operation's own typed result, so a script that read
 `result.values.X` or `result.blocks` reads `result.X` (the release notes, "Changed", list every reply's shape).
+
+**Your own docs, scripts and skills name the old commands** too, and each is a one-off sweep. An old name exits 2 and
+names its replacement, so a missed one fails loudly, not wrongly. Find the hyphenated names, 139 of the 157, with
+`grep -rnIP 'evh (?!self-test)[a-z]+-[a-z]|--[a-z]+-id\b' --exclude-dir={.git,.venv,.build,data} .` (every 0.9 command's
+first word is a domain, never hyphenated, `self-test` aside); the release notes' table gives each replacement. The other
+18 old names are one word (`validate`, `rescore`, `catalog`, `run --system …` after `evh`): run each script once and
+read its pointer. Look in:
+
+- `AGENTS.md`, `CLAUDE.md` and any instructions your agents read;
+- Makefiles, CI workflows and shell scripts;
+- your own agent skills (a project's `.claude/skills/`, a lab's shared skills);
+- the harness's skills that `evh skills` copied into the project: run `evh skills` again after upgrading. It brings the
+  copies you did not change up to date and names the ones you changed, which keep the old names until you edit them or
+  pass `--force`;
+- anything that runs `evh` for you (a serving container's command, a cron line).
 
 The first five items, the tenth and the last four before "No action needed" can stop a run that worked before; the fourth and
 fifth, the four after them and the last two can move a result (a run read in one place before is read in another, or a round's
@@ -57,11 +72,17 @@ verdict reads another baseline). This section lists what moves a result or stops
   call is refused before it is made (`ERROR (not-configured)`), saying which. 0.8.3 read any readable file. Most key files are
   refused for their mode: `chmod 600` the file. `evh check --env` shows each one's state without a call. New beside it:
   `EVH_KEY_FILE=PATH` (an absolute path, never a key) is the key file of every system and judge that names none.
+- **A blank cost cap is refused.** `EVAL_MAX_COST_USD=` (set, with nothing after it: a `.env` line left blank, an `export` with
+  no value) was read as no cap, and with no cap a paid run spends without a limit. It is now refused (`not-configured`), naming
+  the variable. Give it an amount (`0` spends nothing), or remove the line for no cap. A script that blanked it to clear an
+  inherited cap unsets it instead (`env -u EVAL_MAX_COST_USD`, `unset EVAL_MAX_COST_USD`). Other variables read blank as unset,
+  as before.
 - **A promotion over a guard is refused.** `evh run promote` and `evh round close --promote` refuse (`not-allowed`) an arm that
   the goal's `success_criteria.axes` limits rule out, which the goal page already showed as out and a round could promote. Inside
   a round the limit `baseline` is the round's baseline (`evh round open --baseline`, or the promoted one when it opened). A refused
   `evh round close --promote` leaves the round open. `--override-guard` promotes anyway; the baseline records `guard_override` beside
-  the promotion's own reason. A script that promoted an arm the page shows as out now needs it, or a different arm.
+  the promotion's own reason. A script that promoted an arm the page shows as out now needs it, or a different arm. A run whose
+  limits cannot be read (the goal page has no row for its arm) is refused the same way, never taken as within them.
 - **A promotion on a selection-only dataset is refused.** A dataset is selection-only when its record says `use: selection` or it
   is the validation side of a split (`split.part: validation`). `evh run promote` and `evh round close --promote`
   refuse a run on one (`not-allowed`, naming the dataset); promote the run on the evidence dataset it was chosen for. The runs
@@ -104,9 +125,13 @@ verdict reads another baseline). This section lists what moves a result or stops
   over k-1, so an arm can go from "significant: worse" to "not significant" on the same data (42 of the 361 published goal
   verdicts did). A pair near the stricter level is worked out again, with 400,000 draws or exactly when 30 or fewer items
   differ, so its p can move with its verdict unchanged (3/20001 to 2/2^15 on one beta project), and a leaderboard takes
-  longer the first time. The interval shown is the paired test's 95% one, before the correction; the arm names the family
-  and level its verdict used (`family`, `threshold`; "Holm over N tests, level X"). No score, leader, contender or
-  recommendation moves.
+  longer the first time. The arm names the family and level its verdict used (`family`, `threshold`; "Holm, family N:
+  every pair of k arms, level X") and carries two intervals: `ci`, the 95% one before the correction, which can exclude 0
+  beside "not significant", and `ci_held`, the simultaneous one at 0.05/N (null with too few items to reach that level),
+  which the intervals chart draws: one that excludes 0 means a verdict of significant, while the converse need not hold.
+  p is the sign-flip test's; at 30 units or fewer the interval inverts that test, above 30 it is a t interval, so the two
+  can disagree at the boundary, and the verdict goes by p. "Not significant" means not shown different at that level,
+  never "as good" (contenders are shown no worse, ADR-0026). No score, leader, contender or recommendation moves.
 - **A paired test across references is refused.** `evh stats pair` and `evh stats family` refuse (`mismatch`) arms read
   against different references on a quality metric they record, which 0.8.3 tested. Name the one to read them against with
   `--reference REF` (`""` for none); an arm with no score against it needs one first (`evh run rescore --reference REF`, or

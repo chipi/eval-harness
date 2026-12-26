@@ -198,6 +198,10 @@ def _version() -> str:
     return __version__
 
 
+#: How a reason that a limit could not be read begins: refused as an arm out on one is (never read as within).
+UNREAD = "its limits could not be read: "
+
+
 def guard_reasons(
     m: dict, goal_id: str, goal_doc: dict, round_id: str | None, reference: str | None = None
 ) -> list[str]:
@@ -220,15 +224,23 @@ def guard_reasons(
     from evaluation_harness.catalog_adapter import load_catalog_adapter  # noqa: PLC0415
     from evaluation_harness.model import goal_views  # noqa: PLC0415
 
+    # Not found is never "within every limit": a guard that cannot be read refuses, as one that is out does (a beta's
+    # run out on false_alarm was promoted because the page read its arm through a re-score, 0.9.0).
     mine = _baselines.score_of(m["run_id"], reference)
     if mine is None:
-        return []
+        return [f"{UNREAD}{m['run_id']} has no score on {m['dataset_id']}"]
     arm, ds = model_runs.arm_of(mine, m), m["dataset_id"]
     A = load_catalog_adapter(None)
-    for grp in goal_views.dataset_groups(A, goal_views.by_dataset(A, {ds}), ds, goal_doc):
-        if any(r["arm"] == arm for r in grp["rows"]):
-            return grp["dec"]["guards"].get(arm, [])
-    return []
+    by_ds = goal_views.by_dataset(A, {ds})
+    # The page reads an arm every run of which was re-scored through its re-score (goal_views._mark_superseded).
+    read = (
+        next((a.get("superseded_by") for a in (by_ds.get(ds) or {}).get("arms", []) if a["arm"] == arm), None)
+        or arm
+    )
+    for grp in goal_views.dataset_groups(A, by_ds, ds, goal_doc):
+        if any(r["arm"] == read for r in grp["rows"]):
+            return grp["dec"]["guards"].get(read, [])
+    return [f"{UNREAD}goal {goal_id}'s page has no row for {read} on {ds}"]
 
 
 def _checked_build(m: dict, run: str, allow_unknown_build: bool, allow_dirty: bool) -> dict[str, Any]:
@@ -350,12 +362,21 @@ def _checked_limits(
         )
     out_on = guard_reasons(m, str(goal_id), goal_doc, read_in, reference) if goal_doc is not None else []
     if out_on and not override_guard:
+        unread = all(r.startswith(UNREAD) for r in out_on)
         die(
-            f"REFUSED — {m['system_id']} is out on goal {goal_id}'s limits"
+            f"REFUSED — {m['system_id']}: "
+            + ("goal {g}'s limits could not be read" if unread else "it is out on goal {g}'s limits").format(
+                g=goal_id
+            )
             + (f" in round {read_in}" if read_in else "")
             + (f" ({m['run_id']} is none of round {round_}'s arms)" if round_ and not read_in else "")
-            + f": {'; '.join(out_on)}.\n"
-            "  The goal's decision rules it out; --override-guard promotes it anyway, and the baseline records that.",
+            + f": {'; '.join(r.removeprefix(UNREAD) for r in out_on)}.\n"
+            + (
+                "  A limit that cannot be read is not passed; --override-guard promotes it anyway, and the baseline "
+                "records that."
+                if unread
+                else "  The goal's decision rules it out; --override-guard promotes it anyway, and the baseline records that."
+            ),
             "not-allowed",
         )
     if out_on:

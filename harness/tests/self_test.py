@@ -964,6 +964,18 @@ def test_example_scorer_suites_pass() -> None:
             "one decision (RFC-042 B): a goal's axis limits rule round-evidence, round-close --promote and run-promote as the goal page; --override-guard is recorded; limit baseline reads the round's baseline in a round",
         ),
         (
+            "test_guard_reasons.py",
+            "run-promote reads the limits of the arm the goal page reads (a re-score's in place of the measured arm) and refuses a run whose limits cannot be read, never taking it as within them",
+        ),
+        (
+            "test_cost_cap_empty.py",
+            "EVAL_MAX_COST_USD set to nothing is refused (not-configured), never read as no cap; unset is no cap; other variables read blank as unset",
+        ),
+        (
+            "test_adapter_import.py",
+            "a project adapter importing a module the environment lacks: refused missing-dependency, naming the adapter and the module",
+        ),
+        (
             "test_guard_dataset.py",
             "a guard on another dataset (RFC-042 B4): an axis names `dataset`, goal-set and V14 refuse a missing or the primary one; an arm with no run there is `not measured on the guard`, out on the goal page and in round-evidence, refused by round-close and run-promote unless --override-guard; round-evidence says the leader passes every guard or names the one it fails; an open round reads the live arm and says so; round-close records `guards`, and a run made on the guard dataset after it closed changes nothing the closed round's evidence, refusal and progression say (byte-equal); the progression panel is headed with the dataset",
         ),
@@ -4396,8 +4408,8 @@ def test_rescore_finds_the_bundled_adapter_from_an_installed_package() -> None:
             "EVAL_DATA_DIR": "data",
             "PYTHONPATH": str(site),
             "PYTHONDONTWRITEBYTECODE": "1",
-            "EVAL_MAX_COST_USD": "",
         }
+        env.pop("EVAL_MAX_COST_USD", None)  # no cap: echo is $0 (a blank one is refused)
 
         def evh(*args: str) -> subprocess.CompletedProcess:
             return subprocess.run(
@@ -4747,7 +4759,6 @@ def test_judge_score_runs_from_an_installed_package() -> None:
             "PYTHONDONTWRITEBYTECODE": "1",
             "LITELLM_BASE_URL": "",
             "OPENROUTER_API_KEY": "",
-            "EVAL_MAX_COST_USD": "",
         }
 
         def evh(*args: str) -> subprocess.CompletedProcess:
@@ -4756,7 +4767,7 @@ def test_judge_score_runs_from_an_installed_package() -> None:
                 cwd=proj,
                 capture_output=True,
                 text=True,
-                env={**os.environ, **env},
+                env={**{k: v for k, v in os.environ.items() if k != "EVAL_MAX_COST_USD"}, **env},
                 encoding="utf-8",
             )
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import html
 
+from evaluation_harness import _goal_view
 from evaluation_harness.axes import fmt_ms, with_coverage
 from evaluation_harness.model import goal_views as gv
 from evaluation_harness.model.datasets import CATALOG_HOW, left_out_line
@@ -88,6 +89,7 @@ def _goal_marks(A, by_ds: dict) -> tuple[dict, dict, dict]:
             if len(dec["eligible"]) > 1:
                 lead = (
                     f"leader, not significantly ahead of {len(near)}"
+                    + _goal_view.holm_text(dec["rows"][near[0]]["quality"].get("vs_leader"), level=False)
                     if near
                     else "leader, significantly ahead"
                 )

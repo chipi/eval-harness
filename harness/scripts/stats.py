@@ -761,14 +761,14 @@ def clustered(deltas: dict, clusters: dict) -> tuple[list[float], list[int]]:
 
 
 def cluster_ci(totals: list, sizes: list, alpha: float = ALPHA):
-    """A 95% interval for the mean per-item difference when items come in clusters.
+    """A (1 - alpha) interval, 95% by default, for the mean per-item difference when items come in clusters.
 
     totals, sizes: per cluster, its summed difference and its number of items (`clustered`). Up to
     EXACT_UP_TO clusters it inverts the cluster sign-flip test: the shifts d for which the test on
     (total - d * size) does not reject at alpha. Above that it is the cluster-robust t interval (CR1:
     the clusters' residuals, G/(G-1), G-1 degrees of freedom). With one item per cluster both are the
     item-level interval exactly. None below 2 clusters, or when no shift can be rejected (5 clusters
-    and fewer, where the smallest attainable p is over alpha)."""
+    and fewer, where the smallest attainable p is over alpha: at alpha 4e-5, fewer than 16 clusters)."""
     kept_ = [(_counted(t), m) for t, m in zip(totals, sizes, strict=True) if is_scored(t)]
     totals, sizes = [t for t, _ in kept_], [m for _, m in kept_]
     g, n = len(totals), sum(sizes)
@@ -778,8 +778,12 @@ def cluster_ci(totals: list, sizes: list, alpha: float = ALPHA):
     if g > EXACT_UP_TO:
         resid = [t - m * mean for t, m in zip(totals, sizes, strict=True)]
         var = g / (g - 1) * math.fsum(r * r for r in resid) / n**2
-        z = 1.959964
-        t = z + (z**3 + z) / (4 * (g - 1))  # Cornish-Fisher: t quantile without scipy
+        # The 95% quantile as it was; another alpha (the level a Holm verdict was held to) reads the normal's.
+        z = 1.959964 if alpha == ALPHA else statistics.NormalDist().inv_cdf(1 - alpha / 2)
+        # Cornish-Fisher, first order: the t quantile without scipy. Tuned at 95%; at a Bonferroni level it
+        # understates the t's tail (checked against the t's own quantile: -1.9% at alpha 3.8e-5 on 31 clusters, -2.4% at
+        # 1e-5, under 1% from 100 clusters), so an interval there is a shade narrow.
+        t = z + (z**3 + z) / (4 * (g - 1))
         half = t * math.sqrt(var)
         return [mean - half, mean + half]
     key = (tuple(totals), tuple(sizes), alpha)
@@ -1331,6 +1335,7 @@ def compare(
     family: int | None = None,
     threshold: float | None = None,
     clusters: dict | None = None,
+    held_ci: bool = False,
 ) -> dict:
     """Test every arm against `baseline` on the items both scored; Holm across the family.
 
@@ -1339,7 +1344,12 @@ def compare(
     many clusters it had. Returns {"items": [...], "rows": [...]} where each row has n (shared items),
     mean, baseline_mean, delta (arm - baseline), wins/losses/ties (by direction), p, ci, threshold,
     verdict, and with clusters "clusters". An item either arm scored with a value that is not a number counts as 0, as a failed
-    item does, and the row says how many (`non_finite`, `note`).
+    item does, and the row says how many (`non_finite`, `note`). `held_ci`: each row also carries `ci_held`, the
+    simultaneous interval at the family's Bonferroni level (`cluster_ci` at alpha / family_size, the same for every row
+    of the family). One that excludes 0 means Bonferroni rejects, so Holm does; the converse is not promised. None when
+    no interval can be drawn at that level (too few units for a p to reach it). The p is the sign-flip test's; the
+    interval inverts that test up to EXACT_UP_TO units and is a CR1 t interval above, so near the level they can
+    disagree, and the verdict goes by the p.
     """
     base = arms.get(baseline) or {}
     # The pairs' sign-flips drawn at once in child processes first, the same p's; only when one of them resamples
@@ -1349,7 +1359,9 @@ def compare(
         for a, s in arms.items()
         if a != baseline
     ):
-        prefetch(lambda: compare(arms, baseline, higher_is_better, neutral, family, threshold, clusters))
+        prefetch(
+            lambda: compare(arms, baseline, higher_is_better, neutral, family, threshold, clusters, held_ci)
+        )
     rows, pvals, tested = [], {}, {}
     for arm, scores in arms.items():
         if arm == baseline:
@@ -1375,6 +1387,7 @@ def compare(
             "ties": sum(1 for d in deltas if d == 0),
             "min_p": min_attainable_p(len(units)),
             "ci": cluster_ci(units, sizes),
+            "_units": (units, sizes),
         }
         if clusters is not None:
             row["clusters"] = len(units)
@@ -1398,11 +1411,15 @@ def compare(
         # A pair opened from a page that tested many: the page's Holm threshold for this row,
         # so the verdict is the same one the page showed (family size alone loses the rank).
         verdicts = {a: (threshold, p <= threshold) for a, p in pvals.items()}
+    size = max(len(pvals), family or 0)
     for row in rows:
         thr, ok = verdicts.get(row["arm"], (None, False))
         _set_verdict(row, thr, ok, higher_is_better, neutral)
+        units, sizes = row.pop("_units")
+        if held_ci:
+            row["ci_held"] = cluster_ci(units, sizes, ALPHA / size) if size else None
     items = sorted(set().union(*(set(s) for s in arms.values()))) if arms else []
-    return {"items": items, "rows": rows, "family_size": max(len(pvals), family or 0)}
+    return {"items": items, "rows": rows, "family_size": size}
 
 
 def _set_verdict(row: dict, thr, ok: bool, higher_is_better: bool, neutral: bool) -> None:

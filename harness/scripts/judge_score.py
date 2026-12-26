@@ -2215,7 +2215,7 @@ def body(
     blocked = _say_judges(sc, no_calls)
 
     if dry_run:
-        return _dry_run(manifest, sc, base, articles, outputs, vdir, sid, cap)
+        return _dry_run(manifest, sc, base, articles, outputs, vdir, sid, cap, key_files=not no_calls)
 
     call = None if no_calls else real_call
     if call and blocked:
@@ -2242,20 +2242,33 @@ def _dry_run(
     vdir: Path,
     sid: str,
     cap: float | None,
+    key_files: bool = False,
 ) -> dict[str, Any]:
     """The pass's estimate, nothing called: each judge's calls, tokens and cost, and whether the real run will refuse."""
     # A note of what the real run will do, as run's dry run gives: the estimate is still wanted, so exit 0.
     stale = stale_judge_records(manifest, sc, vdir)
     will_refuse = None
+    # A key file the checks refuse (its mode, owner, size), as `evh run create --dry-run` refuses one: a beta (0.9.0) read
+    # the estimate and exit 0 and learned of it on the paid pass. A key not set yet is only MISSING: a dry run is how the
+    # cost is read before the keys are.
+    refused = [
+        f"judge {j['id']}: {why}"
+        for j in sc["judges"]
+        if key_files and (why := _providers.key_file_problem(j["params"]))
+    ]
+    if refused:
+        will_refuse = f"the real run will refuse: {'; '.join(refused)}; nothing would be sent"
+        _events.say(f"WARNING: {will_refuse}. The estimate below is what it would cost once it can be.")
     if stale:
         ids = ", ".join(sorted({j["id"] for _, j in stale}))
-        will_refuse = (
+        stale_said = (
             f"the real run will refuse: {len(stale)} stored verdict(s) are of a different judge "
             f"definition than {ids} in the scorer now ({stale_judge_message(*stale[0])}). Editing a judge's "
             "params, prices included, changes its identity: save the correction as a new scorer version "
             "(a new scorer_id), judged again."
         )
-        _events.say(f"WARNING: {will_refuse} The estimate below counts those verdicts as stored.")
+        _events.say(f"WARNING: {stale_said} The estimate below counts those verdicts as stored.")
+        will_refuse = will_refuse or stale_said  # the real run refuses a judge it cannot call first
     est = estimate(manifest, sc, base, articles, outputs, vdir)
     _events.say(
         f"DRY RUN (nothing called; tokens are chars/{CHARS_PER_TOKEN} estimates, cost from "

@@ -332,6 +332,7 @@ def _vs_leader(
             # The leader is the best of `eligible` on quality and on no other axis (ADR-0036).
             family=stats.pairs_among(len(eligible)) if ax is quality else family,
             clusters=clusters,
+            held_ci=True,
         )
         for r in cmp.get("rows") or []:
             if ax is quality:
@@ -341,11 +342,18 @@ def _vs_leader(
                 "delta": r.get("delta"),
                 "p": r.get("p"),
                 "verdict": note or r.get("verdict"),
-                # The 95% interval of the paired test before Holm (stats.cluster_ci): what the intervals chart draws.
+                # The 95% interval (stats.cluster_ci) before Holm, kept as it was; the intervals chart draws `ci_held`.
                 "ci": r.get("ci"),
+                # The simultaneous interval at the family's Bonferroni level, alpha / family (stats.compare held_ci): one
+                # that excludes 0 means Holm rejects, the converse is not promised. The verdict goes by the sign-flip p;
+                # the interval inverts that test up to 30 units and is a CR1 t interval above, so near the level they can
+                # disagree. None when no interval can be drawn at that level (too few units).
+                "ci_held": r.get("ci_held"),
                 # What the verdict was held to: the Holm family and this row's level, so the interval is not misread
                 # against it (the interval is uncorrected).
                 "family": cmp.get("family_size"),
+                # What the family counts: every pair of the eligible arms on quality, the arms tested on any other axis.
+                "family_of": "pairs" if ax is quality else "arms",
                 "threshold": r.get("threshold"),
             }
 

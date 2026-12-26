@@ -16,7 +16,9 @@ from evaluation_harness import charts
 from evaluation_harness._check import check, summary
 
 
-def arm(label, leader=False, baseline=False, delta=None, ci=None, verdict="", ni=None, vb=None):
+def arm(
+    label, leader=False, baseline=False, delta=None, ci=None, verdict="", ni=None, vb=None, held="absent"
+):
     return {
         "arm": f"runs/d/{label}",
         "label": label,
@@ -28,6 +30,7 @@ def arm(label, leader=False, baseline=False, delta=None, ci=None, verdict="", ni
             "ci": ci,
             "verdict": verdict,
             "p": 0.01 if verdict.startswith("sig") else 0.4,
+            **({"ci_held": held, "threshold": 0.001, "family": 15} if held != "absent" else {}),
         },
         "noninferior": ni,
         **({"vs_baseline": vb} if vb is not None else {}),
@@ -196,5 +199,47 @@ check(
 import shutil  # noqa: E402
 
 shutil.rmtree(tmp, ignore_errors=True)
+
+
+# An arm's interval against the leader is drawn at the family's Bonferroni level (ci_held): the 95% one can exclude 0
+# beside "not significant" (ADR-0036). Where the answer has no ci_held the 95% interval is drawn and says so; where
+# ci_held is null (too few items for that level) nothing is drawn and the tooltip says so, never the 95% one.
+def held_group() -> dict:
+    return {
+        **group("leader"),
+        "arms": [
+            arm("lead", leader=True),
+            arm("held", delta=-0.07, ci=[-0.11, -0.02], verdict="not significant", held=[-0.15, 0.01]),
+            arm("none", delta=-0.07, ci=[-0.11, -0.02], verdict="not significant", held=None),
+            arm("plain", delta=-0.2, ci=[-0.3, -0.1], verdict="significant: worse"),
+        ],
+    }
+
+
+def stub_held(goal: str, dataset: str | None = None) -> dict:
+    return held_group()
+
+
+charts._group = stub_held
+ch = charts.intervals("g")
+hb = {r["arm"]: r for r in ch["rows"]}
+tips = {t.split(":")[0]: t for t in re.findall(r"<title>([^<]+)</title>", ch["svg"])}
+check(
+    "the vs-leader interval is ci_held where the row has it, none where it is null, the 95% ci where the key is absent",
+    hb["held"]["low"] == -0.15
+    and hb["held"]["high"] == 0.01
+    and hb["none"]["low"] is None
+    and hb["plain"]["low"] == -0.3
+    and hb["plain"]["high"] == -0.1,
+    ch["rows"],
+)
+check(
+    "... the tooltips name the level (99.67%, 0.05 over 15), say none was drawn, or say 95%; the caption names the level",
+    "99.67% simultaneous interval" in tips["held"]
+    and "no interval at the verdict" in tips["none"]
+    and "95% interval" in tips["plain"]
+    and "Bonferroni" in ch["caption"],
+    (tips, ch["caption"]),
+)
 
 sys.exit(summary())

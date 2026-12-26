@@ -674,6 +674,10 @@ def _against_the_field(
     if d.get("error"):
         out["notes"].append(f"no comparison: {d['error']}")
     out["rows"] = d.get("rows") or []
+    # The family the rows were corrected over, named as the goal page names its own (ADR-0036): a round's leader is
+    # chosen from the round's arms, so its family is theirs, not the dataset group's the page reads.
+    out["family"] = d.get("family_size") if out["rows"] else None
+    out["family_of"] = "pairs" if first == "leader" else "arms"
     out["notes"] += [
         w
         for w in [*(d.get("warnings") or []), *((d.get("conditions") or {}).get("warnings") or [])]

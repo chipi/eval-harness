@@ -184,8 +184,8 @@ pass.
   the words the package uses (a test holds them equal), so a judge with reasons can be validated. The dry run's
   estimate is 20 output tokens per graded output and 40 for a pick or a pair, not measured. `scorer-judge` names
   `evh scorer verdicts` at its end instead of a list in the summary.
-- **Intervals**: the interval drawn is the paired test's 95% interval before Holm's correction (`stats.cluster_ci`),
-  the verdict after it; the caption says an interval clear of zero can still be not separated. The inspector's
+- **Intervals**: the interval drawn was the 95% interval before Holm's correction (`stats.cluster_ci`), the verdict after it;
+  against a goal's leader it is now the simultaneous interval at alpha over the Holm family (ADR-0036, `ci_held`). The inspector's
   "Difference from the baseline" draws each arm's interval under its mean (it was in the table, not the chart); the
   goal page draws the same as a forest (`catalog_charts.forest`). `forest.js` (a project's baseline pages) is unchanged.
 - **Latency**: drawn as the existing strip with p50 and p95 marked (`catalog_charts.strip(marks=)`), at the evidence

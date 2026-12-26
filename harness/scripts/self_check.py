@@ -203,9 +203,9 @@ def _run_steps(step: Callable[[str, list, Path, dict], bool]) -> None:
             "EVAL_HOME": str(tmp),
             "PYTHONDONTWRITEBYTECODE": "1",
             "EVAL_BUILD_REF": "self-check",
-            "EVAL_MAX_COST_USD": "",
         }
         env.pop("EVAL_DATA_DIR", None)
+        env.pop("EVAL_MAX_COST_USD", None)  # no cap: every step is $0 (a blank one is refused)
         evh = [sys.executable, str(HERE / "cli.py")]  # by path: an uninstalled checkout has no module to -m
         step(
             "the paired test's own suite (test_stats.py)",
