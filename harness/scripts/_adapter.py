@@ -486,6 +486,14 @@ def load_adapter(
         module = module_at(path)
     except ModuleNotLoadable:
         die(f"adapter is not importable: {path}", "invalid-file")
+    except ModuleNotFoundError as exc:
+        # The project's own package (or one it needs) is not in this environment: a venv with the harness alone is
+        # the usual cause, and a traceback ending in exit 70 hid it from a beta (0.9.0).
+        die(
+            f"the adapter {_portable_id(path)} could not be imported: no module named {exc.name!r}.\n"
+            "  Is the project, with what its adapter imports, installed in this environment?",
+            "missing-dependency",
+        )
     for required in ("call_system", "score"):
         if not hasattr(module, required):
             die(f"adapter {path} defines no {required}()", "invalid-file")
