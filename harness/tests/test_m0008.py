@@ -91,6 +91,11 @@ def project(root):
     unknown = {"actor": {"from": "migration", "name": "before 0.8.0", "type": "unknown"}}
     put(
         data,
+        "notes/kept.json",
+        {"actor": {"from": "migration", "name": "a later step", "type": "person"}, "n": 1},
+    )
+    put(
+        data,
         "labels/ds/silver_ds/labels.json",
         {**unknown, "dataset_id": "ds", "set": "silver_ds", "items": [{"item_id": "i1", "label": "x"}],
          "source": {"kind": "model", "config_id": OLD, "run_id": "rb_20260101T000000Z"}},
@@ -350,6 +355,16 @@ for store in ("files", "sqlite"):
     check(tag + "--dry-run writes nothing", in_files(root, store) == start)
     check(tag + "--dry-run removes no job", len(list(jobs.iterdir())) == 3)
 
+    unnamed = evh(root, store, "migrate", "--dry-run")
+    check(
+        tag + "--dry-run needs no --by: it runs, and says the real run will need who runs it",
+        unnamed.returncode == 0
+        and "8:" in unnamed.stdout
+        and "--by person:NAME" in unnamed.stdout + unnamed.stderr,
+        unnamed.stdout + unnamed.stderr,
+    )
+    check(tag + "--dry-run without --by writes nothing", in_files(root, store) == start)
+
     nobody = evh(root, store, "migrate")
     check(
         tag
@@ -367,8 +382,25 @@ for store in ("files", "sqlite"):
         shutil.copytree(root, copy, dirs_exist_ok=True)
         died = die_after(copy, store, n)
         cut[n] = (died, evh(copy, store, "migrate", "--by", "person:ana"), in_files(copy, store))
+    if store == "files":  # data in git, as a files project keeps it: the moves are the user's to stage
+        for git in (
+            ["init", "-q"],
+            ["add", "-A"],
+            ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "0.8"],
+        ):
+            subprocess.run(["git", "-C", str(root), *git], check=True, capture_output=True)
     run = evh(root, store, "migrate", "--by", "person:ana")
     check(tag + "migrate runs", run.returncode == 0, run.stdout + run.stderr)
+    check(
+        tag
+        + (
+            "in git, it ends saying to stage the moves before evh check"
+            if store == "files"
+            else "no git hint"
+        ),
+        ("git add -A data" in run.stdout + run.stderr) == (store == "files"),
+        run.stdout + run.stderr,
+    )
     check(
         tag + "the job records from before 0.8.1 are removed, a current one stays",
         sorted(x.name for x in jobs.iterdir()) == ["20261201T000000-a0b1c4"],
@@ -397,8 +429,14 @@ for store in ("files", "sqlite"):
     check(tag + "the project is at format 8", "format: 8" in data["project.yaml"], data["project.yaml"])
     check(
         tag + "no record holds the actor nobody recorded, JSON or YAML",
-        not [k for k, v in data.items() if "migration" in v],
+        not [k for k, v in data.items() if "migration" in v and k != "notes/kept.json"],
         [k for k, v in data.items() if "migration" in v],
+    )
+    check(
+        tag + "an actor that is not the placeholder is kept, though it says from: migration",
+        json.loads(data["notes/kept.json"])["actor"]
+        == {"from": "migration", "name": "a later step", "type": "person"},
+        data["notes/kept.json"],
     )
     check(
         tag + "a YAML record keeps the rest, a recorded actor included",
