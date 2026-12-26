@@ -6,6 +6,10 @@ to trust numbers that mean nothing:
   * different `dataset_id`  -> refused outright. Two metrics measured on
     different data are not comparable; the result would be a coincidence
     wearing a delta's clothes.
+  * different items (`data.items_sha256` or `data.n_items` in the two fingerprints, e.g. an `--items` subset
+    against the whole dataset) -> refused. A mean, a total or a cost over 65 items against 5 is two observations.
+    `evh stats pair` on the shared items is the comparison. A run whose fingerprint does not record the items is
+    not judged.
   * same build on both sides -> reported. If the code did not change, the
     delta is instrument or noise, not an improvement.
   * a delta smaller than the arm's own spread -> flagged as noise, with the
@@ -223,6 +227,27 @@ def load(run_id: str) -> dict:
     return rec
 
 
+def _refuse_other_items(baseline: str, candidate: str, a: dict, b: dict) -> None:
+    """Refuse two runs whose fingerprints record other items (an `--items` subset against the whole dataset). A run
+    total, a cost and a mean over 65 items against 5 are two observations; no verdict is printed for them. A run with
+    no fingerprint, or one that does not record the items, is not judged here."""
+    da = (a.get("fingerprint") or {}).get("data") or {}
+    db = (b.get("fingerprint") or {}).get("data") or {}
+    sa, sb = da.get("items_sha256"), db.get("items_sha256")
+    if not (sa and sb) or (sa == sb and da.get("n_items") == db.get("n_items")):
+        return
+    die(
+        "REFUSED — the two runs are not on the same items:\n"
+        f"    {baseline:32} {da.get('n_items')} items, items_sha256 {str(sa)[:12]}\n"
+        f"    {candidate:32} {db.get('n_items')} items, items_sha256 {str(sb)[:12]}\n"
+        "  This is not a comparison of the same items: a mean, a total or a cost over one set of items\n"
+        "  against another's is two observations, not a delta. For the items both runs have, `evh stats pair\n"
+        f"  {a['dataset_id']} --a <system of A> --b <system of B> --items FILE` (the shared item ids, one per line)\n"
+        "  is the comparison.",
+        "mismatch",
+    )
+
+
 def compare(baseline: str, candidate: str, noise: float | None = None) -> dict[str, Any]:
     """The two runs side by side: their builds, the parts of the fingerprint that moved, and each metric's verdict."""
     from evaluation_harness.ops.notes import note  # noqa: PLC0415
@@ -240,6 +265,8 @@ def compare(baseline: str, candidate: str, noise: float | None = None) -> dict[s
             "  --b-dataset D2` is the comparison.",
             "mismatch",
         )
+
+    _refuse_other_items(baseline, candidate, a, b)
 
     states = [tree_state(a["build"]), tree_state(b["build"])]
     keys = sorted(set(a["scores"]) | set(b["scores"]))

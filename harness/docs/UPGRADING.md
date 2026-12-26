@@ -19,7 +19,7 @@ text back as `<item_id>.txt` in the reference's folder, as its manifest's `sourc
 from before 0.8.1, and drops `authored_with`, `system_under_test` and `params` from a reference's manifest (the run `from_run`
 names holds them), which moves the reference's digest and the fingerprint hashes of the runs scored against it.
 
-The first five items, the ninth and the last three before "No action needed" can stop a run that worked before; the fourth and
+The first five items, the ninth and the last four before "No action needed" can stop a run that worked before; the fourth and
 fifth, the three after them and the last two can move a result (a run read in one place before is read in another, or a round's
 verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
 
@@ -107,6 +107,11 @@ verdict reads another baseline). This section lists what moves a result or stops
   `evh round evidence`'s leader, tests and suggestions are now the goal's own, and can differ from what a round showed
   before; `evh stats bootstrap` reads every repeat of an arm, where it read the last one. A round no longer suggests promoting
   a leader that was never tested against its baseline (the baseline has no score on the measure).
+- **`evh run compare` refuses two runs on other items.** When both runs' fingerprints record `data.items_sha256` and it, or
+  `data.n_items`, differs (an `--items` subset against the whole dataset), it exits non-zero (`mismatch`) with no verdict:
+  0.8.3 printed "Fingerprints DIFFER" and still a better or worse per metric, a cost summed over 65 items against 5. The message
+  names both runs' item counts and digests; `evh stats pair D --a … --b … --items FILE` on the shared items is the comparison.
+  A run with no fingerprint, or one from before the fingerprint recorded its items, is compared as before.
 - **More is refused before it costs or misleads.** `evh run create` refuses (`mismatch`) an item whose materialized text is not the
   one the dataset froze (`evh dataset materialize` puts it back), and stops when an adapter reports a cost that is no amount;
   `EVAL_MAX_COST_USD` must be a number, 0 or more. `evh stats family --against a,b` refuses an id no run here has.

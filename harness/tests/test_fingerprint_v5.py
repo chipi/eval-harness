@@ -612,6 +612,65 @@ with tempfile.TemporaryDirectory() as td:
         run.stdout[-600:] + run.stderr[-300:],
     )
 
+# A run on a subset of the items (--items) against the full run of the same dataset is not a comparison.
+with tempfile.TemporaryDirectory() as td:
+    for rid, n, digest in (("run_full", 65, "a" * 64), ("run_sub", 5, "b" * 64)):
+        f = json.loads(json.dumps(on_dgx))
+        f["data"] = {**f["data"], "items_sha256": digest, "n_items": n}
+        (Path(td) / "data" / "runs" / rid).mkdir(parents=True, exist_ok=True)
+        put_in(
+            td,
+            f"runs/{rid}/run.json",
+            json.dumps(
+                {
+                    "run_id": rid,
+                    "dataset_id": "d1",
+                    "system_id": "c1",
+                    "build": {"ref": rid, "dirty": False},
+                    "n_items": n,
+                    "created_at": "2026-11-13T00:00:00Z",
+                    "fingerprint": f,
+                }
+            ),
+        )
+        put_in(
+            td,
+            f"runs/{rid}/scores/s@none/score.json",
+            json.dumps({"scorer": "s", "reference": None, "label": "", "first": True}),
+        )
+        put_in(td, f"runs/{rid}/scores/s@none/metrics.json", json.dumps({"scores": {"f1": 0.5}}))
+    sub = subprocess.run(
+        [
+            sys.executable,
+            str(HERE / "scripts" / "cli.py"),
+            "run",
+            "compare",
+            "--baseline",
+            "run_full",
+            "--candidate",
+            "run_sub",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=td,
+        env={**os.environ, "EVAL_HOME": td},
+        encoding="utf-8",
+    )
+    check(
+        "evh run compare: runs on different items are refused as a mismatch, with no verdict, naming both counts, "
+        "both digests and evh stats pair",
+        sub.returncode != 0
+        and "mismatch" in sub.stderr
+        and "65" in sub.stderr
+        and "5 items" in sub.stderr
+        and "aaaaaaaa" in sub.stderr
+        and "bbbbbbbb" in sub.stderr
+        and "evh stats pair" in sub.stderr
+        and "f1" not in sub.stdout
+        and "better" not in sub.stdout,
+        sub.stdout[-400:] + sub.stderr[-600:],
+    )
+
 # ── the inspector's conditions ───────────────────────────────────────────────
 c_served = _flat_conditions(
     json.loads(

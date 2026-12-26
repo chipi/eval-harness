@@ -212,7 +212,7 @@ This writes `data/datasets/my_v1.json`: the item list plus a **sha256 per item**
 export `manifest.json` beside the items. Without `--exclude` nothing is skipped but READMEs and dotfiles.
 
 The `dataset_id` is the comparison contract. Every run records it, and
-`evh run compare` refuses to compare across two different ones. Name it for what it
+`evh run compare` refuses to compare across two different ones, and two runs of one on other items (an `--items` subset against the whole: `evh stats pair --items FILE` on the shared ids is the comparison). Name it for what it
 *is* (`support_tickets_2026q1_v1`), not for what you were doing at the time
 (`test2`).
 

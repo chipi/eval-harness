@@ -976,7 +976,7 @@ OPS = (
     Op("check", "read", "schema and integrity checks over the data tree: each check exists because its absence let a real defect through; run it before you trust any number",
        "GET", "/validate", f"{_R}:validate", f"{_R}:say_validate", output=_CHECK, printer=f"{_R}:print_validate",
        status=f"{_R}:validate_status", public_dropped="a public copy is not a whole project: validate fails by design"),
-    Op("run-compare", "read", "diff two runs, fingerprint first; refused when the comparison would be meaningless",
+    Op("run-compare", "read", "diff two runs, fingerprint first; refused when the comparison would be meaningless: another dataset, or other items (an --items subset against the whole)",
        "GET", "/run-compare", f"{_R}:run_compare", f"{_R}:say_run_compare", output=_RUN_COMPARE,
        inputs={
            "baseline": {"type": "string", "description": "the baseline run's id"},
