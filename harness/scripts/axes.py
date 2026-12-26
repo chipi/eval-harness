@@ -343,6 +343,10 @@ def _vs_leader(
                 "verdict": note or r.get("verdict"),
                 # The 95% interval of the paired test before Holm (stats.cluster_ci): what the intervals chart draws.
                 "ci": r.get("ci"),
+                # What the verdict was held to: the Holm family and this row's level, so the interval is not misread
+                # against it (the interval is uncorrected).
+                "family": cmp.get("family_size"),
+                "threshold": r.get("threshold"),
             }
 
 

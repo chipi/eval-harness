@@ -109,6 +109,24 @@ try:
         worse(vs) == {"far_v1"} and set(vs) >= NEAR and all(abs(vs[a]["p"] - 2 / 2**8) < 1e-3 for a in NEAR),
         vs or page,
     )
+    tested = {a: v for a, v in vs.items() if v and v.get("p") is not None and v.get("verdict") != "identical"}
+    check(
+        "each verdict against the leader names its Holm family (15 pairs among 6 arms) and its level",
+        tested
+        and all(v.get("family") == 15 for v in tested.values())
+        and all(
+            isinstance(v.get("threshold"), float)
+            and (v["p"] <= v["threshold"]) == v["verdict"].startswith("significant")
+            for v in tested.values()
+        ),
+        tested,
+    )
+    plain = _cli.run(proj, env, "goal", "leaderboard", "g").stdout
+    check(
+        "... and the text line says 'Holm over 15 pairs' with the level, keeping its verdict words",
+        "Holm over 15 pairs, level " in plain and "not significant (Holm over 15 pairs" in plain,
+        plain[-1500:],
+    )
     ev = result("round", "evidence", "g", "r1")
     said = json.dumps(ev.get("suggest"))
     check(

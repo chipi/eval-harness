@@ -341,14 +341,22 @@ _GOAL_LEADERBOARD = {
                                     "type": "object",
                                     "additionalProperties": {
                                         "type": ["object", "null"],
-                                        "required": ["delta", "p", "verdict", "ci"],
+                                        "required": ["delta", "p", "verdict", "ci", "family", "threshold"],
                                         "properties": {
                                             "delta": {"type": ["number", "null"]},
                                             "p": {"type": ["number", "null"]},
                                             "verdict": {"type": ["string", "null"]},
                                             "ci": {
                                                 "type": ["array", "null"],
-                                                "description": "the 95% interval of the paired test",
+                                                "description": "the 95% interval of the paired test, uncorrected: before Holm, so it can exclude 0 where the verdict is not significant",
+                                            },
+                                            "family": {
+                                                "type": ["integer", "null"],
+                                                "description": "the Holm family the verdict used: k(k-1)/2 pairs among the eligible arms on quality (ADR-0036)",
+                                            },
+                                            "threshold": {
+                                                "type": ["number", "null"],
+                                                "description": "the level this arm's p was compared with (Holm's, for its rank); null when no test ran",
                                             },
                                         },
                                     },

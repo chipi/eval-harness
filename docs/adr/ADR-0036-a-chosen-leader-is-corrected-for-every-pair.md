@@ -52,6 +52,7 @@ is also separated by Holm over all the pairs, so the family-wise 5% holds whiche
   longer shown ahead of most hosted arms, nor the re-measured AG News leader ahead of the fine-tunes. A price ratio is printed
   with the score gap beside it, because a stricter test puts weaker, cheaper arms in the group.
 - "Not significant" grows with the number of arms compared. It never meant "as good": a contender is shown no worse (ADR-0026).
+- Each verdict against the leader names the family and the level it was held to (`family`, `threshold`; the text says "Holm over N pairs"); its interval is the 95% one before Holm, so it can exclude 0 beside "not significant".
 - A goal's glance (its leader against its baseline, Bonferroni over k) can call significant a pair its table does not: it asks about one arm
   named in advance, the table about all of them.
 - A comparison broken down by a field (`--by`) counts its (group, arm) tests, not the pairs, whoever its baseline is.

@@ -136,7 +136,7 @@ The loop's choices: what to try, what won, what ships.
 | step | command |
 |---|---|
 | goals | `evh goal list` · `evh goal show G` · `evh goal create G --set K=V` · `evh goal set G --set K=V --unset K` · `evh goal history G` |
-| a goal's arms ranked | `evh goal leaderboard G [--arms PATTERN] [--limit N]` (a goal with many arms: only the arms matching, or the first N, always with the baseline, the leader and the recommended arm; each arm's paired test against the leader) |
+| a goal's arms ranked | `evh goal leaderboard G [--arms PATTERN] [--limit N]` (a goal with many arms: only the arms matching, or the first N, always with the baseline, the leader and the recommended arm; each arm's paired test against the leader, with the Holm family and level it was held to: `family`, `threshold`; its `ci` is the 95% interval before Holm) |
 | where a goal stands, and the next step | `evh goal status <goal>` |
 | what a scoring change would move, before anything is written | `evh goal score-preview G [--round rN]` |
 | rounds (optional) | `evh round open` · `evh round retire` · `evh round close` · `evh round list …` · `evh round evidence …` |
