@@ -943,7 +943,8 @@ $0.05; the 0.8.0 newcomer's was 15 times its spend). It does not bound the calls
 item, or a conversation that grows (each probe turn re-sends it), costs more. Where the system's earlier runs (the latest
 five) recorded output tokens, `TYPICAL` leads, the same estimate at their mean tokens out per item, and the `ESTIMATE`
 under it says it is that many times the typical and why ("High because the bound assumes every call writes `max_tokens`
-N"); a system with none
+N"). When those runs wrote more per item than the counted calls of `max_tokens` can, the system makes more calls
+per item than the dry run sees: the `ESTIMATE` is then "not a ceiling" and says to go by `TYPICAL`; a system with none
 takes the earlier plain runs of other systems on the same provider and model, and the line says which runs it is from
 ("from 4 runs of other systems on m via p"); no recorded number changes. Beside them, `MEASURED` shows what the last `evh arm smoke` of this
 system recorded in its model record (the cost per item, projected over the items and repeats, and when it was

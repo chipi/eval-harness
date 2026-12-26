@@ -440,6 +440,28 @@ try:
         (typ.get("typical_from"), r.stderr[:1200]),
     )
 
+    # Earlier runs wrote more per item than one call of max_tokens can (an adapter that calls several times per item):
+    # the bound is not a ceiling, and is not called one, nor "high" when it is below the typical figure (a beta, 0.9.0).
+    system("long", **dry_priced)
+    _runfix.put_run(
+        proj / "data",
+        {"run_id": "long_v1_1", "system_id": "long_v1", "dataset_id": "tickets_v1", "scores": {"words": 1.0},
+         "primary_metric": "words", "created_at": "2026-11-21T10:00:00Z"},
+        [{"item_id": f"i{k}", "words": 1.0, "tokens_in": 50.0, "tokens_out": 500.0} for k in range(4)],
+    )  # fmt: skip
+    r = evh("run", "create", "--system", "long_v1", "--dataset", "tickets_v1", "--dry-run", "--json")
+    typ = json.loads(r.stdout)["result"]["dry_run"] if r.returncode == 0 else {}
+    check(
+        "dry run: earlier runs wrote more per item than max_tokens: the bound is below TYPICAL, is not said to be 'at "
+        "most' nor 'high', and says the system makes more calls per item than counted",
+        typ.get("estimate_usd", 1) < typ.get("typical_estimate_usd", 0)
+        and "at most" not in r.stderr
+        and "High because" not in r.stderr
+        and "not a ceiling" in r.stderr
+        and "more calls per item" in r.stderr,
+        (typ, r.stderr[:1400]),
+    )
+
     # A system with no run of its own takes the earlier plain runs of other systems on the same provider and model
     # (never another model, nor the same model through another provider); its own runs, once it has any, come first.
     def fp(model, provider="echo"):
