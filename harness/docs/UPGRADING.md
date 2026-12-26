@@ -33,7 +33,7 @@ way, from format 7.
 names its replacement, so a missed one fails loudly, not wrongly. Find the hyphenated names, 139 of the 157, with
 `grep -rnIP 'evh (?!self-test)[a-z]+-[a-z]|--[a-z]+-id\b' --exclude-dir={.git,.venv,.build,data} .` (every 0.9 command's
 first word is a domain, never hyphenated, `self-test` aside); the release notes' table gives each replacement. The other
-18 old names are one word (`evh validate`, `evh rescore`, `evh catalog`, `evh run --system …`): run each script once and
+18 old names are one word (`validate`, `rescore`, `catalog`, `run --system …` after `evh`): run each script once and
 read its pointer. Look in:
 
 - `AGENTS.md`, `CLAUDE.md` and any instructions your agents read;
@@ -76,7 +76,8 @@ verdict reads another baseline). This section lists what moves a result or stops
   the goal's `success_criteria.axes` limits rule out, which the goal page already showed as out and a round could promote. Inside
   a round the limit `baseline` is the round's baseline (`evh round open --baseline`, or the promoted one when it opened). A refused
   `evh round close --promote` leaves the round open. `--override-guard` promotes anyway; the baseline records `guard_override` beside
-  the promotion's own reason. A script that promoted an arm the page shows as out now needs it, or a different arm.
+  the promotion's own reason. A script that promoted an arm the page shows as out now needs it, or a different arm. A run whose
+  limits cannot be read (the goal page has no row for its arm) is refused the same way, never taken as within them.
 - **A promotion on a selection-only dataset is refused.** A dataset is selection-only when its record says `use: selection` or it
   is the validation side of a split (`split.part: validation`). `evh run promote` and `evh round close --promote`
   refuse a run on one (`not-allowed`, naming the dataset); promote the run on the evidence dataset it was chosen for. The runs
