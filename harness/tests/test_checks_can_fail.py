@@ -86,9 +86,9 @@ PLANTS = [
         "tools/check_report_claims.py",
         "a wrong TIE GROUP size",
         "research/REPORT_SYNTHESIS.md",
-        "| Summarisation · CNN/DM | 15 arms (13 paid)",
-        "| Summarisation · CNN/DM | 14 arms (12 paid)",
-        "the row says 14 (12 paid)",
+        "| Summarisation · CNN/DM | 22 arms (20 paid)",
+        "| Summarisation · CNN/DM | 21 arms (19 paid)",
+        "the row says 21 (19 paid)",
     ),
     (
         "tools/check_report_claims.py",

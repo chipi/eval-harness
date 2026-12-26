@@ -847,7 +847,7 @@ for label, pref, ds, cheap, row_key in CHEAPNESS:
         f"the report says {claimed:g}×, the bill gives {got:.1f}×",
     )
 
-#: THE TIE GROUP ITSELF, recomputed. The rows above lock onto "| … | 15 arms (13 paid) |"
+#: THE TIE GROUP ITSELF, recomputed. The rows above lock onto "| … | 22 arms (20 paid) |"
 #: and check only the ratio after it; the group size and its cheapest arm were
 #: literals in this file, so when two arms joined AG News and the group went from 9 to 3,
 #: nothing here could have noticed. Now: run the leader's Holm family test, count what it
