@@ -285,6 +285,10 @@ try:
         check(f"K5 {sid}: refused before any call (not-configured), saying why ({why}), no key said",
               r.returncode != 0 and "ERROR (not-configured)" in said(r) and why in said(r) and kf in said(r)
               and not seen and not any(k in said(r) for k in ALL_KEYS), (said(r)[-400:], seen))  # fmt: skip
+        r = evh("run", "create", "--system", sid, "--dataset", "tk_v1", "--dry-run")
+        check(f"K5 {sid}: the dry run refuses it too, as it does a missing file (a beta learned of it on the paid pass)",
+              r.returncode != 0 and "ERROR (not-configured)" in said(r) and why in said(r)
+              and not any(k in said(r) for k in ALL_KEYS), said(r)[-400:])  # fmt: skip
         _runstore.unlink(proj, f"systems/{sid}.yaml")
 
     # ── K6: EVH_KEY_FILE, one key file for every system that names none (0.9.0) ──

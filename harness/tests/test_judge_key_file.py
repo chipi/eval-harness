@@ -285,6 +285,28 @@ try:
                     rc != 0 and "not-configured" in out and not SEEN,
                     (rc, out[-400:], SEEN),
                 )
+                # A beta (0.9.0) dry-ran a judge whose key file was 0644, saw its estimate and exit 0, and learned of the
+                # refusal on the paid pass: the dry run says the real run will refuse, and why, still giving the estimate.
+                opened = keyfile.with_name("opened.env")
+                opened.write_text(keyfile.read_text(encoding="utf-8"), encoding="utf-8")
+                opened.chmod(0o644)
+                write_scorer(opened)
+                rc, out = said_of(
+                    ["--dataset", "ds", "judge-kf-test-v1", "--unvalidated", "--dry-run", "--json"]
+                )
+                try:
+                    dry_doc = json.JSONDecoder().raw_decode(out[out.index("{") :])[0]["result"]["dry_run"]
+                except (ValueError, KeyError, TypeError):
+                    dry_doc = {}
+                check(
+                    "the dry run of a judge whose key file is open to others: exit 0 with the estimate, saying the real "
+                    "run will refuse and why",
+                    rc == 0
+                    and "mode is 0644" in out
+                    and "the real run will refuse" in out
+                    and "mode is 0644" in str(dry_doc.get("will_refuse")),
+                    (rc, dry_doc, out[:300]),
+                )
                 check(
                     "no key's value in anything printed",
                     not any(k in "\n".join(PRINTED) for k in (KEY_FILE, KEY_ENV, KEY_SHELL, KEY_OTHER)),
