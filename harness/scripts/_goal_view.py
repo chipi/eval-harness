@@ -7,6 +7,7 @@ chooses which rows are shown, and it never drops the baseline, the leader or the
 
 from __future__ import annotations
 
+import math
 from fnmatch import fnmatchcase
 
 from evaluation_harness.stats import fmt_p
@@ -36,17 +37,30 @@ def select(rows: list[dict], pats: list[str], top: int | None, keep: set[str]) -
     return [r for r in rows if r["arm"] in shown]
 
 
+def holm_text(v: dict | None, level: bool = True) -> str:
+    """What a verdict against the leader was held to, as every page words it: ' (Holm, family 15: every pair of 6 arms,
+    level 0.0033)' on quality, ' (Holm over 5 arms, level 0.01)' on another axis, '' with no family. `level=False`
+    leaves the level out, for a line that speaks of several arms at once."""
+    if not v or not v.get("family") or v.get("threshold") is None:
+        return ""
+    n = v["family"]
+    at = f", level {v['threshold']:.2g}" if level else ""
+    if v.get("family_of") == "pairs":
+        k = round((1 + math.sqrt(1 + 8 * n)) / 2)
+        every = f"every pair of {k} arms" if k * (k - 1) // 2 == n else "every pair of the arms"
+        return f" (Holm, family {n}: {every}{at})"
+    if v.get("family_of") == "arms":
+        return f" (Holm over {n} arm{'' if n == 1 else 's'}{at})"
+    return f" (Holm over {n} test{'' if n == 1 else 's'}{at})"
+
+
 def vs_text(v: dict | None) -> str:
-    """The paired test against the leader in a cell: '-0.031, p 0.002, significant: worse (Holm over 15 tests, level 0.0033)'."""
+    """The paired test against the leader in a cell: '-0.031, p 0.002, significant: worse (Holm, family 15: every pair of 6 arms, level 0.0033)'."""
     if not v:
         return "—"
     delta = "—" if v.get("delta") is None else f"{v['delta']:+.3f}"
     p = "" if v.get("p") is None else f", p {fmt_p(v['p'])}"
-    holm = ""
-    if v.get("family") and v.get("threshold") is not None:
-        n = v["family"]
-        holm = f" (Holm over {n} test{'' if n == 1 else 's'}, level {v['threshold']:.2g})"
-    return f"{delta}{p}, {v.get('verdict') or '—'}{holm}"
+    return f"{delta}{p}, {v.get('verdict') or '—'}{holm_text(v)}"
 
 
 def ni_text(t: dict | None) -> str:

@@ -3470,11 +3470,12 @@ def axis_cell(ax: dict, cell: dict) -> str:
     v = cell.get("value")
     over = cell.get("within") is False
     vs = (cell.get("vs_leader") or {}).get("verdict")
+    vs_held = _goal_view.holm_text(cell.get("vs_leader"))
     vb = (cell.get("vs_baseline") or {}).get("verdict")
     ni = cell.get("noninferior")
     title = (
         (f"vs the baseline: {vb}; " if vb else "")
-        + (f"vs the quality leader: {vs}" if vs else "")
+        + (f"vs the quality leader: {vs}{vs_held}" if vs else "")
         + (f"; contender test: {_goal_view.ni_text(ni)}" if ni else "")
         + ("; past the limit" if over else "")
     )

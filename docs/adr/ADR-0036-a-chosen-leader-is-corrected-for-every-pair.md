@@ -52,7 +52,17 @@ is also separated by Holm over all the pairs, so the family-wise 5% holds whiche
   longer shown ahead of most hosted arms, nor the re-measured AG News leader ahead of the fine-tunes. A price ratio is printed
   with the score gap beside it, because a stricter test puts weaker, cheaper arms in the group.
 - "Not significant" grows with the number of arms compared. It never meant "as good": a contender is shown no worse (ADR-0026).
-- Each verdict against the leader names the family and the level it was held to (`family`, `threshold`; the text says "Holm over N tests"); its interval is the 95% one before Holm, so it can exclude 0 beside "not significant".
+- Each verdict against the leader names the family and the level it was held to (`family`, `family_of`, `threshold`; the text says
+  "Holm, family 15: every pair of 6 arms, level X" on quality and "Holm over N arms, level X" on another axis). It carries two intervals:
+  `ci`, the 95% one before Holm (kept, so an existing reader sees no change), and `ci_held`, the simultaneous interval at the
+  family's Bonferroni level, alpha / family, the same for every arm. One that excludes 0 means Bonferroni rejects, so Holm does; the
+  converse is not promised (Holm can reject where it does not). Where too few units can reach that level (fewer than about 17 at
+  alpha / 1326) it is null and the pages say "no interval at this level". The p is the sign-flip test's; up to 30 units the interval
+  inverts that test, above it is a CR1 t interval, so near the level they can disagree, and the verdict goes by the p. The intervals
+  chart draws `ci_held`; the catalog and the sheet name the family and level.
+- "Not significant" against the leader means not shown different at that level, never "as good": a contender is decided by
+  non-inferiority (ADR-0026). The level tightens with the number of arms, so comparing fewer arms, or naming a baseline in advance
+  (held to k-1), keeps the test sharp.
 - A goal's glance (its leader against its baseline, Bonferroni over k) can call significant a pair its table does not: it asks about one arm
   named in advance, the table about all of them.
 - A comparison broken down by a field (`--by`) counts its (group, arm) tests, not the pairs, whoever its baseline is.

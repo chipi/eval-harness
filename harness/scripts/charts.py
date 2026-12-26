@@ -6,8 +6,8 @@ call `chart` here, so a picture and its table never disagree.
     gain-cost       a round's arms or a study's trials against their baseline: the difference in quality (better up,
                     with its interval) against the difference in cost per item (cheaper left); a filled mark only when
                     the difference is significant, the quadrant named only then
-    intervals       a goal's arms against its leader on one dataset: each difference with its 95% interval, the
-                    non-inferiority margin, the verdict in words
+    intervals       a goal's arms against its leader on one dataset: each difference with its interval (against the leader: at
+                    the Holm family's Bonferroni level, `ci_held`), the non-inferiority margin, the verdict in words
     study-progress  a study's trials in order, kept, dropped or neither, with the best so far from the baseline
     rank-stability  how often two disjoint halves of n items agree on the order, as n grows
     latency         every item's latency per arm, its p50 and p95 marked
@@ -30,6 +30,7 @@ from evaluation_harness import catalog_charts as cc
 from evaluation_harness._number import counted, is_scored
 from evaluation_harness.axes import fmt_ms
 from evaluation_harness.model.entity import Problem
+from evaluation_harness.stats import ALPHA
 
 KINDS = (
     "gain-cost",
@@ -251,7 +252,11 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
             )
             continue
         else:
-            ci = vs.get("ci") or [None, None]
+            # The leader's test is held to Holm: draw the simultaneous interval at the family's Bonferroni level
+            # (ci_held), so one clear of 0 agrees with the verdict. None is drawn as none, never as the 95% interval;
+            # the 95% one is drawn only where the answer has no ci_held (the baseline's, or an older answer).
+            held = zero == "leader" and "ci_held" in vs
+            ci = (vs["ci_held"] if held else vs.get("ci")) or [None, None]
             lo, hi = (ci[0] * flip, ci[1] * flip) if ci[0] is not None else (None, None)
             row = {
                 "arm": a["label"],
@@ -259,6 +264,10 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
                 "low": min(lo, hi) if lo is not None else None,
                 "high": max(lo, hi) if lo is not None else None,
                 "p": vs.get("p"),
+                "level": f"{100 * (1 - ALPHA / vs['family']):.4g}% simultaneous"
+                if held and vs.get("family")
+                else "95%",
+                "none_held": bool(held and not vs["ci_held"]),
                 "verdict": _word(vs.get("verdict"))
                 + (", the leader" if zero == "baseline" and a["leader"] else "")
                 + (", a control" if a.get("control") else "")
@@ -279,7 +288,13 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
                 "filled": not a[zero] and str(vs.get("verdict") or "").startswith("significant"),
                 "word": row["verdict"],
                 "tip": f"{row['arm']}: {row['difference']:+.4g}"
-                + (f", 95% interval {row['low']:.4g} to {row['high']:.4g}" if row["low"] is not None else "")
+                + (
+                    f", {row['level']} interval {row['low']:.4g} to {row['high']:.4g}"
+                    if row["low"] is not None
+                    else ", no interval at the verdict's level (too few items)"
+                    if row.get("none_held")
+                    else ""
+                )
                 + (f", p {row['p']:.4g}" if row["p"] is not None else "")
                 + f" ({row['verdict']})",
             }
@@ -304,9 +319,19 @@ def intervals(goal: str, dataset: str | None = None) -> dict:
         margin_said = f" Contenders are tested against the promoted baseline, within {margin:.4g}; it is not drawn here."
     caption = (
         f"Each arm's mean difference from the {zero} on {grp['measure']} ({grp['dataset']}, against "
-        f"{grp['scored_against']}), oriented so right is better. The line is its 95% interval from the paired test, "
-        "before Holm's correction across the arms; the verdict is after it, so an interval clear of zero can still be "
-        f"not separated. A filled dot: a significant difference; the {zero} is the hollow dot at 0."
+        f"{grp['scored_against']}), oriented so right is better. "
+        + (
+            "The line is the simultaneous interval at Bonferroni's level over the arms compared (alpha over the Holm "
+            "family, named in the arm's tooltip): one clear of zero means the verdict is significant, but not the "
+            "reverse. With too few items to draw it at that level there is no line. The verdict goes by the sign-flip "
+            "p; up to 30 items the interval inverts that test, above it is a t interval, so close to the level they "
+            "can disagree. The 95% interval before Holm is the leaderboard's `ci`. "
+            if zero == "leader"
+            else "The line is its 95% interval from the paired test, "
+            "before Holm's correction across the arms; the verdict is after it, so an interval clear of zero can still be "
+            "not separated. "
+        )
+        + f"A filled dot: a significant difference; the {zero} is the hollow dot at 0."
         + (
             " The goal compares to the baseline (compare_to): the leader is read second, on the goal page."
             if grp.get("compared_to") == "baseline"

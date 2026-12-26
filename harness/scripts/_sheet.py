@@ -678,7 +678,7 @@ def _verdicts(
     test of every arm against the one with the best mean. `guard_reads` (model/guards.sheet_reads, by arm token): a
     guard on another dataset, read as the goal page reads it; without one such a guard is not read, and `how` says so.
     The reader comes from the caller: this module is part of the code hash, and the adapter that reads a guard is not."""
-    from evaluation_harness import axes, stats  # noqa: PLC0415
+    from evaluation_harness import _goal_view, axes, stats  # noqa: PLC0415
 
     toks = [t for t, s in sub.items() if s]
     if not toks:
@@ -729,8 +729,10 @@ def _verdicts(
             out = {}
             for t in sub:
                 q = dec["rows"][t]["quality"].get("vs_leader") or {}
-                test = q.get("verdict", "") + (
-                    f" (p {stats.fmt_p(q['p'])})" if q.get("p") is not None else ""
+                test = (
+                    q.get("verdict", "")
+                    + (f" (p {stats.fmt_p(q['p'])})" if q.get("p") is not None else "")
+                    + _goal_view.holm_text(q)
                 )
                 if t in dec["out"]:
                     out[t] = "out: " + "; ".join(dec["out"][t])

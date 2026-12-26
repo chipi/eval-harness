@@ -385,13 +385,19 @@ try:
         and "recommended" in v
         and len(v.get("vs_leader") or {}) == 7
         and all(
-            set(x) == {"delta", "p", "verdict", "ci", "family", "threshold"}
+            set(x) == {"delta", "p", "verdict", "ci", "ci_held", "family", "family_of", "threshold"}
             for x in v["vs_leader"].values()
             if x
         )
         # the 95% interval of the paired test (RFC-034's intervals chart): two numbers, low first, or none
         and all(
             x["ci"] is None or (len(x["ci"]) == 2 and x["ci"][0] <= x["ci"][1])
+            for x in v["vs_leader"].values()
+            if x
+        )
+        # ADR-0036: the interval at the family's Bonferroni level, as many numbers, or none where too few items reach it
+        and all(
+            x["ci_held"] is None or (len(x["ci_held"]) == 2 and x["ci_held"][0] <= x["ci_held"][1])
             for x in v["vs_leader"].values()
             if x
         ),

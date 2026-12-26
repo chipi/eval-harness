@@ -341,18 +341,35 @@ _GOAL_LEADERBOARD = {
                                     "type": "object",
                                     "additionalProperties": {
                                         "type": ["object", "null"],
-                                        "required": ["delta", "p", "verdict", "ci", "family", "threshold"],
+                                        "required": [
+                                            "delta",
+                                            "p",
+                                            "verdict",
+                                            "ci",
+                                            "ci_held",
+                                            "family",
+                                            "family_of",
+                                            "threshold",
+                                        ],
                                         "properties": {
                                             "delta": {"type": ["number", "null"]},
                                             "p": {"type": ["number", "null"]},
                                             "verdict": {"type": ["string", "null"]},
                                             "ci": {
                                                 "type": ["array", "null"],
-                                                "description": "the 95% interval of the paired test, uncorrected: before Holm, so it can exclude 0 where the verdict is not significant",
+                                                "description": "the 95% interval of the mean difference, uncorrected: before Holm, so it can exclude 0 where the verdict is not significant; see ci_held for the interval at the verdict's level",
+                                            },
+                                            "ci_held": {
+                                                "type": ["array", "null"],
+                                                "description": "the simultaneous interval at the family's Bonferroni level, alpha / family (the same for every arm of the family): one that excludes 0 means Bonferroni rejects, so Holm does; the converse is not promised. The p is the sign-flip test's; the interval inverts that test up to 30 units and is a CR1 t interval above, so near the level they can disagree, and the verdict goes by the p. null when no interval can be drawn at that level (too few units)",
                                             },
                                             "family": {
                                                 "type": ["integer", "null"],
                                                 "description": "the Holm family the verdict used: k(k-1)/2 pairs among the eligible arms on quality (ADR-0036)",
+                                            },
+                                            "family_of": {
+                                                "type": ["string", "null"],
+                                                "description": "what the family counts: pairs (every pair of the eligible arms, on quality) or arms (the arms tested, on any other axis)",
                                             },
                                             "threshold": {
                                                 "type": ["number", "null"],
