@@ -47,8 +47,9 @@ for k in ("EVAL_DATA_DIR", "EVAL_GOALS_DIR", "EVAL_BUILD_REF", "EVAL_MAX_COST_US
 env["OPENAI_API_KEY"] = "local"  # the fake's; no real provider is reachable from this test
 env.update(HF_HUB_OFFLINE="1", HF_HOME=str(proj / ".hf"))
 
-#: What the fake reports per call, and the prices the systems declare: one call is 2000 x $5/M + 1000 x $10/M = $0.02.
-PROMPT_TOKENS, COMPLETION_TOKENS, PRICE_IN, PRICE_OUT = 2000, 1000, 5.0, 10.0
+#: What the fake reports per call, and the prices the systems declare: one call is 2000 x $5/M + 300 x $10/M = $0.013.
+#: The reply is under the systems' max_tokens (400), as a real API reports it: a fake over it reads as several calls per item.
+PROMPT_TOKENS, COMPLETION_TOKENS, PRICE_IN, PRICE_OUT = 2000, 300, 5.0, 10.0
 CALLS: list[int] = []
 
 
