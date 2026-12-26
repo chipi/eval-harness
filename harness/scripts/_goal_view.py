@@ -37,7 +37,7 @@ def select(rows: list[dict], pats: list[str], top: int | None, keep: set[str]) -
 
 
 def vs_text(v: dict | None) -> str:
-    """The paired test against the leader in a cell: '-0.031, p 0.002, significant: worse (Holm over 15 pairs, level 0.0033)'."""
+    """The paired test against the leader in a cell: '-0.031, p 0.002, significant: worse (Holm over 15 tests, level 0.0033)'."""
     if not v:
         return "—"
     delta = "—" if v.get("delta") is None else f"{v['delta']:+.3f}"
@@ -45,7 +45,7 @@ def vs_text(v: dict | None) -> str:
     holm = ""
     if v.get("family") and v.get("threshold") is not None:
         n = v["family"]
-        holm = f" (Holm over {n} pair{'' if n == 1 else 's'}, level {v['threshold']:.2g})"
+        holm = f" (Holm over {n} test{'' if n == 1 else 's'}, level {v['threshold']:.2g})"
     return f"{delta}{p}, {v.get('verdict') or '—'}{holm}"
 
 

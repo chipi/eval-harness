@@ -103,8 +103,9 @@ verdict reads another baseline). This section lists what moves a result or stops
   over k-1, so an arm can go from "significant: worse" to "not significant" on the same data (42 of the 361 published goal
   verdicts did). A pair near the stricter level is worked out again, with 400,000 draws or exactly when 30 or fewer items
   differ, so its p can move with its verdict unchanged (3/20001 to 2/2^15 on one beta project), and a leaderboard takes
-  longer the first time. The interval shown is the paired test's 95% one, before the correction. No score, leader,
-  contender or recommendation moves.
+  longer the first time. The interval shown is the paired test's 95% one, before the correction; the arm names the family
+  and level its verdict used (`family`, `threshold`; "Holm over N tests, level X"). No score, leader, contender or
+  recommendation moves.
 - **A paired test across references is refused.** `evh stats pair` and `evh stats family` refuse (`mismatch`) arms read
   against different references on a quality metric they record, which 0.8.3 tested. Name the one to read them against with
   `--reference REF` (`""` for none); an arm with no score against it needs one first (`evh run rescore --reference REF`, or

@@ -123,8 +123,8 @@ try:
     )
     plain = _cli.run(proj, env, "goal", "leaderboard", "g").stdout
     check(
-        "... and the text line says 'Holm over 15 pairs' with the level, keeping its verdict words",
-        "Holm over 15 pairs, level " in plain and "not significant (Holm over 15 pairs" in plain,
+        "... and the text line says 'Holm over 15 tests' with the level, keeping its verdict words",
+        "Holm over 15 tests, level " in plain and "not significant (Holm over 15 tests" in plain,
         plain[-1500:],
     )
     ev = result("round", "evidence", "g", "r1")
