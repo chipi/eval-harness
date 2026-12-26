@@ -2578,7 +2578,7 @@ that must run on its own key and budget keeps naming its file.
 | any of these | `evh check --env` says where each set variable came from ((.env), (shell), (shell, over .env)) |
 | `EVAL_GOALS_DIR` | read goals here instead of `<data>/goals`, relative to the project (for goals kept outside the data root) |
 | `EVH_KEY_FILE` | the key file (an absolute path, never a key) of every system and judge that names no `key_file` (above) |
-| `EVAL_MAX_COST_USD` | the most one command spends, every pass of `--repeat` together, as far as a cost is known (a call with no bill and no declared price is not counted); the run stops, keeps its results, resumes; 0 runs only a system known to be free (provider echo, a recorded arm, or both prices declared 0) |
+| `EVAL_MAX_COST_USD` | the most one command spends, every pass of `--repeat` together, as far as a cost is known (a call with no bill and no declared price is not counted); the run stops, keeps its results, resumes; 0 runs only a system known to be free (provider echo, a recorded arm, or both prices declared 0); set to nothing (`EVAL_MAX_COST_USD=`) it is refused, `not-configured`: unset it for no cap |
 | `EVAL_MAX_RETRIES`, `EVAL_RETRY_MAX_DELAY` | retries around every provider call, the only layer that retries (the SDK clients do not): 8 attempts, a 60 s backoff cap by default (`evh check --env` prints the values in force) |
 | `EVAL_BUILD_REF` | the identity of the system under test (default: the git SHA) |
 | `EVAL_HOST_LABEL` | a name for this machine, the runner (fingerprint v5's `runner.label`, outside its hash): latency of a model run in process, and the network part of a remote one, is comparable across runs only from the same runner |

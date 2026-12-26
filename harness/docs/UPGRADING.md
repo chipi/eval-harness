@@ -72,6 +72,11 @@ verdict reads another baseline). This section lists what moves a result or stops
   call is refused before it is made (`ERROR (not-configured)`), saying which. 0.8.3 read any readable file. Most key files are
   refused for their mode: `chmod 600` the file. `evh check --env` shows each one's state without a call. New beside it:
   `EVH_KEY_FILE=PATH` (an absolute path, never a key) is the key file of every system and judge that names none.
+- **A blank cost cap is refused.** `EVAL_MAX_COST_USD=` (set, with nothing after it: a `.env` line left blank, an `export` with
+  no value) was read as no cap, and with no cap a paid run spends without a limit. It is now refused (`not-configured`), naming
+  the variable. Give it an amount (`0` spends nothing), or remove the line for no cap. A script that blanked it to clear an
+  inherited cap unsets it instead (`env -u EVAL_MAX_COST_USD`, `unset EVAL_MAX_COST_USD`). Other variables read blank as unset,
+  as before.
 - **A promotion over a guard is refused.** `evh run promote` and `evh round close --promote` refuse (`not-allowed`) an arm that
   the goal's `success_criteria.axes` limits rule out, which the goal page already showed as out and a round could promote. Inside
   a round the limit `baseline` is the round's baseline (`evh round open --baseline`, or the promoted one when it opened). A refused
