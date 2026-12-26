@@ -75,10 +75,6 @@ services:
       # The goals' tests, precomputed by render.sh as the MCP server's are: the server's own default is a file under
       # the release's .cache/, which the read-only mount cannot hold, so every restart drew them again (~10 s).
       EVH_P_CACHE: /srv/evals/current/inspector/cache/evh-p.jsonl
-      # The view cache's budget in per-item scores (~72 bytes each): its default, 2,000,000 (~140 MB), is for a
-      # process with room. Here it sat at the default from 2026-12-01, full and evicting, and the container's swap
-      # grew to its whole allowance (384 MiB on 12-26).
-      EVH_VIEW_CACHE_VALUES: "750000"
     # ADR-0010 (agentic-ai-homelab): the identity every collector copies.
     labels:
       telemetry.service: evals-inspector
@@ -142,8 +138,9 @@ services:
     # (the 32 MB cache plus allocator growth; an independent review, 2026-10-29).
     # 768m and no swap (memswap_limit = mem_limit): 2026-11-28 to 12-26 at 384m with 384m of swap allowed, its
     # resident memory peaked at 318 MiB with 384 MiB swapped, about 700 MiB in all (the 32 MB answer cache, the 64 MB
-    # page cache, the view cache at its default and the process). The same ceiling as before, in memory: lower it from
-    # what the release measures with the smaller view cache above.
+    # page cache, the view cache at its default and the process). The same ceiling as before, in memory. The view cache
+    # keeps its default (EVH_VIEW_CACHE_VALUES unset): at 750,000 the budget test ran 2.4 times as long (599 s, 248 s) for
+    # a peak 20 MB lower (299, 319 MB), 2026-12-26.
     mem_limit: 768m
     memswap_limit: 768m
     cpus: 0.5
