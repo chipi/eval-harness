@@ -591,6 +591,13 @@ def holm(pvalues: dict, alpha: float = ALPHA, family: int | None = None) -> dict
     return out
 
 
+def pairs_among(k: int) -> int:
+    """The family of a test against the best of `k` arms, chosen from the scores it is tested on: every pair of them,
+    since any could have been the one read. Holm over the k-1 tests made calls an equal arm worse up to 20% of the time
+    (ADR-0036). An arm named in advance is held to its k-1."""
+    return max(k * (k - 1) // 2, 1)
+
+
 def min_attainable_p(n: int) -> float:
     """The smallest two-sided p a paired sign-flip test can return on n items."""
     return 2 / 2**n if n else 1.0

@@ -459,9 +459,12 @@ def _read_by(A, goal: str) -> Any:
     return goal_views.GoalView(A, doc) if doc else A
 
 
-def _against(A, arms: list[str], base: str, metric: str, lower: bool, dataset: str) -> list[dict]:
-    """Each arm against `base`: its paired test on the measure (Holm across the arms), its interval, and its mean
-    difference in cost per item on the items both have."""
+def _against(
+    A, arms: list[str], base: str, metric: str, lower: bool, dataset: str, chosen: bool = False
+) -> list[dict]:
+    """Each arm against `base`: its paired test on the measure (Holm across the arms; over every pair of them when
+    `base` was `chosen` as their best, ADR-0036), its interval, and its mean difference in cost per item on the items
+    both have."""
     from evaluation_harness import stats  # noqa: PLC0415
     from evaluation_harness.model import compare as model_compare  # noqa: PLC0415
 
@@ -472,7 +475,9 @@ def _against(A, arms: list[str], base: str, metric: str, lower: bool, dataset: s
     finally:
         model_compare.set_adapter(before if before is not None else A)
     series = {a: _values(A, a, metric) for a in [base, *arms]}
-    cmp = stats.compare(series, base, higher_is_better=not lower, family=max(len(arms), 1), clusters=clusters)
+    k = sum(1 for s in series.values() if s)
+    family = stats.pairs_among(k) if chosen else max(len(arms), 1)
+    cmp = stats.compare(series, base, higher_is_better=not lower, family=family, clusters=clusters)
     cost_b = _values(A, base, "cost_usd")
     tok_b = _tokens(A, base)
     out = []
@@ -528,10 +533,11 @@ def _round_gains(A, goal: str, round: str, metric: str, row, rows: list[dict]) -
     arms = [a for a in ev["arms"] if a != base]
     flip = -1.0 if lower else 1.0
     names, scorer = _shown({a: _label(A, a) for a in [base, *arms]})
-    for r in _against(_read_by(A, goal), arms, base, metric, lower, rnd["dataset_id"]):
+    chosen = not ev.get("baseline_arm")
+    for r in _against(_read_by(A, goal), arms, base, metric, lower, rnd["dataset_id"], chosen):
         rows.append(row(names[r["arm"]], r, flip, str(r.get("verdict") or "").startswith("significant")))
     title, base_name, ds = f"{goal} {round}: gain against cost", names[base], rnd["dataset_id"]
-    tests = "the paired test, Holm across the arms"
+    tests = "the paired test, Holm " + ("over every pair of the arms" if chosen else "across the arms")
     return lower, title, base_name, ds, against, tests, scorer
 
 

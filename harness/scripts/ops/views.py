@@ -1286,6 +1286,10 @@ def _compared(
         if baseline
         else (round_leader if round_leader and round_leader in arms else arms[0])
     )
+    if round_leader and not baseline and not family and base == round_leader:
+        from evaluation_harness import stats  # noqa: PLC0415
+
+        family = str(stats.pairs_among(len(arms)))  # the leader was chosen from them (ADR-0036)
     given = {
         "runs": ",".join(arms),
         "baseline": base,

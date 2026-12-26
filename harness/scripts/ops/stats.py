@@ -349,7 +349,12 @@ _FAMILY_TEST = {
             "type": ["integer", "null"],
             "description": "the items, when every opponent shares the same number",
         },
-        "family_size": {"type": "integer"},
+        "family_size": {"type": "integer", "description": "the opponents tested"},
+        "corrected_for": {
+            "type": "integer",
+            "description": "the tests Holm counts: the opponents, or every pair of the round's arms when A is the leader "
+            "chosen from them",
+        },
         "alpha": {"type": "number"},
         "method": {"type": "string"},
         "significant": {"type": "integer", "description": "opponents A differs from, after Holm"},

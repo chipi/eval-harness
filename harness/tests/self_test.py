@@ -1224,6 +1224,10 @@ def test_example_scorer_suites_pass() -> None:
             "what was paid for is kept, recorded as what it is, and counted: resumes, run ids, budgets",
         ),
         (
+            "test_chosen_leader.py",
+            "an arm tested against a leader chosen from the same scores is corrected for every pair it was chosen from: goal, round, suggestions, stats family --round, comparison show --round, the sheet",
+        ),
+        (
             "test_goal_reads_alike.py",
             "a goal, its rounds and its statistics read one arm alike: its reducer, its cluster, every repeat",
         ),
