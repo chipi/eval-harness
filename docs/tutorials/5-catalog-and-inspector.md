@@ -286,9 +286,9 @@ tickets_v1: 6 of 6 item(s) · disagree 6 · read on overlap_f1 (higher is better
   ...
 per run, over the 6 row(s) shown:
   ...
-  mean overlap_f1 (higher is better)             0.641                                           0.900
-  win rate · winner: overlap_f1                  0.000                                           1.000
-  verdict (the goal tickets_summary's decision)  not a contender: significant: worse (p 0.0312)  leader, recommended
+  mean overlap_f1 (higher is better)             0.641                                                                                              0.900
+  win rate · winner: overlap_f1                  0.000                                                                                              1.000
+  verdict (the goal tickets_summary's decision)  not a contender: significant: worse (p 0.0312) (Holm, family 1: every pair of 2 arms, level 0.05)  leader, recommended
   ...
 ```
 
