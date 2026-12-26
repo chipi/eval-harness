@@ -1218,6 +1218,13 @@ def _compare_given(given: dict[str, Any], where: list[str] | None) -> dict[str, 
     return got
 
 
+def _chosen_family(arms: list[str], base: str, leader: str | None) -> str | None:
+    """The family of a comparison whose baseline is the round's leader, chosen from its arms (ADR-0036), else None."""
+    from evaluation_harness import stats  # noqa: PLC0415
+
+    return str(stats.pairs_among(len(arms))) if leader and base == leader else None
+
+
 def _compared(
     runs: str | None = None,
     round: str | None = None,
@@ -1286,10 +1293,6 @@ def _compared(
         if baseline
         else (round_leader if round_leader and round_leader in arms else arms[0])
     )
-    if round_leader and not baseline and not family and base == round_leader:
-        from evaluation_harness import stats  # noqa: PLC0415
-
-        family = str(stats.pairs_among(len(arms)))  # the leader was chosen from them (ADR-0036)
     given = {
         "runs": ",".join(arms),
         "baseline": base,
@@ -1297,7 +1300,7 @@ def _compared(
         "disagree": _choice("disagree", disagree, ("1",)),
         "by": by,
         "rescore": _choice("rescore", rescore, ("0", "1")),
-        "family": family,
+        "family": family or _chosen_family(arms, base, None if baseline else round_leader),
         "threshold": threshold,
         "cluster": cluster,
     }

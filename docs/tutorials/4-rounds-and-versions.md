@@ -68,7 +68,7 @@ r1 on overlap_f1: 3 arm(s) in play, leader tickets_lead2_v1
 ```
 
 `evh round evidence` reads the evidence the way the inspector does (every arm in play against the
-round's leader, Holm-corrected) and suggests the next decision, each as the command that makes
+round's leader, Holm-corrected for every pair of arms, as the leader was chosen from them) and suggests the next decision, each as the command that makes
 it; `evh round list` lists the rounds and `evh round show` gives one round as it is recorded. It decides nothing: you do, with the commands. Here every arm is behind `lead2` on every
 ticket and none is significantly different at six items, so the honest decisions are about wording, not
 winners.

@@ -377,7 +377,7 @@ def _say_family(args, lower: bool, m: int, over: int, ns: list[int], n_items: in
     _events.say(
         f"  family size m={m}, declared before the p-values were read"
         if over == m
-        else f"  {m} opponents; corrected for all {over} pairs {args.a} was chosen from as the best (ADR-0036)"
+        else f"  family size m={m}; corrected for all {over} pairs of the arms {args.a} was chosen from as the best (ADR-0036)"
     )
     if args.cluster:
         _events.say(

@@ -67,7 +67,9 @@ def rows_with(doc, key) -> dict:
 
 
 def worse(verdicts: dict) -> set:
-    return {a for a, v in verdicts.items() if (v if isinstance(v, str) else v["verdict"]) == "significant: worse"}
+    return {
+        a for a, v in verdicts.items() if (v if isinstance(v, str) else v["verdict"]) == "significant: worse"
+    }
 
 
 try:
@@ -108,7 +110,9 @@ try:
     )
     ev = result("round", "evidence", "g", "r1")
     said = json.dumps(ev.get("suggest"))
-    check("... the round's rows are the goal's", worse(rows_with(ev.get("rows"), "verdict")) == {"far_v1"}, ev)
+    check(
+        "... the round's rows are the goal's", worse(rows_with(ev.get("rows"), "verdict")) == {"far_v1"}, ev
+    )
     check(
         "... and it suggests retiring the far arm alone, and promoting nobody",
         "--arm far_v1" in said and not any(f"--arm {a}" in said for a in NEAR) and "--promote" not in said,
@@ -157,7 +161,9 @@ try:
         hard = [rng.gauss(0, 1) for _ in range(30)]
         arms = {a: {i: h + rng.gauss(0, 1) for i, h in enumerate(hard)} for a in range(8)}
         best = max(arms, key=lambda a: sum(arms[a].values()))
-        ps = {a: stats.exact_p([arms[best][i] - v for i, v in s.items()]) for a, s in arms.items() if a != best}
+        ps = {
+            a: stats.exact_p([arms[best][i] - v for i, v in s.items()]) for a, s in arms.items() if a != best
+        }
         false["pairs"] += any(ok for _t, ok in stats.holm(ps, family=stats.pairs_among(8)).values())
         false["arms"] += any(ok for _t, ok in stats.holm(ps).values())
     check(
