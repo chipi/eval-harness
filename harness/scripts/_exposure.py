@@ -79,6 +79,11 @@ def applies(dataset_id: str | None, data: Path | None = None) -> bool:
     return _APPLIES[key]
 
 
+def forget() -> None:
+    """Ask again which datasets are held out (a server whose data changed)."""
+    _APPLIES.clear()
+
+
 def rows(dataset_id: str, data: Path | None = None) -> list[dict[str, Any]]:
     """Every row of a dataset's register, oldest first."""
     p = path(dataset_id, data)
@@ -159,7 +164,13 @@ def record(
 
 def read_by_harness(dataset_id: str | None, items: Iterable[str], what: str) -> None:
     """A harness command showed these items' content, or an output or label on them: on a held-out side, that is a
-    read, recorded with this process's actor. Nothing for any other dataset."""
+    read, recorded with this process's actor. Nothing for any other dataset, nor for a public call, which is shown none."""
+    from evaluation_harness import _visibility  # noqa: PLC0415
+
+    if (
+        _visibility.public()
+    ):  # a held-out side's text is not shown publicly (`_visibility.text_shown`): no read
+        return
     items = list(items)
     if items and dataset_id and applies(dataset_id):
         record(dataset_id, items, what, source="harness")

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness import _coderec, _faith
+from evaluation_harness import _coderec, _faith, _visibility
 from evaluation_harness._actor import said
 from evaluation_harness._common import die
 from evaluation_harness.model import faithfulness as model_faithfulness
@@ -21,7 +21,10 @@ def show(model: str, n: int | None = None) -> dict[str, Any]:
     n = n or (nums[-1] if nums else None)
     if n is None:
         die(f"no faithfulness record of {model}", "not-found")
-    return {"model": model, "n": n, "record": model_faithfulness.load(model, n)}
+    rec = model_faithfulness.load(model, n)
+    if not _visibility.text_shown(rec.get("dataset_id"), public=_visibility.public()):
+        rec = _visibility.faithfulness_record(rec)
+    return {"model": model, "n": n, "record": rec}
 
 
 def say(r: dict[str, Any]) -> str:

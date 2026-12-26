@@ -2168,7 +2168,7 @@ evh dataset split prod_v1 --test 0.3 --seed 7 --key fingerprint     # prod_v1_va
   a read is neither. `evh heldout add prod_v1_test --item ID --what "decision and reason"
   [--read-by agent:NAME] [--at T]` (or `--from reads.tsv`: `item_id`, `what`, and optionally `by`, `at`) records a
   read; the harness records its own when it shows a held-out item's text, an output or a label on it
-  (`evh sheet show`, `evh comparison items`, `evh label sheet`, `evh dataset items --item`, the inspector). Every score
+  (`evh sheet show`, `evh comparison items`, `evh label sheet`, `evh dataset items --item`, the inspector on this machine; a public server shows none of it, so records none). Every score
   on the side (`evh stats pair`, `evh stats family`, the leaderboard, goals, the catalog and the inspector) leaves the
   read items out and says "<dataset>: N item(s) left out (exposed: read on the held-out side; RFC-031)";
   `evh stats pair --include-exposed` shows the full number beside it, marked as not the one that counts.

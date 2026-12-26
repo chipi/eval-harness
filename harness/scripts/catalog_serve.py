@@ -58,6 +58,7 @@ if __name__ == "__main__":
     _sys.modules["evaluation_harness.catalog_serve"] = _sys.modules[__name__]
 
 import argparse
+import contextlib
 import errno
 import functools
 import json
@@ -67,6 +68,7 @@ import threading
 import time
 import traceback
 from collections import OrderedDict, defaultdict
+from collections.abc import Iterator
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -414,6 +416,35 @@ _cache_size = [0]
 _GEN = [0]
 _CACHE_LOCK = threading.Lock()
 _COMPUTE = threading.BoundedSemaphore(2)
+#: How many requests may wait for one of the two; the next is told to come back (503), or a slow question asked again and
+#: again would hold a thread and a socket each.
+MAX_WAITING = 64
+_WAITING = [0]
+_WAITING_LOCK = threading.Lock()
+
+
+class Busy(Exception):
+    """As many requests as may wait are waiting."""
+
+
+@contextlib.contextmanager
+def _computing() -> Iterator[None]:
+    """One of the two answers computed at once; Busy when MAX_WAITING wait already."""
+    with _WAITING_LOCK:
+        if _WAITING[0] >= MAX_WAITING:
+            raise Busy
+        _WAITING[0] += 1
+    try:
+        _COMPUTE.acquire()
+    finally:
+        with _WAITING_LOCK:
+            _WAITING[0] -= 1
+    try:
+        yield
+    finally:
+        _COMPUTE.release()
+
+
 _HITS: defaultdict[str, list] = defaultdict(list)
 
 
@@ -422,8 +453,11 @@ def cache_clear() -> None:
     rebuild (the arms are the catalog's) and after a migration, so an answer never outlives what it was made from.
     Call it AFTER the data moved, never before: an answer begun between the count moving and the data moving would be kept
     under the new count with the old data."""
+    from evaluation_harness import _exposure  # noqa: PLC0415
+
     _compare.forget()
     view_cache.clear()
+    _exposure.forget()  # which datasets are held out: one sealed since is
     # Last, and counted: an answer that began before this finds the count moved and is not kept (`_keep`), and one that
     # begins after it reads what was forgotten above.
     with _CACHE_LOCK:
@@ -443,7 +477,7 @@ def answer(path: str, query: str) -> tuple:
         return kept
     params = parse_qs(query)
     gen = _GEN[0]
-    with _COMPUTE:
+    with _computing():
         code, body = _computed(path, params)
     data = json.dumps(body).encode()
     _keep(key, code, data, gen)
@@ -677,6 +711,23 @@ def workbench_bar(page: str) -> str:
     )
     page = page.replace("<span>evh workbench</span>", f"<span>{cb.e(cb.BRAND)}</span>")
     return page.replace('  <a href="/" data-catalog>Catalog ↗</a>\n', "")
+
+
+def workbench_policy(page: str) -> str:
+    """The Workbench's content security policy: its own files and API, and the inline script its page holds, by hash, so
+    text from the data that got into the page as markup runs nothing and sends nothing elsewhere. Its styles are inline
+    in part (style="...")."""
+    import base64  # noqa: PLC0415
+    import hashlib  # noqa: PLC0415
+
+    inline = " ".join(
+        f"'sha256-{base64.b64encode(hashlib.sha256(x.encode()).digest()).decode()}'"
+        for x in re.findall(r"<script>(.*?)</script>", page, flags=re.S)
+    )
+    return (
+        f"default-src 'none'; script-src 'self' {inline}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+        "font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
+    )
 
 
 #: The catalog's rendered pages and its assets are the same four kinds (RFC-040).
@@ -981,11 +1032,42 @@ def _pages_warmer() -> None:
             _failed("the pages could not be rendered ahead", exc)
 
 
+#: How often a public server looks whether a dataset's record changed, and what it last saw.
+RECORDS_EVERY_S = 2.0
+_RECORDS: dict[str, Any] = {"seen": None, "looked": 0.0}
+
+
+def _records_changed() -> bool:
+    """A public server's data is a deployment's copy, replaced by a deploy; but a dataset marked `text: hidden`, or
+    sealed, while it runs must not be answered from what was kept before: the datasets' records are looked at, and every
+    kept answer forgotten when one moved."""
+    if not _FRESH_LOCK.acquire(blocking=False):
+        return False
+    try:
+        now = time.monotonic()
+        if _RECORDS["seen"] is not None and now - _RECORDS["looked"] < RECORDS_EVERY_S:
+            return False
+        data = Path(A.data_dir)
+        # a database has one change counter, for all of it
+        state = _store.fingerprint(data if _common.store() == "sqlite" else data / "datasets")[:2]
+        before, _RECORDS["looked"] = _RECORDS["seen"], now
+        if state == before:
+            return False
+        if before is not None:
+            refresh()
+        _RECORDS["seen"] = state
+        return before is not None
+    finally:
+        _FRESH_LOCK.release()
+
+
 def fresh_check(force: bool = False, why: str = "") -> bool:
     """Look at the data's state and, when it is not the one last seen or the day is a new one, refresh what the server
     read and render the pages from it. Called before every request, at most every FRESH_EVERY_S; `force`: now, whatever
     the last look. True when the data had changed. What was seen is kept only once the refresh is done: a refresh that
     fails is tried again on the next look."""
+    if _visibility.public():
+        return _records_changed()
     if not FRESH["on"] or not _FRESH_LOCK.acquire(blocking=force):
         return False
     try:
@@ -1205,7 +1287,10 @@ def _arguments_problem(op, params: dict, inputs: dict, public: bool) -> str | No
 
     try:
         if public:  # as the public MCP server checks a call: the tool's own schema, and the sizes
-            mcp_server.check_arguments(op, {**params, **inputs}, public=True)
+            named = mcp_server._argument_names(op)  # the tool's own names (`top` is its `limit`)
+            mcp_server.check_arguments(
+                op, {**params, **{named.get(k, k): v for k, v in inputs.items()}}, public=True
+            )
         else:
             jsonschema.validate({k: v for k, v in inputs.items() if k != "by"}, op.schema())
     except jsonschema.ValidationError as exc:
@@ -1238,7 +1323,7 @@ def _run_operation(
             with _actor.calling(*acting):
                 return op.call(**params, **inputs)
         with (
-            _COMPUTE,
+            _computing(),
             _visibility.public_call(True),
         ):  # two at once; what it reads, it reads as a public call
             return op.call(**params, **inputs)
@@ -1292,6 +1377,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             _look()
             serve()
+        except Busy:
+            self.send_response(503)
+            self.send_header("Retry-After", "2")
+            body = json.dumps({"error": "the server is busy; try again in a moment"}).encode()
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         except Exception as exc:  # noqa: BLE001 — the request's last resort: printed or told to the hooks, answered 500
             if HOOKS is None:
                 traceback.print_exc(file=sys.stderr)
@@ -1754,6 +1848,8 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self._refuse():
             return
+        if url.path in ("/api/compare", "/api/item", "/api/sheet") and self._from_elsewhere():
+            return self._json(403, {"error": "a call from another site is refused"}, cache=False)
         if url.path == "/api/health":
             if FRESH["on"]:
                 return self._json(200, {"ok": True, "catalog": catalog_status()}, cache=False)
@@ -1793,6 +1889,14 @@ class Handler(SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
+    def _from_elsewhere(self) -> bool:
+        """Whether a page of another site (or of another port of this machine) made this request, as the browser says. On
+        this machine a read of a held-out item is recorded (RFC-031), so a page the person merely visits must not make one.
+        A public server shows none and records none."""
+        if _visibility.public():
+            return False
+        return (self.headers.get("Sec-Fetch-Site") or "none") not in ("none", "same-origin")
+
     def _workbench(self, url_path: str) -> None:
         """A file of the Workbench (PRD-017), from the package: a name in its folder, never a path; it reads the
         project through the API, with the cookie the session route set."""
@@ -1815,6 +1919,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if name == "index.html":
+            self.send_header("Content-Security-Policy", workbench_policy(data.decode("utf-8")))
         self.end_headers()
         self.wfile.write(data)
 

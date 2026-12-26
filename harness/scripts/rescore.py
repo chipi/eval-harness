@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from evaluation_harness import _events, _outputs, _progress, _runs, _store
-from evaluation_harness._adapter import load_recorded_adapter, score_wants_source
+from evaluation_harness._adapter import load_recorded_adapter, say_undeclared, score_wants_source
 from evaluation_harness._common import (
     DATA,
     DATASETS,
@@ -413,6 +413,7 @@ def _resolved_adapter(rid: str, m: dict, adapters: dict[str, Any]) -> Any:
                 "not-found",
             )
         adapters[spec] = found
+        say_undeclared(Path(found[3]) if found[3] else None)
     return adapters[spec]
 
 
@@ -745,19 +746,7 @@ def body(
     read_as = sorted({str(_model_runs.meta(d).get("label") or "") for d, _ in done})
     recorded = None
     if rnd is not None and done:
-        from evaluation_harness import _rounds  # noqa: PLC0415
-
-        sha = (done[0][1].get("derived") or {}).get("with", {}).get("sha256", "")
-        rnd.setdefault("scoring", []).append(
-            {"at": now(), "scorer": sha[:12], "why": why, "written": read_as, "runs": len(done)}
-        )
-        src_ref = {m["run_id"]: _reference_of(m) for _d, m in todo}
-        _rounds.read_under_rescore(
-            rnd,
-            done,
-            frozenset(m["system_id"] for _d, m in done if src_ref.get(m["run_id"]) != _reference_of(m)),
-        )
-        _rounds.save(rnd)
+        _record_scoring(rnd, todo, done, read_as, why)
         recorded = {"round": rnd["round_id"], "goal": rnd["goal"], "why": why}
     next_cmd = f"evh goal leaderboard {rnd['goal']}" if rnd else "evh goal list"
     src_ref = {m["run_id"]: _reference_of(m) for d, m in todo}
@@ -769,6 +758,22 @@ def body(
         "closing": closing_line([(src_ref.get(m["run_id"]), _reference_of(m)) for d, m in done])
         + how(next_cmd, "make catalog-build"),
     }
+
+
+def _record_scoring(rnd: dict, todo: list, done: list, read_as: list[str], why: Any) -> None:
+    """The round records its re-score, and reads its arms under it. As the round is now, under the goal's lock: a run may
+    have joined it while these were scored."""
+    from evaluation_harness import _rounds  # noqa: PLC0415
+
+    sha = (done[0][1].get("derived") or {}).get("with", {}).get("sha256", "")
+    scored_by = {"at": now(), "scorer": sha[:12], "why": why, "written": read_as, "runs": len(done)}
+    src_ref = {m["run_id"]: _reference_of(m) for _d, m in todo}
+    apart = frozenset(m["system_id"] for _d, m in done if src_ref.get(m["run_id"]) != _reference_of(m))
+    with _rounds.goal_lock(rnd["goal"]):
+        fresh = _rounds.find(rnd["goal"], rnd["round_id"]) or rnd
+        fresh.setdefault("scoring", []).append(scored_by)
+        _rounds.read_under_rescore(fresh, done, apart)
+        _rounds.save(fresh)
 
 
 def say_rescore(result: dict[str, Any]) -> str:

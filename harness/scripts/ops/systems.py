@@ -194,7 +194,7 @@ def show_system(system: str, dataset: str | None = None) -> dict[str, Any]:
     if isinstance(
         rec.get("params"), dict
     ):  # a prompt among the params is shown only where prompts are published
-        rec = {**rec, "params": _visibility.without_prompts(rec["params"])}
+        rec = {**rec, "params": _visibility.public_params(rec["params"])}
     return {"system": system, "record": rec, "file": where(system), "lineage": lineage}
 
 

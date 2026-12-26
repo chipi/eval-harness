@@ -13,6 +13,7 @@ with the records, returning (day, name, n) rows). Reading counts is not a read o
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from typing import Any
 
@@ -33,24 +34,27 @@ def allowed(dataset_id: str) -> list[str]:
 
 #: From this many held-out items, a field with another value on each is read as naming them.
 NAMES_FROM = 5
+#: The share of the items a value of their own must single out.
+NAMES_SHARE = 0.8
 
 
 def names_items(items: list[dict[str, Any]], field: str) -> bool:
     """Whether a field tells the items apart one by one (a ticket's reference, a url), so that counting by it lists them:
-    another value on every item that has one. Dates are not read so: a day or a time says when, not which."""
-    seen = [str(v) for it in items if (v := dig(it.get("fields") or {}, field)) not in (None, "")]
-    return (
-        len(seen) >= NAMES_FROM
-        and len(set(seen)) == len(seen)
-        and not all(parse_time(v) is not None for v in seen)
-    )
+    a value of its own on at least four items in five of those that have one (an id that repeats once still lists the
+    rest). Dates are not read so: a day or a time says when, not which. A date is written as one (2026-12-01): a number
+    that could be read as a time (20261201, 1764547200) is an id."""
+    seen = Counter(str(v) for it in items if (v := dig(it.get("fields") or {}, field)) not in (None, ""))
+    n = seen.total()
+    alone = sum(1 for k in seen.values() if k == 1)
+    dates = all(re.match(r"\d{4}-\d\d", v) and parse_time(v) is not None for v in seen)
+    return n >= NAMES_FROM and alone >= NAMES_SHARE * n and not dates
 
 
 def refuse_names(items: list[dict[str, Any]], fields: list[str]) -> None:
     """Refuse fields that name each item: the counts are counts, never a list of ids (RFC-031 H2)."""
     if bad := [f for f in fields if names_items(items, f)]:
         die(
-            f"{', '.join(bad)}: another value on every held-out item, so counting by it lists the items: "
+            f"{', '.join(bad)}: a value of its own on (nearly) every held-out item, so counting by it lists the items: "
             "count by a field of categories",
             "not-allowed",
         )

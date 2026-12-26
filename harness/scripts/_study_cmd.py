@@ -612,7 +612,7 @@ def _confirm(
     cluster, sizes, unit = _counted(goal, s, test, items)
     trial_cid, base_cid = t["system_id"], st["baseline"]
     # The systems' own ids, as an unseal and a promotion key theirs: one question is one look, whatever records it.
-    k = _looks.key(test, trial_cid, base_cid, metric, rule)
+    k = _looks.question(test, trial_cid, base_cid, metric, rule, limit)
     limits = [
         {
             "metric": str(x["metric"]),

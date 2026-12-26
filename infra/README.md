@@ -98,16 +98,17 @@ infra/
   `inspector/mcpvendor/`, found through `PYTHONPATH`.
   - **Read-only by construction:** its tools are the commands that only read (none writes, spends
     or runs a model); `--public` leaves out the options that answer with an item's text and the
-    `validate` tool (the release's copy of the data is not a whole project); it reads the read-only
+    `check` tool (the release's copy of the data is not a whole project); it reads the read-only
     mount. No authentication: it answers what the site and the catalog already publish.
   - **Load and speed:** the server throttles itself (Cloudflare only proxies): `--rate 30` calls a
     minute per caller (`X-Real-IP`, as for the inspector), `--rate-total 120` for everyone,
     one call at a time per caller, `--request-rate 300` HTTP requests a minute per caller, a 64 KB body
     (Caddy and the server), 64 connections, GET on `/mcp` 405,
-    two commands at a time, 60 s each. Each call is a fresh `evh` process; the goals'
+    two calls at a time, 60 s each. A call is answered in the server's own process, no command
+    started, so its memory holds what every answer read; the goals'
     paired tests, which a view would otherwise draw again (~50 s), come precomputed in
     `inspector/cache/evh-p.jsonl` (`render.sh` fills it during the catalog build; `EVH_P_CACHE`).
-  - **Hardening:** as the inspector, with a hard 384 MB memory limit (the server and two commands;
+  - **Hardening:** as the inspector, with a hard 512 MB memory limit (one process that answers two calls at once;
     the box has no swap and runs a nightly pipeline).
   - **Observability:** `inspector/mcp_hooks.py` (from `infra/mcp/hooks.py`) as `--hooks`: errors
     to GlitchTip project `evals-mcp` (`MCP_SENTRY_DSN` in `observability.env`, from the secret

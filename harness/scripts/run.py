@@ -43,6 +43,7 @@ from evaluation_harness._adapter import (
     metric_kinds,
     primary_metric,
     same_at,
+    say_undeclared,
     score_wants_source,
     transient_markers,
 )
@@ -571,6 +572,25 @@ def _carry(
         [prior_rows[i] for i in keep if i in prior_rows],
         [i for i in mine if i in held],
     )
+
+
+def _refuse_drifted(ds: dict[str, Any], mat: Path) -> None:
+    """Before the first call: an item whose materialized text is not the one its dataset froze. It was run as it stood and
+    recorded under the frozen hash, and only `evh check` said so afterwards (V4)."""
+    drifted = [
+        str(i["item_id"])
+        for i in ds["items"]
+        if i.get("source_sha256")
+        and _store.is_file(f := mat / (i.get("source_path") or i["item_id"]))
+        and _common.sha256_bytes(_store.read_bytes(f)) != i["source_sha256"]
+    ]
+    if drifted:
+        die(
+            f"{ds['dataset_id']}: {len(drifted)} item(s) changed since the dataset froze them "
+            f"({', '.join(drifted[:5])}{', ...' if len(drifted) > 5 else ''}): a run would record their old hash. "
+            f"Put them back with evh dataset materialize {ds['dataset_id']}, or make a dataset of the new texts",
+            "mismatch",
+        )
 
 
 def _progress_step_of(n_items: int, idx: int) -> int:
@@ -1164,6 +1184,7 @@ def one_pass(
     repeat a replay's side effects). A resumed pass with ``once`` does not call again an item the earlier run called
     once and did not finish (a failed row, a start mark with no row) unless ``recall`` names them (RFC-038)."""
     mat = _refuse_unmaterialized(ds["dataset_id"])
+    _refuse_drifted(ds, mat)
     params = dict(cfg.get("params") or {})
     params.setdefault("seed", idx)
     ref_dir, ref_tier = scored_against or _reference_for(ds["dataset_id"])
@@ -2750,6 +2771,7 @@ def _setup(
     call_system, score, adapter_id, adapter_path, warmup, model_fingerprint = load_adapter(
         cfg.get("adapter"), Path(config_path)
     )
+    say_undeclared(adapter_path)
     recorded = None
     if (cfg.get("params") or {}).get("provider") == "recorded":
         recorded = _recorded_outputs(cfg, adapter_path)

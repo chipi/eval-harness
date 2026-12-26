@@ -359,7 +359,11 @@ def _guard_note(rnd: dict, read: dict) -> str:
 
 
 def _promote_hold(
-    against: list[dict], prev_id: str | None, tied: Sequence[str] = (), scorers_differ: bool = False
+    against: list[dict],
+    prev_id: str | None,
+    tied: Sequence[str] = (),
+    scorers_differ: bool = False,
+    untested: str = "",
 ) -> str:
     """Why a round's leader is not to be promoted, from its `against` rows, or "" to promote it: it
     must be significantly better than the baseline the round started from (corrected for the round's
@@ -382,6 +386,8 @@ def _promote_hold(
 
     if scorers_differ:
         return "measured by different scorers: put the arms on one scorer before reading the test (the note above says how)"
+    if vs_base is None and untested:
+        return f"not tested against the baseline it started from: {untested}"
     if vs_base is not None and vs_base["verdict"] != "significant: better":
         return f"not ahead of the baseline it started from ({said(vs_base)})"
     if prev_id and vs_prev is not None and vs_prev["verdict"] == "significant: worse":
@@ -746,7 +752,13 @@ def _close_suggestion(
     hold = (
         f"out on the goal's limits ({'; '.join(out['out'][leader])})"
         if leader in out["out"]
-        else _promote_hold(out["against"], prev["round_id"] if prev else None, level, scorers_differ)
+        else _promote_hold(
+            out["against"],
+            prev["round_id"] if prev else None,
+            level,
+            scorers_differ,
+            f"{rnd['baseline']} has no {out['metric']} score to pair with" if rnd.get("baseline") else "",
+        )
     )
     promote = not already and not hold and not out.get("selection_only")
     guarded = [a["name"] for a in axes.axes_of(g) if a["limit"] is not None and a["role"] != "ignore"]

@@ -47,16 +47,15 @@ import subprocess
 from pathlib import Path
 
 import yaml
-from evaluation_harness import _common, _outputs, _release_store, _store
+from evaluation_harness import _common, _outputs, _release_store, _store, _visibility
 from evaluation_harness._common import jsonl_lines
-from evaluation_harness._visibility import hidden, public_profile
+from evaluation_harness._visibility import HIDDEN_WHAT, hidden, public_profile
 from evaluation_harness.model import studies as model_studies
 from evaluation_harness.model.results import CALL_META, RUN_SETTINGS
 
 #: The directories of data/ the catalog and the inspector read (tests/test_render_data.py checks it
 #: against catalog_adapter.py), copied besides data/runs.
 #: An exposure row's `what` on a hidden dataset, in the deployment's copy.
-HIDDEN_WHAT = "(not published: the dataset's text is hidden)"
 #: A release's own mark, written by copy_data (RFC-038): a missing artifact reads "not in this deployment" where it is.
 RELEASED = "release.json"
 COPIED_DIRS = (
@@ -235,16 +234,9 @@ def _manifest_dataset(ref_dir: Path) -> str | None:
         return ref_dir.name
 
 
-#: What a person or an agent wrote about a study's trials, which may quote the items it was shown.
-_STUDY_PROSE = ("hypothesis", "rationale", "instruction")
-
-
 def _study_spec_public(text: str) -> str:
     """A hidden dataset's study spec: its instructions to an agent (what it was told about the items) and note gone."""
-    doc = yaml.safe_load(text)
-    if isinstance(doc, dict):
-        doc = {k: HIDDEN_WHAT if k in ("directions", "note") else v for k, v in doc.items()}
-    return yaml.safe_dump(doc, sort_keys=False)
+    return yaml.safe_dump(_visibility.study_spec(yaml.safe_load(text)), sort_keys=False)
 
 
 def _study_log_public(text: str) -> str:
@@ -257,21 +249,8 @@ def _study_log_public(text: str) -> str:
         except ValueError:
             continue
         if isinstance(ev, dict):
-            ev = {k: HIDDEN_WHAT if k in _STUDY_PROSE and v else v for k, v in ev.items()}
-            out.append(json.dumps(ev, sort_keys=True))
+            out.append(json.dumps(_visibility.study_event(ev), sort_keys=True))
     return "".join(x + "\n" for x in out)
-
-
-def _faithfulness_record_public(doc: dict) -> dict:
-    """A hidden dataset's faithfulness record: each disagreement keeps its item, kind and commit; what production and
-    the replay answered, and the error text, are gone."""
-    return {
-        **doc,
-        "disagreements": [
-            {**d, "production": None, "replay": None, **({"error": HIDDEN_WHAT} if d.get("error") else {})}
-            for d in doc.get("disagreements") or []
-        ],
-    }
 
 
 def _faithfulness_exceptions_public(text: str) -> str:
@@ -362,6 +341,12 @@ def _cut_hidden_runs(src: Path, dst: Path, hidden_runs: set[str], files, counts:
     for hidden_run in sorted(hidden_runs):
         out = dst / Path(hidden_run).relative_to(src.resolve())
         counts["hidden_runs"] += 1
+        for f in [p for held in (out, *_score_dirs(out)) for p in _store.glob(held, "*.json")]:
+            # why an item failed may quote it (a parser's error does): which item, and that it failed, stay
+            doc = json.loads(_store.read_text(f, encoding="utf-8"))
+            if isinstance(doc, dict) and doc.get("failed_items"):
+                doc["failed_items"] = [{**x, "error": HIDDEN_WHAT} for x in doc["failed_items"]]
+                _store.write_text(f, json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         for held in (out, *_score_dirs(out)):
             got = files.rows(held)
             if got is not None:
@@ -508,7 +493,7 @@ def _copy_faithfulness(d: Path, dst: Path, name: str, datasets: Path, counts: di
             doc = json.loads(_store.read_text(f, encoding="utf-8"))
             _store.write_text(
                 out,
-                json.dumps(_faithfulness_record_public(doc), indent=2, sort_keys=True) + "\n",
+                json.dumps(_visibility.faithfulness_record(doc), indent=2, sort_keys=True) + "\n",
                 encoding="utf-8",
             )
         else:
