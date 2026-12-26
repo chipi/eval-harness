@@ -269,7 +269,11 @@ def _shaped(p: _Plan, f: Path, doc: Any) -> Any:
         return new
     actor = new.get("actor")
     # The placeholder alone, as ACTOR_YAML matches it: an actor that only says `from: migration` is someone's record.
-    if isinstance(actor, dict) and actor == {"type": "unknown", "name": actor.get("name"), "from": "migration"}:
+    if isinstance(actor, dict) and actor == {
+        "type": "unknown",
+        "name": actor.get("name"),
+        "from": "migration",
+    }:
         if rel.startswith("baselines/"):
             new["actor"] = p.promoter()
             p.counts["baselines whose promoter was not recorded: promoted by who runs this step"] += 1
