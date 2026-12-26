@@ -29,6 +29,21 @@ way, from format 7.
 **A script that reads `--json` changes:** every `--json` answer is the operation's own typed result, so a script that read
 `result.values.X` or `result.blocks` reads `result.X` (the release notes, "Changed", list every reply's shape).
 
+**Your own docs, scripts and skills name the old commands** too, and each is a one-off sweep. An old name exits 2 and
+names its replacement, so a missed one fails loudly, not wrongly. Find the hyphenated names, 139 of the 157, with
+`grep -rnIP 'evh (?!self-test)[a-z]+-[a-z]|--[a-z]+-id\b' --exclude-dir={.git,.venv,.build,data} .` (every 0.9 command's
+first word is a domain, never hyphenated, `self-test` aside); the release notes' table gives each replacement. The other
+18 old names are one word (`evh validate`, `evh rescore`, `evh catalog`, `evh run --system …`): run each script once and
+read its pointer. Look in:
+
+- `AGENTS.md`, `CLAUDE.md` and any instructions your agents read;
+- Makefiles, CI workflows and shell scripts;
+- your own agent skills (a project's `.claude/skills/`, a lab's shared skills);
+- the harness's skills that `evh skills` copied into the project: run `evh skills` again after upgrading. It brings the
+  copies you did not change up to date and names the ones you changed, which keep the old names until you edit them or
+  pass `--force`;
+- anything that runs `evh` for you (a serving container's command, a cron line).
+
 The first five items, the tenth and the last four before "No action needed" can stop a run that worked before; the fourth and
 fifth, the four after them and the last two can move a result (a run read in one place before is read in another, or a round's
 verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
