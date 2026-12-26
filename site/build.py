@@ -1624,7 +1624,7 @@ def findings_for(x: dict, f: dict) -> list:
                 "Three small fine-tuned classifiers lead on the point estimate; most hosted models are not shown to be worse.",
                 (
                     f"bert_base_ta leads at {t['score']:.4f}; the best hosted model, {b['arm']}, scores {b['score']:.4f}. "
-                    f"It is not significantly different from {x['n_contenders']} of the other {x['n_arms'] - 1} arms, "
+                    f"The leader is not significantly different from {x['n_contenders']} of the other {x['n_arms'] - 1} arms, "
                     f"{x['n_contenders_paid']} of them hosted models."
                 ),
             ),

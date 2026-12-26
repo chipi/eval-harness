@@ -79,7 +79,7 @@ corrected for the opponents alone, and read 26 of 29 and 8 of 27.*
    (44 MB, 7 ms) are all ahead of every hosted arm (0.835–0.910). They are three fine-tunes
    of AG News's own labels, two of them by different authors, not three independent tests.
    The leader is ahead of all 29 and **significantly different from 10**, corrected for having been chosen as
-the leader: seven hosted arms and the three that never saw the labels. It is not from the other two fine-tunes nor from 17 hosted arms, among them
+the leader: seven hosted arms, the zero-shot `bart_mnli` and the two rule-based baselines. It is not from the other two fine-tunes nor from 17 hosted arms, among them
 `anthropic_m` (p = 0.022). Each from its own side, corrected for its 29 opponents: `bert_base_fy` is
    significantly different from 23 (not from `openai_l`, `openai_m`, `anthropic_l`, `anthropic_m`);
    `bert_mini` from 16 (not from 11 hosted arms, among them `anthropic_l`, +0.0450,
@@ -530,8 +530,8 @@ predictions and the adjudication records. The original runs and scores are uncha
 | `bert_base_fy` | 0.9500 (2) | 0.9050 (25–27) |
 | `bert_mini` | 0.9450 (3) | 0.9050 (25–27) |
 
-On v2 `anthropic_l`, corrected for having been chosen as the leader, differs significantly from 3 of the 29 other arms, the
-three that never saw the labels, and not from the three fine-tunes (0.0800 behind, p 0.0001–0.0004 against 0.0001) or the 23 other hosted arms.
+On v2 `anthropic_l`, corrected for having been chosen as the leader, differs significantly from 3 of the 29 other arms, the zero-shot `bart_mnli` and
+the two rule-based baselines, and not from the three fine-tunes (0.0800 behind, p 0.0001–0.0004 against 0.0001) or the 23 other hosted arms.
 So that every hosted arm scores above every fine-tune is an order of point estimates, and the leader's own lead in it is not
 significant. On DBpedia the top stays a crowd: `gemma_m`
 and `qwen_m` lead at 0.9964, `gemma_m` differs significantly from only 3 of 27, and `bert_base_fy`
