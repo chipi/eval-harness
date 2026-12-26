@@ -160,7 +160,7 @@ and ask, say, "what does the `scientific_retrieval_scifact` goal recommend, and 
 Full write-up: [`../../research/REPORT_RETRIEVAL.md`](../../research/REPORT_RETRIEVAL.md).
 
 ```
-glm_s   ⟳ BM25      0.7437   $0.142    best of the 12 cheapest hosted LLMs, significant against only 6–7 of 18
+glm_s   ⟳ BM25      0.7437   $0.142    best of the 12 cheapest hosted LLMs, significant against only 4 of 18
 e5_base             0.7191   $0        FREE, 0.0246 behind glm_s, not significant
 bge_small           0.7097   $0        FREE, 0.0340 behind glm_s, not significant
 bm25                0.6451   $0        every reranker scores above it
@@ -176,7 +176,7 @@ provider pinned, on a public benchmark (contamination unmeasured).
 
 Three things worth reading the report for:
 
-1. **A top group of twelve or thirteen arms with no significant difference among them, and two of them are free.** `e5_base` and `bge_small` — local,
+1. **A leader not significantly different from 14 of its 18 opponents, and three of those are free.** The best two, `e5_base` and `bge_small` — local,
    CPU, $0 — are not significantly different from any of the twelve rerankers (p 0.27–0.97 and
    0.12–0.97, uncorrected); n = 200 cannot resolve their 0.0246 and 0.0340 deficits.
 2. **A prediction registered before the arm existed, and one of two hit.** The ceiling

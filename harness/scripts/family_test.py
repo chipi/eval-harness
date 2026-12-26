@@ -23,7 +23,9 @@ HOLM, AND WHY IT IS STRICTLY BETTER THAN BONFERRONI HERE
 THE HONESTY CONDITION
   The family is declared by `--against`, before the p-values are read, and printed in the
   output. A family assembled after seeing which opponents looked beatable is a search
-  wearing a test's clothes, and no correction repairs that.
+  wearing a test's clothes, and no correction repairs that. The same holds for `--a`: an arm
+  picked because it leads the table is `--chosen`, and then every pair of the arms is counted
+  (ADR-0036); `--round` does so by itself for the round's leader.
 
   `--items` restricts every comparison to the same stratum -- see pair_test.py for why the
   BART truncation split needs it.
@@ -77,6 +79,7 @@ from evaluation_harness.stats import (  # noqa: E402 -- one implementation of th
     holm,
     p_method,
     pairs_among,
+    refined,
     sign_flip_family,
 )
 
@@ -193,6 +196,7 @@ DEFAULTS = {
     "seed": 20260926,
     "round": None,
     "goal": None,
+    "chosen": False,
 }
 
 
@@ -487,18 +491,24 @@ def _run(args) -> dict[str, Any]:
     # In opponent order, from the one stream. An opponent past LARGE_SAMPLE takes the normal limit; the stream still
     # moves past it when a later opponent is drawn from it, so that one's p is what it was (ADR-0028).
     # The sampled ones are summed in child processes at once, each from the stream state it starts at: the same p's.
-    for r, p in zip(
-        rows,
-        sign_flip_family([r.pop("unit_values") for r in rows], args.permutations, args.seed),
-        strict=True,
-    ):
+    drawn = [r.pop("unit_values") for r in rows]
+    for r, p in zip(rows, sign_flip_family(drawn, args.permutations, args.seed), strict=True):
         r["p"] = p
 
     # HOLM STEP-DOWN. Sorted ascending, threshold alpha/(m-i), and the moment one fails
     # every larger p-value fails with it -- that carry-forward is the whole procedure, and
     # dropping it turns Holm into a per-test comparison with no family-wise guarantee.
     m = len(rows)
-    over = max(m, getattr(args, "pairs", 0))  # a round's leader, chosen from its arms: every pair of them
+    # A picked as the best of the scores tested (a round's leader, or --chosen): every pair of the arms (ADR-0036).
+    over = max(m, getattr(args, "pairs", 0), pairs_among(m + 1) if args.chosen else 0)
+    if args.permutations == DEFAULTS["permutations"]:
+        fine = refined(
+            {r["opp"]: r["p"] for r in rows},
+            {r["opp"]: u for r, u in zip(rows, drawn, strict=True)},
+            args.alpha / over,
+        )
+        for r in rows:
+            r["p"] = fine[r["opp"]]
     rows.sort(key=lambda r: r["p"])
     verdicts = holm({r["opp"]: r["p"] for r in rows}, alpha=args.alpha, family=over)
     for r in rows:

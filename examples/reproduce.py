@@ -464,6 +464,8 @@ def _family(exp: dict, runs: list, cids: dict, arm: str | None = None) -> tuple[
                 ",".join(cids.values()),
                 "--metric",
                 exp["metric"],
+                # the eval's leader was chosen from these scores; an arm of yours was not (ADR-0036)
+                *([] if arm else ["--chosen"]),
             ],
             capture_output=True,
             text=True,

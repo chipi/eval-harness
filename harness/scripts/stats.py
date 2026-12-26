@@ -48,6 +48,8 @@ from evaluation_harness._number import counted as _counted
 from evaluation_harness._number import is_number, is_scored
 
 PERMUTATIONS = 20000
+#: What a pair near a level finer than PERMUTATIONS can tell is drawn with instead (`fine_p`, ADR-0036).
+FINE_PERMUTATIONS = 400_000
 SEED = 20260926
 ALPHA = 0.05
 EXACT_UP_TO = 30
@@ -199,6 +201,58 @@ def sign_flip_p(
     n = len(deltas)
     hits = _count_hits(deltas, abs(obs), (_draw(rng, n) for _ in range(permutations)))
     return (hits + 1) / (permutations + 1)
+
+
+def fine_p(units: list) -> float:
+    """The same two-sided sign-flip p, resolved finer: a unit with no difference changes no sum, so it is left out; up to
+    EXACT_UP_TO others the p is exact, above that a seeded estimate of FINE_PERMUTATIONS draws, kept as the others are."""
+    moved = [d for d in counted(units) if d]
+    if p_method(len(moved)) != "sampled":
+        return sign_flip_p(moved)
+    key = (tuple(moved), FINE_PERMUTATIONS, SEED)
+    if (hit := _cached(_P, key)) is not _MISS:
+        return hit
+    stored = _stored_p(key)
+    if stored is None and _collecting():
+
+        def hold(v: float) -> None:
+            _store_p(key, v)
+            _cache(_P, key, v, _P_MAX)
+
+        job = {"kind": "fine", "d": [float(d).hex() for d in moved], "n": FINE_PERMUTATIONS, "s": SEED}
+        _collecting()[-1].append((_disk_key(key), len(moved) * FINE_PERMUTATIONS, job, hold))
+        return 1.0  # a stand-in, as sign_flip_p's
+    if stored is None:
+        stored = _fine_draw(moved, FINE_PERMUTATIONS, SEED)
+        _store_p(key, stored)
+    return _cache(_P, key, stored, _P_MAX)
+
+
+def _fine_draw(moved: list, permutations: int, seed: int) -> float:
+    """`fine_p`'s estimate, its signs drawn as they are summed: kept as a table they would be 80 MB at 200 items."""
+    rng, n = random.Random(seed), len(moved)
+    hits = _count_hits(moved, abs(statistics.fmean(moved)), (_draw(rng, n) for _ in range(permutations)))
+    return (hits + 1) / (permutations + 1)
+
+
+def refined(pvals: dict, units: dict, level: float) -> dict:
+    """`pvals` ({name: p}, each from PERMUTATIONS draws of its `units`) as a test at `level`, the strictest of its family,
+    can read them. Below ten draws' worth of p the estimate decides by chance (on CNN/DailyMail, 3 or 6 arms told apart
+    by the seed), so a pair within 20 times the level is worked out by `fine_p`; one whose p is under the level whatever
+    the draws (Hoeffding's bound, 2 exp(-z^2/2)) is left as it is. A coarser level changes nothing."""
+    if level * PERMUTATIONS >= 10 or _collecting():
+        return pvals
+
+    def near(name: str) -> bool:
+        ds = counted(units[name])
+        q = math.fsum(d * d for d in ds)
+        sure = 2 * math.exp(-(math.fsum(ds) ** 2) / (2 * q)) <= level if q else True
+        return p_method(len(ds)) == "sampled" and pvals[name] < 20 * level and not sure
+
+    close = [a for a in pvals if near(a)]
+    if len(close) > 1:
+        prefetch(lambda: [fine_p(units[a]) for a in close])
+    return {**pvals, **{a: fine_p(units[a]) for a in close}}
 
 
 def _count_hits(deltas: list, a: float, signs: Any) -> int:
@@ -1150,6 +1204,8 @@ def _drawn(c: dict) -> float:
     """One job's p."""
     if c["kind"] == "bt":
         return _bootstrap_draw([float.fromhex(t) for t in c["t"]], c["k"], float.fromhex(c["m"]), c["d"])
+    if c["kind"] == "fine":
+        return _fine_draw([float.fromhex(d) for d in c["d"]], c["n"], c["s"])
     if c["kind"] == "sfr":  # one opponent of a family, from the stream state it starts at
         return _sampled_from_state([float.fromhex(d) for d in c["d"]], c["n"], c["state"])
     return sign_flip_p([float.fromhex(d) for d in c["d"]], permutations=c["n"], seed=c["s"])
@@ -1294,7 +1350,7 @@ def compare(
         if a != baseline
     ):
         prefetch(lambda: compare(arms, baseline, higher_is_better, neutral, family, threshold, clusters))
-    rows, pvals = [], {}
+    rows, pvals, tested = [], {}, {}
     for arm, scores in arms.items():
         if arm == baseline:
             continue
@@ -1329,10 +1385,14 @@ def compare(
             )
         if len(units) >= 2 and any(deltas):
             row["p"] = sign_flip_p(units)
-            pvals[arm] = row["p"]
+            pvals[arm], tested[arm] = row["p"], units
         else:
             row["p"] = None
         rows.append(row)
+    if pvals:
+        pvals = refined(pvals, tested, min(ALPHA / max(len(pvals), family or 0), threshold or 1.0))
+        for row in rows:
+            row["p"] = pvals.get(row["arm"])
     verdicts = holm(pvals, family=family)
     if threshold is not None:
         # A pair opened from a page that tested many: the page's Holm threshold for this row,

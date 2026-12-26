@@ -113,7 +113,8 @@ def _weights() -> dict:
 
 
 def _not_significant(exp: dict) -> list:
-    """Opponents the leader's Holm family test finds not significantly different."""
+    """Opponents the leader's Holm family test finds not significantly different, corrected for every pair the leader was
+    chosen from (`--chosen`, ADR-0036)."""
     cids = {
         read_metrics(d)["system_id"]: arm
         for arm, d in _runs(exp["base"], exp["dataset"], exp["prefix"]).items()
@@ -134,6 +135,7 @@ def _not_significant(exp: dict) -> list:
             exp["metric"],
             "--label",
             label_of(exp["base"]),
+            "--chosen",
         ],
         capture_output=True,
         text=True,

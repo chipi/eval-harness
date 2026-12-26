@@ -12,6 +12,7 @@ comparison show --round` and the sheet all separate the last one only; an arm na
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import shutil
@@ -138,6 +139,12 @@ try:
         (named.get("corrected_for"), named.get("significant")) == (5, 5),
         named,
     )
+    said_so = result("stats", "family", "d_v1", "--a", "lead_v1", "--against", "near1_v1,near2_v1,near3_v1,near4_v1,far_v1", "--chosen")  # fmt: skip
+    check(
+        "... and --chosen asks for it with no round",
+        (said_so.get("corrected_for"), said_so.get("significant")) == (15, 1),
+        said_so,
+    )
     shown = result("comparison", "show", "--round", "r1", "--goal", "g")
     asked = result("comparison", "show", "--round", "r1", "--goal", "g", "--baseline", "lead_v1")
     check(
@@ -155,10 +162,24 @@ try:
         marks,
     )
 
-    # Eight equal arms, a hundred trials: how often the best of them is "significantly" ahead of another.
+    # A level finer than the draws can tell: a pair near it is worked out again, whatever the seed's luck.
+    units = [1.0] * 14 + [0.0] * 200
+    fine = stats.refined({"x": 0.0003, "far": 0.4}, {"x": units, "far": units}, 0.05 / 378)
+    check(
+        "near a level the draws cannot resolve, the p is exact where 30 items or fewer differ; the rest are left",
+        fine == {"x": 2 / 2**14, "far": 0.4}
+        and stats.refined({"x": 0.0003}, {"x": units}, 0.01) == {"x": 0.0003},
+        fine,
+    )
+    wide = [random.Random(k).gauss(0.27, 1) for k in range(200)]
+    drawn = stats.fine_p(wide)
+    limit = math.erfc(abs(sum(wide)) / math.sqrt(sum(d * d for d in wide)) / math.sqrt(2))
+    check("... and drawn finer above that", 0.5 < drawn / limit < 2 and abs(drawn * 400_001 - round(drawn * 400_001)) < 1e-6, (drawn, limit))  # fmt: skip
+
+    # Eight equal arms, three hundred trials: how often the best of them is "significantly" ahead of another.
     rng, false = random.Random(7), {"pairs": 0, "arms": 0}
     for _ in range(300):
-        hard = [rng.gauss(0, 1) for _ in range(30)]
+        hard = [rng.gauss(0, 1) for _ in range(20)]
         arms = {a: {i: h + rng.gauss(0, 1) for i, h in enumerate(hard)} for a in range(8)}
         best = max(arms, key=lambda a: sum(arms[a].values()))
         ps = {

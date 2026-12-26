@@ -401,12 +401,13 @@ stats-bootstrap:
 # Bonferroni -- this has every p-value at once, so it can afford the looser later steps and
 # rejects at least everything Bonferroni would. AGAINST=<substring> names the family, and
 # naming it before reading the p-values is the honesty condition the correction assumes.
+# CHOSEN=1 when A was picked as the best of these arms: every pair is counted (ADR-0036).
 stats-family:
 	@test -n "$(A)" -a -n "$(AGAINST)" || { echo 'A=<system_id> AGAINST=<substring> are required'; exit 1; }
 	$(PYTHON) scripts/cli.py stats family $(DATASET_ID) --a $(A) --against $(AGAINST) \
 	  $(if $(METRIC),--metric $(METRIC),) $(if $(EXCLUDE),--exclude-dataset $(EXCLUDE),) \
 	  $(if $(ITEMS),--items $(ITEMS),) \
-	  $(if $(ASC),--asc,)
+	  $(if $(ASC),--asc,) $(if $(CHOSEN),--chosen,)
 
 # Per-item scores made by ANOTHER tool, written as a run the tests above can read. Every
 # flag is required except where marked; see scripts/cli.py run import for what it refuses.

@@ -352,8 +352,8 @@ _FAMILY_TEST = {
         "family_size": {"type": "integer", "description": "the opponents tested"},
         "corrected_for": {
             "type": "integer",
-            "description": "the tests Holm counts: the opponents, or every pair of the round's arms when A is the leader "
-            "chosen from them",
+            "description": "the tests Holm counts: the opponents, or every pair of the arms when A was chosen "
+            "from them (chosen, or a round's leader)",
         },
         "alpha": {"type": "number"},
         "method": {"type": "string"},
@@ -501,6 +501,7 @@ OPS = (
            "cluster": _CLUSTER,
            "permutations": {"type": "integer", "minimum": 1, "description": "how many sign flips per opponent (default 20000)"},
            "alpha": {"type": "number", "description": "the family-wise level (default 0.05)"},
+           "chosen": {"type": "boolean", "description": "a was picked as the best of these arms from the scores tested here, not named in advance: correct for every pair of them (ADR-0036; a round's own leader always is)"},
            "asc": _ASC,
            "desc": _DESC,
            "seed": _SEED,
