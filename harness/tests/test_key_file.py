@@ -439,10 +439,15 @@ try:
     r, seen = smoke("sys_own")
     check("K7 an adapter that calls its model itself: `credentials(params)` gives it its key_file's values, by its names",
           r.returncode == 0 and carried(seen, KEY_B), (said(r)[-400:], seen))  # fmt: skip
+    check("K7 the run says once which file the adapter's credentials came from, its variables' names and no value",
+          said(r).count("credentials: the adapter read key_file ~/gw.env (GATEWAY_KEY, GATEWAY_URL; no value shown)") == 1
+          and KEY_B not in said(r), said(r)[-600:])  # fmt: skip
     system("sys_own_env", None, adapter="own_adapter.py")
     r, seen = smoke("sys_own_env", with_env={**env, "EVH_KEY_FILE": str(outside / "gw.env")})
     check("K7 ... and EVH_KEY_FILE's, for a system that names none",
           r.returncode == 0 and carried(seen, KEY_B), (said(r)[-400:], seen))  # fmt: skip
+    check("K7 ... and says it was EVH_KEY_FILE's", f"credentials: the adapter read EVH_KEY_FILE {outside / 'gw.env'}" in said(r),
+          said(r)[-600:])  # fmt: skip
     system("sys_own_open", "keys/open.env", adapter="own_adapter.py")
     r, seen = smoke("sys_own_open")
     check("K7 a key file the checks refuse: refused before the adapter calls anything (not-configured)",

@@ -221,7 +221,21 @@ def credentials(params: dict[str, Any]) -> dict[str, str]:
 
         die(f"{why}; nothing was called", "not-configured")
     kf = key_file_of(params)
-    return dict(kf[1]) if kf else {}
+    if kf is None:
+        return {}
+    # The run's log says where an adapter's credentials came from, as the dry run does for the bundled providers.
+    named = key_file_named(params)
+    said = (named[1] if named else "key_file", kf[0])
+    if said not in _CREDENTIALS_SAID:
+        _CREDENTIALS_SAID.add(said)
+        _events.say(
+            f"  credentials: the adapter read {said[0]} {said[1]} ({', '.join(sorted(kf[1]))}; no value shown)"
+        )
+    return dict(kf[1])
+
+
+#: (what named the file, its path) said once a process, so a run of many items says each file once.
+_CREDENTIALS_SAID: set[tuple[str, str]] = set()
 
 
 def _not_in_file(path: str, var: str) -> str:

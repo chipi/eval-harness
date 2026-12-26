@@ -2557,7 +2557,8 @@ path is recorded in the system's params and is not part of any fingerprint (wher
 measured). A project adapter that calls the bundled providers (`_providers.complete(prompt, params, role="arm",
 ...)`) with the system's params gets the same. One that calls its model itself reads the file through
 `credentials(params)` (`from evaluation_harness.adapter import credentials`): the file's variables by their own names,
-checked the same way, `{}` when no file is named (**0.9.0**); it never sees `key_file` in `os.environ`, and must not put a
+checked the same way, `{}` when no file is named (**0.9.0**), and the run says once which file it read and what
+named it (`credentials: the adapter read EVH_KEY_FILE PATH (NAMES; no value shown)`); it never sees `key_file` in `os.environ`, and must not put a
 key there, where every child process inherits it.
 
 **One key file for every system** (0.9.0). `EVH_KEY_FILE=PATH`, an absolute path (`~` expanded) and never a key, is the
