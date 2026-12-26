@@ -3204,6 +3204,7 @@ def test_the_reports_significance_counts_are_real() -> None:
             "sf_",
             "--metric",
             "ndcg_10",
+            "--chosen",  # it was picked because it led: every pair of the arms (ADR-0036)
             env={"EVAL_DATA_DIR": str(data)},
         )
 
@@ -3219,9 +3220,8 @@ def test_the_reports_significance_counts_are_real() -> None:
     report = (HERE.parents[1] / "research" / "REPORT_RETRIEVAL.md").read_text(encoding="utf-8")
 
     # A RANGE IS AN ACCEPTABLE ANSWER, AND HERE IT IS THE HONEST ONE. This count is not
-    # stable: two arms sit on their Holm thresholds (gemma_s 0.0045 vs 0.0042,
-    # mistral_s 0.0055 vs 0.0045), so 20k permutations give 6 or 7 depending on the
-    # seed and 400k give 7. An earlier version of this test demanded one exact figure,
+    # stable: an arm sits on its Holm threshold (minilm 0.00029 vs 0.00030), so a few
+    # queries either way give 3 or 4. An earlier version of this test demanded one exact figure,
     # which would have forced the report to publish a number more precise than the
     # measurement -- exactly the error it exists to catch.
     # EVERY STATED COUNT MUST AGREE, not just one of them. `_states` asked whether ANY
