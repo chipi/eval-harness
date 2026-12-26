@@ -38,7 +38,7 @@ other rerank depths were tested only on the pilot slice (§7).
 |---|---|
 | **Retriever** | **`e5_base`**: 0.7191, +0.0740 over BM25 (p 0.001), $0, CPU. Not significantly different from any of the twelve rerankers (p 0.27–0.97); `bge_small` (0.7097, free) likewise (p 0.12–0.97). n = 200 cannot resolve gaps of 0.02–0.03. |
 | **Add a reranker** | **`glm_s`** on `e5_base`'s top 20: 0.7891, +0.0700 over `e5_base` (significant), $0.1464 per 200 queries = $732/month per 1M. Highest point estimate; one run, not significantly different from 6 of 22 arms (§3.4). |
-| **Reranker on BM25 alone** | All 12 score above BM25 by 0.0566–0.0986. Worst to best is +0.0420 (p 0.004), and `llama_m` is significantly different (Holm) from the leader `glm_s` (+0.0349). The top 12–13 are not resolved at n = 200; the bottom of the twelve is worse than the leader. |
+| **Reranker on BM25 alone** | All 12 score above BM25 by 0.0566–0.0986. Worst to best is +0.0420 (p 0.004, uncorrected). None of the other eleven is significantly different from the leader `glm_s`, corrected for its having been chosen: n = 200 does not resolve an order among the twelve. |
 | **Reranker vs. retriever** | The best reranker over BM25 (+0.0986) minus the retriever swap (+0.0740) is `glm_s` − `e5_base`, 0.0246, p 0.27: not significant. The worst reranker (+0.0566) is below the swap. |
 | **Open-weight LLM, ≤128 GB** | GLM-4.5-Air (`glm_s`, MIT, 110B, ~221 GB native): ~110 GB at int8 is 86% of a 128 GB box, tight once KV cache counts; ~55 GB at int4 is comfortable. Every score was served by a hosted provider; quantised quality was not measured. |
 | **Open-weight LLM, ≤64 GB** | `gemma_m` (Gemma-4-26B-A4B, 52 GB native, leaving ~12 GB of 64: tight): 0.7363 as served by a hosted provider. The 0.0074 gap to `glm_s` is inside run-to-run noise (two-run difference SD ≈ 0.0064). |
@@ -47,12 +47,12 @@ other rerank depths were tested only on the pilot slice (§7).
 | **Is a 40-query pilot enough?** | Its leader, `llama_s`, finished 10th of 19 on 200 queries, 0.0265 behind `glm_s` (p 0.045 uncorrected, not significant under Holm): a rank inside a tie, not a wrong pick shown at this n. The pilot runs are uncommitted, so the pilot's ρ 0.756 (which includes two floors) cannot be recomputed (§3.5). |
 | **Fine-tune?** | Not tested: no arm was fine-tuned on SciFact. |
 
-1. **A top group of 12–13 arms.** `glm_s` (0.7437) differs significantly from only **6–7 of 18**
-   opponents under Holm: 6 at the default 20,000 permutations, 7 at 400,000, because
-   `gemma_s` and `mistral_s` sit on their thresholds. The group is `glm_s` plus 11–12
-   opponents, spans 0.7437–0.7017 by point estimate, and "not significant" is not
-   transitive. Two members, `e5_base` and `bge_small`, are free and local (0.0246 and
-   0.0340 behind `glm_s`).
+1. **A top group of 15 arms.** `glm_s` (0.7437) differs significantly from only **4 of 18**
+   opponents, corrected for every pair of the arms it was chosen from ([ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)): `bm25`, `minilm` (on the
+   boundary, p 0.00029 against 0.00030) and the two floors. The group is `glm_s` plus 14
+   opponents, spans 0.7437–0.6643 by point estimate, and "not significant" is not
+   transitive. Three members, `e5_base`, `bge_small` and `mpnet`, are free and local (0.0246,
+   0.0340 and 0.0794 behind `glm_s`).
 
 2. **The ceiling is a property of the first stage at rerank depth 20.** A reranker cannot
    rank a document its first stage never returned. The oracle sorts the top 20; BM25's
@@ -141,10 +141,9 @@ that LLM reorders BM25's top 20 (§2); these rows inherit BM25's recall@100 and 
 index build, because the first stage *is* BM25. **first-stage index build** = one-off
 time to index the 5,183-document corpus on CPU; — = no index (floors). **cost** = what the
 provider billed for all 200 queries. **Bold** marks the best value in each column, plus
-the two free, local arms in the top tie group (`e5_base`, `bge_small`: name, nDCG@10 and
-cost). **Tie group:** every row from `glm_s` down to `gemma_s` except `llama_m` — 13 arms:
-`glm_s` and the 12 opponents it is not significantly different from. `gemma_s` and `mistral_s` sit on their Holm
-thresholds, which is why the group is quoted as 12–13 (§3.2).
+the two best free, local arms in the top tie group (`e5_base`, `bge_small`: name, nDCG@10 and
+cost). **Tie group:** every row from `glm_s` down to `mpnet` — 15 arms:
+`glm_s` and the 14 opponents it is not significantly different from (§3.2).
 
 | arm | nDCG@10 | recall@10 | recall@100 | MRR@10 | first-stage index build | cost (billed, 200 queries) |
 |---|---|---|---|---|---|---|
@@ -175,21 +174,20 @@ revisions the runs used: [`docs/evidence/index_build_times.json`](../docs/eviden
 The committed runs loaded a cached index, so their `warmup_ms` (6–9 s) is a load time, not a
 build time.
 
-### 3.2 A tie of twelve or thirteen arms, and two of them are free
+### 3.2 A tie of fifteen arms, and three of them are free
 
-`glm_s` vs a family of 18 declared before any p-value was read, Holm step-down at α = 0.05:
+`glm_s` vs a family of 18, Holm step-down at α = 0.05 over all 171 pairs of the 19 arms, since `glm_s` was chosen because it led
+([ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md); corrected for the 18 alone, as this report read until 2026-12-26, it was 6):
 
 ```
-significantly different from 6 of 18; ahead on the point estimate against 18 of 18
+significantly different from 4 of 18; ahead on the point estimate against 18 of 18
 
   SIGNIFICANT:      bm25 (+0.0986)  first_k  random  minilm (+0.0904)
-                  mpnet (+0.0794)  llama_m (+0.0349)
 
-  ON THE BOUNDARY: gemma_s  p = 0.0045  vs threshold 0.0042
-                   mistral_s p = 0.0055 vs threshold 0.0045
+  ON THE BOUNDARY: minilm  p = 0.00029  vs threshold 0.00030
 
-  NOT significant:  gemma_s  mistral_s  llama_s  bge_small  llama_l  e5_base
-                  qwen_s  gemma_m  gemma_l  deepseek_s  deepseek_m  glm_m
+  NOT significant:  mpnet  llama_m  gemma_s  mistral_s  llama_s  bge_small  llama_l
+                  e5_base  qwen_s  gemma_m  gemma_l  deepseek_s  deepseek_m  glm_m
 ```
 
 **`e5_base` and `bge_small` are in that group, and they cost nothing.** A 110M-parameter
@@ -197,12 +195,12 @@ encoder running on a laptop CPU is not shown different from any of the twelve ho
 rerankers: with `e5_base` as arm A, the sign-flip p against the twelve is 0.27–0.97 (it
 trails `glm_s` by 0.0246, p 0.27); with `bge_small`, 0.12–0.97 (0.0340 behind `glm_s`, p
 0.13) — `family_test.py --a sf_e5_base_v1`, uncorrected
-per pair. That is not "equal": n = 200 cannot resolve gaps of 0.02–0.03. The twelve or
-thirteen span 0.7437–0.7017 by point estimate, and "not significant" is not transitive.
+per pair. That is not "equal": n = 200 cannot resolve gaps of 0.02–0.03, and `mpnet`, also free and in the group, trails by 0.0794. The
+fifteen span 0.7437–0.6643 by point estimate, and "not significant" is not transitive.
 
 The tie also explains the stability numbers: ρ between two disjoint halves rises
 monotonically 0.409 → 0.748, so the *ordering* is real, while **P(same winner) is 0.01–0.07**
-— with twelve or thirteen arms that cannot be told apart at this n, which one crowns a random half is
+— with fifteen arms that cannot be told apart at this n, which one crowns a random half is
 close to a coin toss. Both statements are true at once, and reading either alone would
 mislead.
 
@@ -411,10 +409,10 @@ All twelve beat BM25 by 0.0566–0.0986, and the worst-to-best spread is +0.0420
 cap of 0.8747.
 
 **The tie recurs in five of the six evals** (see the synthesis). Summarisation:
-the dearest arm ranked 18th of 29 (15th of the 24 hosted). AG News: a leader not significantly different from three others. DBpedia: a leader
-not significantly different from nineteen, across a 115× price range (both per
+the dearest arm ranked 18th of 29 (15th of the 24 hosted). AG News: a leader not significantly different from nineteen others. DBpedia: a leader
+not significantly different from twenty-two, across a 115× price range (both per
 [`REPORT_SYNTHESIS.md`](REPORT_SYNTHESIS.md)). NER:
-eight hosted arms across 78×. Here: twelve or thirteen, two of which are free. Five unrelated tasks, the same shape — at the top of a field, the leader cannot be
+eight hosted arms across 78×. Here: fifteen, three of which are free. Five unrelated tasks, the same shape — at the top of a field, the leader cannot be
 significantly different from a group spanning a wide price range (not shown different, which is not the
 same as equal).
 
@@ -460,7 +458,7 @@ reads true before any of it is believed.
   against this sweep's **$1.94 as billed**. The cut was
   "everything under $0.60/Mtok input", price-ordered and declared before any result was
   read. **So this report says nothing about whether a frontier model is a better
-  reranker**, and the top tie (12–13 arms) is a tie among cheap models plus two free ones. See
+  reranker**, and the top tie (15 arms) is a tie among cheap models plus three free ones. See
   [`HANDOVER_RETRIEVAL_FRONTIER_ARMS.md`](internal/HANDOVER_RETRIEVAL_FRONTIER_ARMS.md).
 - **The cost column is what the provider BILLED, not this repo's price table.** Those
   differ, because an alias is not a price: OpenRouter routes across upstream providers
@@ -525,7 +523,8 @@ done
 # block); a fresh run parses with it directly.
 python tools/retrieval_report.py --dataset-id scifact_200 --match sf_
 python scripts/cli.py family-test scifact_200 --a sf_glm_s_v1 \
-    --against sf_ --metric ndcg_10
+    --against sf_ --metric ndcg_10 --chosen
+
 python scripts/holdout_significance.py --dataset-id scifact_200 \
     --exclude-dataset scifact_40 --metric ndcg_10 --match sf_
 python scripts/cli.py rank-stability scifact_200 --metric ndcg_10 --match sf_

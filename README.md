@@ -52,8 +52,8 @@ It was built to answer four questions anyone building with AI ends up asking:
 4. **Own it or rent it?** Every cost is read off the provider's bill and set beside
    quality. Here the best proprietary arm never differed significantly from the best open-weight arm, and
    at native precision the best model that fits a 64 GB machine matched the
-   unlimited-hardware answer on two of the six tasks, was not significantly different from it on two more,
-   and was significantly below it on summarisation and SummEval (scores as the providers served
+   unlimited-hardware answer on two of the six tasks, was not significantly different from it on three more,
+   and was significantly below it on SummEval (scores as the providers served
    them; nothing was run on a 64 GB machine).
 
 **Start where you are:**
@@ -234,19 +234,18 @@ pick, as run here:
   the local models keep every verdict; the paid ones were not re-run
   ([§3.7](research/REPORT_SUMMARIZATION.md#37-does-it-hold-outside-cnn-the-dailymail-slice)).
 - **Classification.** Three small fine-tuned models lead the 24 hosted LLMs on AG News on
-  the point estimate, LLMs as run here; only the first differs significantly from all but one paid
-  arm. The lead is concentrated in 17 items the hosted field mostly gets wrong; adjudicated
+  the point estimate, LLMs as run here; the first differs significantly from only 7 of the 24. The lead is concentrated in 17 items the hosted field mostly gets wrong; adjudicated
   by topic by one reader shown the hosted answer, the gold was wrong on all 17, and on that gold every hosted LLM scores above
   every fine-tune. On DBpedia a **115× price
-  difference** was not shown to buy accuracy (no gap under 10 items is detectable at n = 280), and the fine-tuned model is not significantly different from
+  difference** was not shown to buy accuracy (no gap under 14 items was significant at n = 280), and the fine-tuned model is not significantly different from
   the top group: the top eleven arms are within four items, three of them items whose
   label the field disputes; one reader adjudicated them, shown the hosted answer, and found the gold wrong on all three.
 - **Extraction.** A 499 MB span tagger differed significantly from **all 27** opponents, but **57%** of
   its margin over the best LLM is one entity type whose meaning exists only inside that
   corpus, and **up to 38%** of that lead is agreeing with annotation the rest of the field
   rejects: an upper bound, one reader's judgement. The two overlap and cannot be added.
-- **Retrieval.** The leading LLM reranker is not significantly different from eleven or twelve other arms (a Holm boundary),
-  ten rerankers *and two free local encoders*. A prediction registered before the arm existed (that swapping only the
+- **Retrieval.** The leading LLM reranker is not significantly different from 14 other arms,
+  all eleven other rerankers *and three free local encoders*. A prediction registered before the arm existed (that swapping only the
   first stage would move the pipeline from 0.74 to 0.786–0.797) came back at **0.7891** for
   one of the two rerankers tested; the other landed outside the range.
 - **Judging.** Asked to grade summaries the way three experts did, 23 of the 24 LLMs are
@@ -258,7 +257,7 @@ pick, as run here:
   articles; 92% held out) and UniEval 64%, on 2019-era summaries with reasoning off. A
   no-model lookup of which system wrote each summary reaches 63%, so how much of a judge's
   score is reading the summary is not measured. The leader
-  is not significantly different from five other judges, and an open-weight one sits 0.0013 behind it for $0.0278 per 100
+  is not significantly different from seven other judges, and an open-weight one sits 0.0013 behind it for $0.0278 per 100
   articles. ROUGE agrees with the experts at τ 0.14–0.16, and
   this repository's own summarisation metric below that.
 

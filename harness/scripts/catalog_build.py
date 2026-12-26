@@ -78,7 +78,7 @@ from evaluation_harness.model.goal_views import (  # noqa: E402
     shown_axes,
     systems_filed,
 )
-from evaluation_harness.stats import fmt_p  # noqa: E402
+from evaluation_harness.stats import fmt_p, pairs_among  # noqa: E402
 
 #: The front-end files every page loads: installed beside the package, or in a checkout.
 ASSET_DIR = next(p for p in (HERE / "catalog_assets", HERE.parent / "catalog_assets") if _store.is_dir(p))
@@ -1410,7 +1410,7 @@ def _glance(A: Adapter, by_ds: dict) -> str:
     return (
         '<p class="small muted">The leader is the best arm the goal may recommend (not flagged, over a limit or retired), scored against the gold group\'s '
         "reference; the test is the leader against the baseline, Bonferroni over the arms it was chosen from (threshold 0.05). "
-        "The goal page tests every arm against the leader, Holm across them. <b>recommended</b> is what the goal's strategy picks "
+        "The goal page tests every arm against the leader, Holm over every pair of the arms it was chosen from. <b>recommended</b> is what the goal's strategy picks "
         "once limits and the tie-break on cost and speed are applied; its ratios are against the "
         "baseline (0.5× costs half).</p>"
         + table(
@@ -2855,7 +2855,7 @@ def _rounds_block(A: Adapter, g: dict, measure: str, above: str = "") -> str:
                     # The round's arms in the inspector, against its leader: `evh comparison show --round`.
                     + (
                         f' <a class="btn small" title="evh comparison show --round {e(r["round_id"])} --goal {e(g["goal_id"])}" '
-                        f'href="{inspect_url((r.get("arms") or [])[:INSPECT_MAX], "../", baseline=arm, metric=measure)}">inspect</a>'
+                        f'href="{inspect_url((r.get("arms") or [])[:INSPECT_MAX], "../", baseline=arm, metric=measure, family=pairs_among(len(r["arms"])))}">inspect</a>'
                         if arm and len(r.get("arms") or []) > 1
                         else ""
                     )
@@ -3198,7 +3198,7 @@ def _group_block(A: Adapter, g: dict, grp: dict, n: int, gi: int, tiers: dict, r
             1,
         )
         if zero_word == "baseline"
-        else max(len(dec["eligible"]) - 1, 1)
+        else pairs_among(len(dec["eligible"]))
     )
     for r in rows:
         link = (
@@ -3270,7 +3270,7 @@ def _group_block(A: Adapter, g: dict, grp: dict, n: int, gi: int, tiers: dict, r
     inner += f'<h3 class="sub">{group_heading(what, rows)}{short}</h3>'
     if leader and len(arms) > 1:
         inner += (
-            f'<p><a class="btn" href="{inspect_url(arms, "../", baseline=leader["arm"], metric=gm)}">'
+            f'<p><a class="btn" href="{inspect_url(arms, "../", baseline=leader["arm"], metric=gm, family=pairs_among(max(len(arms), len(dec["eligible"]))))}">'
             "Test every arm in this group against its leader</a>"
             + (
                 f' <small class="muted">({left_out} retired arm{"s" if left_out != 1 else ""} left out)</small>'
@@ -3348,9 +3348,9 @@ def render_goal(A: Adapter, g: dict, by_ds: dict, out: Path, nav: list) -> None:
                 "from a judge, are different measurements and are never ranked together. A mean is not a "
                 + (
                     "verdict: the inspector tests each arm against the group's baseline first, as this goal compares "
-                    "(<code>compare_to: baseline</code>), and against its leader second (Holm across them). "
+                    "(<code>compare_to: baseline</code>), and against its leader second (Holm: across the arms for the baseline, over every pair of them for the leader, which was chosen from them). "
                     if compare_to_of(g) == "baseline"
-                    else "verdict: the inspector tests each arm against its group's leader (Holm across them). "
+                    else "verdict: the inspector tests each arm against its group's leader (Holm over every pair of the arms the leader was chosen from). "
                 )
                 + "Flagged arms are never the leader. <b>filed</b>: the arm's runs were made for this goal "
                 "(<code>evh run create --goal</code>); an arm without it is listed because it records the measure.</p>"

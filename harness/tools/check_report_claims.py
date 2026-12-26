@@ -783,29 +783,28 @@ CHEAPNESS = [
         "cnn_",
         "cnn_dailymail_200",
         "deepseek_s",
-        "| Summarisation · CNN/DM | 15 arms (13 paid) |",
+        "| Summarisation · CNN/DM | 22 arms (20 paid) |",
     ),
     (
         "DBpedia cheapest not-significant vs dearest",
         "db_",
         "dbpedia_280",
         "gemma_m",
-        "| Classification · DBpedia | 19 arms (18 paid) |",
+        "| Classification · DBpedia | 22 arms (21 paid) |",
     ),
-    # Was gemma_s / 9 arms around bert_mini. The bert-base leader ties with one paid arm.
     (
         "AG News cheapest not-significant vs dearest",
         "ag_",
         "ag_news_200",
-        "anthropic_m",
-        "| Classification · AG News | 3 arms (1 paid) |",
+        "mistral_s",
+        "| Classification · AG News | 19 arms (17 paid) |",
     ),
     (
         "SummEval cheapest not-significant vs dearest",
         "se_",
         "summeval_100",
         "gemma_l",
-        "| Judging · SummEval | 5 arms (5 paid) |",
+        "| Judging · SummEval | 7 arms (7 paid) |",
     ),
 ]
 # THE CLAIMED RATIO IS READ OUT OF THE REPORT, NOT OUT OF THIS FILE.
@@ -848,7 +847,7 @@ for label, pref, ds, cheap, row_key in CHEAPNESS:
         f"the report says {claimed:g}×, the bill gives {got:.1f}×",
     )
 
-#: THE TIE GROUP ITSELF, recomputed. The rows above lock onto "| … | 15 arms (13 paid) |"
+#: THE TIE GROUP ITSELF, recomputed. The rows above lock onto "| … | 22 arms (20 paid) |"
 #: and check only the ratio after it; the group size and its cheapest arm were
 #: literals in this file, so when two arms joined AG News and the group went from 9 to 3,
 #: nothing here could have noticed. Now: run the leader's Holm family test, count what it
@@ -878,8 +877,9 @@ def _family_ids(runs_dir, dataset_id, prefix):
     )
 
 
-def _not_significant(leader, runs_dir, dataset_id, metric):
-    """Opponents the leader's Holm family test finds not significantly different, or None."""
+def _not_significant(leader, runs_dir, dataset_id, metric, chosen=False):
+    """Opponents the arm's Holm family test finds not significantly different, or None; `chosen` when the arm was picked
+    as the best of them, so every pair is counted (ADR-0036)."""
     import subprocess  # noqa: PLC0415
 
     family = _family_ids(runs_dir, dataset_id, leader.split("_", 1)[0] + "_")
@@ -898,6 +898,7 @@ def _not_significant(leader, runs_dir, dataset_id, metric):
             metric,
             "--label",
             runs_dir,
+            *(["--chosen"] if chosen else []),
         ],
         capture_output=True,
         text=True,
@@ -927,7 +928,7 @@ for leader, rdir, ds, metric, pref, cell in TIE_GROUPS:
         missing += 1
         print(f"  --   tie group {cell.strip('| ')}: row not found in the synthesis — skipped")
         continue
-    level = _not_significant(leader, rdir, ds, metric)
+    level = _not_significant(leader, rdir, ds, metric, chosen=True)
     if level is None:
         missing += 1
         print(f"  --   tie group {cell.strip('| ')}: family test did not run — skipped")
@@ -962,7 +963,7 @@ for _arm, _name in (
     ("ag_bert_base_fy_v1", "bert_base_fy"),
     ("ag_bert_mini_v1", "bert_mini"),
 ):
-    _tied = _not_significant(_arm, DATA, "ag_news_200", "correct")
+    _tied = _not_significant(_arm, DATA, "ag_news_200", "correct", chosen=_name == "bert_base_ta")
     if _tied is None:
         missing += 1
         print(f"  --   classification: family test for {_name} did not run — skipped")
@@ -1111,7 +1112,7 @@ if "bert_mini" in _AG and "qwen_m" in _DB:
     )
 
     # AG News: the best paid arm's own family test, not the leader's.
-    _am = _not_significant("ag_anthropic_m_v1", DATA, "ag_news_200", "correct")
+    _am = _not_significant("ag_anthropic_m_v1", DATA, "ag_news_200", "correct", chosen=True)
     if _am is None or len(_HOSTED) != 24:
         missing += 1
         print("  --   classification: anthropic_m family test did not run — skipped")
@@ -1124,7 +1125,7 @@ if "bert_mini" in _AG and "qwen_m" in _DB:
         _sep_h = 23 - len(_hosted_ns)
         _per_m = lambda a: round(_ag_cost[a] / 200 * 1e6)  # noqa: E731
         check(
-            "classification: anthropic_m differs significantly from 3 of the 23 other hosted arms; "
+            f"classification: anthropic_m differs significantly from {_sep_h} of the 23 other hosted arms; "
             "the cheapest hosted arm it is not significantly different from, with its gap",
             f"differs significantly from {_sep_h} of the 23 other hosted arms" in _CLS
             and f"is `{_cheap}`, at ${_per_m(_cheap)} and {_acc(_cheap):.4f}, "
@@ -1153,6 +1154,7 @@ if "bert_mini" in _AG and "qwen_m" in _DB:
             "correct",
             "--label",
             DATA,
+            "--chosen",
         ],
         capture_output=True,
         text=True,
@@ -1168,15 +1170,13 @@ if "bert_mini" in _AG and "qwen_m" in _DB:
         print("  --   classification: qwen_m family test did not run — skipped")
     else:
         _lo_sep = min(abs(float(r[1])) for r in _rows_f if r[-1] == "SIGNIFICANT")
-        _hi_ns = max(
-            abs(float(r[1])) for r in _rows_f if r[-1] == "--" and r[0] not in ("db_bert_base_fy_v1",)
-        )
+        _hi_ns = max(abs(float(r[1])) for r in _rows_f if r[-1] == "--")
         check(
-            "classification: DBpedia, no gap under 10 items significant; 8 items are not",
-            round(_lo_sep * 280) == 10
-            and round(_hi_ns * 280) == 8
-            and "smallest gap Holm finds significant against `qwen_m` is 10 items" in _CLS
-            and "8 items (+0.0286" in _CLS
+            "classification: DBpedia, no gap under 14 items significant; 10 items are not",
+            round(_lo_sep * 280) == 14
+            and round(_hi_ns * 280) == 10
+            and "smallest gap Holm finds significant against `qwen_m` is 14 items" in _CLS
+            and "14 items (+0.0500" in _CLS
             and "10 items (+0.0357" in _CLS,
             f"derived smallest significant {round(_lo_sep * 280)} items, "
             f"largest not significant {round(_hi_ns * 280)}",
@@ -1278,7 +1278,15 @@ def _v2_family(exp, dataset_id, prefix, leader, metric="correct"):
     return _family_on(
         dataset_id,
         held,
-        ["--a", leader, "--against", ",".join(_family_ids(DATA, dataset_id, prefix)), "--metric", metric],
+        [
+            "--a",
+            leader,
+            "--against",
+            ",".join(_family_ids(DATA, dataset_id, prefix)),
+            "--metric",
+            metric,
+            "--chosen",
+        ],
     )
 
 
@@ -1297,19 +1305,18 @@ else:
     _p_ft = [_pf(r[-3]) for r in _rows2 if r[0] in _fts]
     _ns2 = [r[0] for r in _rows2 if r[-1] == "--"]
     check(
-        "classification: AG News v2, anthropic_l significantly different from 9 of 29 (all three fine-tunes, "
-        "p 0.0001-0.0005), not significantly different from 20; the fine-tunes tie at 0.9050",
+        "classification: AG News v2, anthropic_l significantly different from the 3 floors of 29, not from the three "
+        "fine-tunes (p 0.0001-0.0004); the fine-tunes tie at 0.9050",
         len(_rows2) == 29
-        and len(_sep2) == 9
-        and len(_ns2) == 20
-        and set(_fts) <= _sep2
+        and _sep2 == {"ag_bart_mnli_v1", "ag_keyword_v1", "ag_constant_v1"}
+        and len(_ns2) == 26
+        and not set(_fts) & _sep2
         and round(min(_p_ft), 4) == 0.0001
-        and round(max(_p_ft), 4) == 0.0005
+        and round(max(_p_ft), 4) == 0.0004
         and all(round(_v2_ag[a], 4) == 0.9050 for a in ("bert_mini", "bert_base_ta", "bert_base_fy"))
-        and f"`anthropic_l` differs significantly from {len(_sep2)}, including all three fine-tunes (p 0.0001–0.0005)"
-        in _CLS
-        and f"not significantly different from {len(_ns2)} hosted arms" in _CLS
-        and "Holm over the 29 other arms, on v2" in _CLS,
+        and f"differs significantly from {len(_sep2)} of the 29 other arms" in _CLS
+        and "not from the three fine-tunes (0.0800 behind, p 0.0001–0.0004 against 0.0001) or the 23 other hosted arms"
+        in _CLS,
         f"derived significant {len(_sep2)} of {len(_rows2)}, not significant {len(_ns2)}, "
         f"fine-tune p {min(_p_ft):.4f}-{max(_p_ft):.4f}, "
         f"fine-tune v2 {[round(_v2_ag[a], 4) for a in ('bert_mini', 'bert_base_ta', 'bert_base_fy')]}",
@@ -1327,9 +1334,9 @@ if not _rows3:
 else:
     _sep3 = [r[0] for r in _rows3 if r[-1] == "SIGNIFICANT"]
     check(
-        "classification: DBpedia v2, the top stays a crowd -- gemma_m significantly different from only 5 of 27",
+        "classification: DBpedia v2, the top stays a crowd -- gemma_m significantly different from only 3 of 27",
         len(_rows3) == 27
-        and len(_sep3) == 5
+        and len(_sep3) == 3
         and f"`gemma_m` differs significantly from only {len(_sep3)} of {len(_rows3)}" in _CLS,
         f"derived significant {len(_sep3)} of {len(_rows3)}: {_sep3}",
     )
@@ -1536,7 +1543,7 @@ check(
 )
 
 
-def _judged_family(scorer, a):
+def _judged_family(scorer, a, chosen=False):
     """A judge scorer's Holm family test for arm `a`, on judged runs rebuilt in a temp dir
     from the committed judging-set manifest and stored verdicts (data/runs-judged is
     gitignored, and --no-calls would need the gitignored article texts; the projection does
@@ -1560,7 +1567,15 @@ def _judged_family(scorer, a):
         _family_on(
             "cnn_dailymail_200",
             held,
-            ["--a", a, "--against", ",".join(x[0] for x in held if x[0] != a), "--metric", "judge_score"],
+            [
+                "--a",
+                a,
+                "--against",
+                ",".join(x[0] for x in held if x[0] != a),
+                "--metric",
+                "judge_score",
+                *(["--chosen"] if chosen else []),
+            ],
         )
         or ""
     )
@@ -1601,15 +1616,16 @@ check(
     f"{_JF2['bart_l_judge_score']}, hosted {_lo2}-{_hi2}",
 )
 _ft2b = _judged_family("judge-summ-v2", "cnn_bart_l_v1")
-_ft2a = _judged_family("judge-summ-v2", "cnn_anthropic_l_v2")
+_ft2a = _judged_family("judge-summ-v2", "cnn_anthropic_l_v2", chosen=True)
 _ns2 = [ln.split()[0] for ln in _ft2a.splitlines() if ln.strip().endswith("--")]
 check(
-    "summarisation, frontier judges: bart_l significantly different from all 28; anthropic_l from 27 of 28, "
-    "all but deepseek_m",
+    "summarisation, frontier judges: bart_l significantly different from all 28; anthropic_l from 25 of 28, "
+    "all but deepseek_m, openai_l and anthropic_m",
     _significant_from(_ft2b) == (28, 28)
-    and _significant_from(_ft2a) == (27, 28)
-    and _ns2 == ["cnn_deepseek_m_v2"]
-    and "significantly different from 27 of its 28 opponents, all but `deepseek_m`" in _V2,
+    and _significant_from(_ft2a) == (25, 28)
+    and sorted(_ns2) == ["cnn_anthropic_m_v2", "cnn_deepseek_m_v2", "cnn_openai_l_v2"]
+    and "significantly different from 25 of its 28 opponents, all but `deepseek_m`, `openai_l` and `anthropic_m`"
+    in " ".join(_V2.split()),
     f"derived bart_l {_significant_from(_ft2b)}, anthropic_l {_significant_from(_ft2a)} not {_ns2}",
 )
 _hc2 = _JF2["human_check"]
@@ -2344,6 +2360,7 @@ _ft = _subp.run(
         "tau",
         "--label",
         DATA,
+        "--chosen",
     ],
     capture_output=True,
     text=True,

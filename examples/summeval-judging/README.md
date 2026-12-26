@@ -120,7 +120,7 @@ Four things already worth saying:
 
 All 24 hosted judges are measured ($7.03 billed). 23 of them are significantly
 ahead of UniEval on either set of inputs; the weakest, `llama_s`, cannot be told apart from it.
-Every one is ahead of BARTScore. The leader is not significantly different from five others, led by `openai_l` (τ 0.540), with `gemma_l` (τ 0.538) the
+Every one is ahead of BARTScore. The leader is not significantly different from seven others, led by `openai_l` (τ 0.540), with `gemma_l` (τ 0.538) the
 cheapest member at $0.03 for all 100 articles. Scored against the mean of two experts, as one
 expert is against the other two, the best judges reach 93% of a human's agreement (95% interval 89–97%; the best of 24, chosen on these
 articles, and 92% when chosen on half the articles and scored on the other half), UniEval 64%, and a no-model lookup of which system wrote each summary 63% ([`human_ceiling.py`](human_ceiling.py)). The full results, the significance tests and

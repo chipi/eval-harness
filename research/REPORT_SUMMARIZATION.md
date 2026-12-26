@@ -23,9 +23,9 @@ Cross-cutting context for all six evals: [`REPORT_SYNTHESIS.md`](REPORT_SYNTHESI
 | **Self-host · open-weight LLM, ≤128 GB** | **`llama_m` (Llama-3.3-70B): 0.3382 as served, 0.0078 behind `deepseek_m` (not significant, p = 0.27).** ~70 GB at 8 bits is a sizing estimate: no int8 run was made, and the scored run was served by 9 unpinned providers of unrecorded precision. Alternative: `mistral_s` (24B, ~48 GB at 16 bits), 0.3255. |
 | **Self-host · open-weight LLM, ≤64 GB** | **`mistral_s`: 0.3255 as served (~48 GB at 16 bits).** Llama at 4 bits (~35 GB) was not run; `llama_m`'s 0.3382 is not evidence about it. |
 | **Deploy — rented API** | **`deepseek_m`: $191 per 1M articles (billed mix of 12 providers; the rate moves with routing), 0.3460.** 0.0001 behind `bart_l`, not significant (p = 0.99); 7× faster per item than `bart_l` on the Mac (4× against its Linux timing). It is also MIT open-weight, so this row is a latency choice, not a licensing one. |
-| **What should I not deploy?** | **`anthropic_l` at $9,826 per 1M articles: significantly below both `bart_l` and `deepseek_m` (+0.0307 and +0.0306, p ≤ 0.0008).** It ranks 18th of 29 on `coverage` (15th of the 24 hosted arms) and is 8.9% below the free arm. |
-| **Does paying more help?** | **Not detectably, as run here.** Price and `coverage` were uncorrelated across the 24 hosted arms: r = −0.07 (95% CI −0.46 to +0.34, Spearman −0.04), **−0.4%** quality per 10× cost over a 143× price range. That interval does not exclude a moderate effect either way, and price is confounded with vendor: the seven dearest arms were each served by one provider, and every arm served by several cost $0.1532 or less. Specific pairs differ significantly: `anthropic_l` and `anthropic_m` sit below `deepseek_m` in both test families; `openai_l` only in the four named pairs (§3.1b), not the 28-arm family (p = 0.0049 against 0.0045). |
-| **How many arms are not significantly different from the leader?** | **15 of the 28 others are not significantly different from `bart_l`: 13 paid arms and both distilled BARTs.** That is not equal: they trail it by 0.0001 to 0.0257, and the weakest, `gemma_l` (p = 0.0044 against a Holm threshold of 0.0033), is just inside. The cheapest paid one among them, `deepseek_s`, trails by 0.0176 and is 143× cheaper than the dearest paid arm. From `deepseek_m` the count is 11 of 28. |
+| **What should I not deploy?** | **`anthropic_l` at $9,826 per 1M articles: significantly below `deepseek_m` (+0.0306, p < 0.0001).** It is as far below `bart_l` (+0.0307, p = 0.0008), which is not significant once `bart_l`'s having been chosen as the leader is corrected for. It ranks 18th of 29 on `coverage` (15th of the 24 hosted arms) and is 8.9% below the free arm. |
+| **Does paying more help?** | **Not detectably, as run here.** Price and `coverage` were uncorrelated across the 24 hosted arms: r = −0.07 (95% CI −0.46 to +0.34, Spearman −0.04), **−0.4%** quality per 10× cost over a 143× price range. That interval does not exclude a moderate effect either way, and price is confounded with vendor: the seven dearest arms were each served by one provider, and every arm served by several cost $0.1532 or less. Specific pairs differ significantly: `anthropic_l` sits below `deepseek_m` in both test families; `anthropic_m` and `openai_l` only in the four named pairs (§3.1b), not against the whole field. |
+| **How many arms are not significantly different from the leader?** | **22 of the 28 others are not significantly different from `bart_l`: 20 paid arms and both distilled BARTs.** That is not equal: they trail it by 0.0001 to 0.0353, a tenth of its score, and the closest call, `gemma_s`, has p = 0.0002 against 0.0001. The count corrects for `bart_l` having been chosen as the leader ([ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)); until 2026-12-26 it did not, and read 15. The cheapest paid one among them, `deepseek_s`, trails by 0.0176 and is 143× cheaper than the dearest paid arm. From `deepseek_m`, the best hosted arm, the count is 14 of 28. |
 | **Is a pilot enough?** | **No.** ρ(20 articles, 200) = 0.722 over the arms the uncommitted pilot run had (0.667 over the 24 hosted arms, §3), both inflated because the 20 sit inside the 200. On disjoint articles ρ = 0.597 (0.698 with the overlap). The pilot's first hosted arm, `deepseek_m`, is still first among them, but at 200 it is not significantly different from `bart_l` (§3.6). |
 | **Does it hold outside CNN?** | **For the local arms, yes; for the paid ones, unknown.** On 200 DailyMail articles the five local arms keep every verdict: `bart_l` beats LEAD-3 by +0.073 (CNN +0.074), `bart_m` is not significantly different from `bart_l`, the XSum control is last (§3.7). The hosted arms were not re-run there. |
 | **Fine-tune or pay?** | **Fine-tune for cost, and only on text like yours.** `bart_l` is not significantly different from the best paid arm and is free, but slower (11.0 s vs 1.6 s, both timed from the Mac); distilled, 1.5–1.8× faster than `bart_l` on one machine. The same architecture fine-tuned on XSum scores 0.2071, last of 29 on `coverage`, below LEAD-3; its decode settings differ too, so it cannot separate house style from length. |
@@ -61,8 +61,8 @@ while the n=200 sweep was running, and the family changed once (§3.1b); the Hol
 covers the four, not the choosing of them.
 
 All four survive a Holm step-down over the four named pairs on `coverage`, in both cuts. In
-the wider family of `deepseek_m` against all 28 other arms, `openai_l` does not: p = 0.0049
-against a Holm threshold of 0.0045 (`anthropic_l` and `anthropic_m` do; §3.1b). **On the point
+the wider family of `deepseek_m` against all 28 other arms, corrected for its having been chosen as the best hosted arm,
+only `anthropic_l` does; `anthropic_m` (p = 0.0003) and `openai_l` (p = 0.0049) do not (§3.1b). **On the point
 estimates, $1.9652 buys 15th place among the 24 hosted arms; $0.0381 buys 1st.**
 
 **Sixteen of the 24 hosted arms are dominated on the point estimates:** each is behind some
@@ -424,11 +424,11 @@ claim this data supports.
 **Over all 29 arms** (k=29: CD 3.18, 80 of 406 pairs): `bart_l` P(1st) 0.45 and
 `deepseek_m` 0.41 — the same coin flip — with `bart_m` P(top 5) 0.57 (`scripts/cli.py leaderboard cnn_dailymail_200 --sort coverage`, rank bootstrap). Family tests, Holm
 over the 28 others on `coverage` — each row tests one local arm against all 28 others at
-once:
+once, `bart_l` corrected for every pair of the 29 arms, since it was chosen as the leader ([ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)):
 
 | arm | significantly different from (Holm, of 28) | ahead on the point estimate (of 28) | Δ coverage vs `bart_l`, p |
 |---|---|---|---|
-| `bart_l` | 13 of 28 | 28 of 28 | — |
+| `bart_l` | 6 of 28 | 28 of 28 | — |
 | `bart_m` | 4 of 28 | 24 of 28 | −0.0095, p = 0.17 |
 | `bart_s` | 2 of 28 — only `lead3` and `bart_l_xsum` | 19 of 28 | −0.0186, p = 0.017 (threshold 0.0020) |
 | `bart_l_xsum` | **28 of 28, all from below** | 0 of 28 | −0.1390, p = 0.0000 |
@@ -476,9 +476,9 @@ the choosing of them.
 
 In the wider family — `deepseek_m` against all 28 other arms, Holm over 28
 (`python scripts/cli.py family-test cnn_dailymail_200 --a cnn_deepseek_m_v2
---against cnn_ --metric coverage`) — `anthropic_l` (p = 0.0000) and `anthropic_m` (p = 0.0003)
-differ significantly; `openai_l` does not (p = 0.0049 against a threshold of 0.0045), and 17 of the
-28 differ significantly, so 11 do not.
+--against cnn_ --metric coverage --chosen`, corrected for every pair, as it was chosen as the best hosted arm) — `anthropic_l`
+(p < 0.0001) differs significantly; `anthropic_m` (p = 0.0003) and `openai_l` (p = 0.0049) do not, against about 0.0001, and 14 of the
+28 differ significantly, so 14 do not. The four pairs above were named in advance, so they keep their own correction.
 
 ### 3.2 Variance decomposition (`coverage`)
 
@@ -667,7 +667,7 @@ significantly worse on both here and gives up twice as much on DailyMail as on C
 than §3.1's 28-arm family, where `bart_s` is not significant.)*
 
 **What this does not test: the hosted arms.** Whether `bart_l` is still not significantly different from `deepseek_m`,
-whether 15 arms are still not significantly different from the leader, whether the dearest arm still trails — every
+whether 22 arms are still not significantly different from the leader, whether the dearest arm still trails — every
 comparison involving a paid model — is unmeasured outside CNN. The four hosted arms in
 the CNN top six are committed systems (`cnn_deepseek_m_v2`, `cnn_llama_l_v2`, `cnn_llama_m_v2`,
 `cnn_llama_s_v2`) that run on this slice as they are (`--dataset cnn_dailymail_dm200`); they need an
@@ -718,7 +718,7 @@ committed SummEval run under the same prompt and protocol, reasoning off, judged
 judging set with the same prompt: 960 calls, $12.92, 200 of 200 articles, no reply unparsed.
 They reach the same verdict. Every hosted LLM ranks above every BART model: `bart_l` scores 3.82
 of 5 and is significantly below all 24 hosted LLMs, which score 4.04–4.89, with `anthropic_l` first,
-as under the first judges, and significantly different from 27 of its 28 opponents, all but `deepseek_m`. The two
+as under the first judges, and significantly different from 25 of its 28 opponents, all but `deepseek_m`, `openai_l` and `anthropic_m`. The two
 scorers order the arms alike (Spearman 0.85 over arm means), and the frontier judges agree with
 each other at Spearman 0.94. On the 20 human-check pairs they prefer `deepseek_m` 20 to 0, as
 the first judges did. On the Goyal et al. systems they score 0.466 (`openai_l`) and 0.488
@@ -970,7 +970,8 @@ make pair-test DATASET_ID=cnn_dailymail_200 A=cnn_deepseek_m_v2 B=cnn_anthropic_
 python scripts/cli.py rank-stability cnn_dailymail_200
 
 # the local arms (bart_m, bart_s, bart_l_xsum need torch >= 2.6: uv sync --extra local)
-python scripts/cli.py family-test cnn_dailymail_200 --a cnn_bart_l_v1 --against cnn_ --metric coverage
+python scripts/cli.py family-test cnn_dailymail_200 --a cnn_bart_l_v1 --against cnn_ --metric coverage --chosen
+
 python scripts/cli.py family-test cnn_dailymail_200 --a cnn_bart_l_xsum_v1 --against cnn_ --metric coverage
 ```
 

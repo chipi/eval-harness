@@ -343,7 +343,8 @@ patterns: below 6 clusters nothing can be significant at 0.05.
 **Why Holm and not Bonferroni:** Holm is uniformly more powerful and controls the same
 family-wise error rate. **Why permutation and not a t-test:** these per-item scores are not
 normal — `correct` is Bernoulli, `ndcg_10` on a single-relevant query takes one of eleven
-values — and permutation assumes only exchangeability under the null.
+values — and permutation assumes only exchangeability under the null. **Against a leader chosen from the same scores**
+Holm counts every pair of the arms, not the k-1 tests made ([ADR-0036](adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)).
 
 ---
 

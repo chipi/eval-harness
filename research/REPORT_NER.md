@@ -44,7 +44,7 @@ hosted models (§5).
 |---|---|
 | **Self-host · small ML** | **`span_marker`**: CC-BY-SA-4.0, 499 MB, CPU, 0.76 s/item on this run's machine. **0.7674, significantly different from all 27 other arms** (the 24 hosted, `gliner`, `capitalized`, `nothing`). The one significant win in the six evals. |
 | **Self-host · open-weight LLM (≤64 or ≤128 GB)** | **`gemma_m`**, Apache-2.0, ~52 GB of weights: fits 128 GB, and leaves ~12 GB of a 64 GB box for KV cache and runtime. Nothing was run locally. 0.6733 as served by 13 providers, **0.0941 behind** the tagger, 103× its download size (25.8B total / ~4B active parameters against 124.75M). |
-| **Deploy · rented API** | **`openai_m`** is best by point estimate: $2,324/month per 1M items, 0.6864, 10.6% below `span_marker`, 2× slower. Not significantly different from seven other hosted arms, up to 0.0383 behind (`gemma_l`: p = 0.0084 against a Holm threshold of 0.0071). Cheapest of the eight: `gemma_m`, ≈$32/month, +0.0131 behind (p = 0.43). |
+| **Deploy · rented API** | **`openai_m`** is best by point estimate: $2,324/month per 1M items, 0.6864, 10.6% below `span_marker`, 2× slower. Not significantly different from seven other hosted arms, up to 0.0383 behind (`gemma_l`: p = 0.0084). Cheapest of the eight: `gemma_m`, ≈$32/month, +0.0131 behind (p = 0.43). |
 | **What not to deploy** | `anthropic_l`: the most expensive arm, $2,463/month per 1M items, 11.4% below `span_marker`. 0.0066 behind `openai_m` (p = 0.67, not significant, §3.3); 78× the price of `gemma_m` at the routed mix billed in this run for a +0.0065 point-estimate gap (not tested pairwise). |
 | **Does paying more help?** | A little, not enough. Across the 24 hosted arms, +0.0407 F1 per 10× in cost (r = 0.50, 95% Fisher interval 0.13 to 0.75): 5.9% of the best hosted F1, 5.3% of `span_marker`'s. A cross-vendor association confounded with vendor. The steepest absolute slope of the six evals (SummEval's is larger as a share of its best score; [synthesis](REPORT_SYNTHESIS.md)). |
 | **What part of the lead is learned convention?** | Against `openai_m`: 57% on `other` (30–57% across the 24 hosted arms, for a prompt that defines no type) and up to 38% on 34 disputed labels (19–34% against the next three hosted arms; 7–53% across thresholds 90% to 70%; voters share zero-shot priors). They overlap. Lead after the bound: 0.0503. On `person`, three hosted arms edge it by 0.004–0.007 (untested). |
@@ -55,15 +55,16 @@ hosted models (§5).
 higher is better; §2). **% below** is relative to `span_marker`: (0.7674 − the arm's score) /
 0.7674. **$/month per 1M items** = what the provider billed for the 280 sentences, scaled to
 one million items a month. **Significant** = a paired sign-flip permutation test on per-sentence
-F1, Holm-corrected over the declared family of 27 opponents at α = 0.05 (§3.2).
+F1, Holm-corrected at α = 0.05 against the 27 opponents (§3.2); `span_marker` and `openai_m`, tested because they led, for
+every pair of the 28 arms ([ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)).
 Cross-cutting context for all six evals: [`REPORT_SYNTHESIS.md`](REPORT_SYNTHESIS.md).
 
 ### What this eval specifically found
 
 1. **A winner, not a group.** `span_marker` scored **0.7674** against a hosted field of
    0.524–0.686, significantly different from all 27 other arms (Holm step-down over a family declared in
-   advance). Neither classification corpus produced this: AG News's leader is not significantly different from three
-   other arms, DBpedia's from nineteen (counts per [`REPORT_SYNTHESIS.md`](REPORT_SYNTHESIS.md)).
+   advance). Neither classification corpus produced this: AG News's leader is not significantly different from nineteen
+   other arms, DBpedia's from twenty-two (counts per [`REPORT_SYNTHESIS.md`](REPORT_SYNTHESIS.md)).
 
 2. **Behind it, the familiar tie.** `openai_m` (0.6864) differs significantly from 16 of the 23 other
    hosted arms (20 of the 27 opponents once `span_marker`, `gliner`, `capitalized` and
@@ -253,12 +254,12 @@ significantly different from 16 of the 23 other hosted arms (20 of 27 opponents 
 
 ### 3.2 The one significant win in this repo
 
-`span_marker` vs a family of 27 declared before any p-value was read, Holm step-down at
+`span_marker` vs a family of 27 declared before any p-value was read, Holm step-down over every pair of the 28 arms at
 α = 0.05, sign-flip permutation on paired per-item F1:
 
 ```
 significantly different from 27 of 27 opponents; ahead on the point estimate against 27 of 27
-closest opponent: openai_m  delta +0.0810  wins 86/280  p = 0.0001  thresh 0.0500
+closest opponent: openai_m  delta +0.0810  wins 86/280  p < 0.0001  thresh 0.0001
 ```
 
 Every other example in this repo produced a *group* at the top. This one produced a podium
@@ -286,8 +287,7 @@ significantly different from 20 of 27; ahead on the point estimate against 26 of
 resolve.** DBpedia gave 115× on a completely different task. The consistency is the
 finding: near the top of a hosted field, a 78× price range sits inside gaps these 280
 sentences cannot resolve — not shown different, which is not the same as equal. The gaps
-are measured against `openai_m` only; `gemma_l`, at 0.0383 and p = 0.0084 against a Holm
-threshold of 0.0071, is the closest call.
+are measured against `openai_m` only; `gemma_l`, at 0.0383 and p = 0.0084, is the closest call.
 
 ### 3.4 Where the lead actually comes from
 

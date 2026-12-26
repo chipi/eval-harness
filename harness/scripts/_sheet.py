@@ -752,7 +752,9 @@ def _verdicts(
             )
     means = {t: statistics.fmean(sub[t].values()) for t in toks}
     leader = _best(means, lower)[0]
-    cmp = stats.compare({t: sub[t] for t in toks}, leader, higher_is_better=not lower)
+    cmp = stats.compare(
+        {t: sub[t] for t in toks}, leader, higher_is_better=not lower, family=stats.pairs_among(len(toks))
+    )
     out = dict.fromkeys(sub, "")
     out[leader] = "leader"
     for r in cmp["rows"]:

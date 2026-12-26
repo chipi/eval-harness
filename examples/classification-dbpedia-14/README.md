@@ -12,9 +12,9 @@ conclusion the pair does.
 | --- | --- | --- |
 | classes | 4 | 14 |
 | hosted field | 0.835 – 0.910 | 0.939 – 0.993 |
-| fine-tuned ML arm | ahead of all 24 on the point estimate; the best one is not significantly different from `anthropic_m`, the others from more | **0.9857 — in the top group, not above it** (`main` needs torch ≥ 2.6; its safetensors conversion PR loads on 2.2.2) |
+| fine-tuned ML arm | ahead of all 24 on the point estimate; the best one is not significantly different from 17 of them | **0.9857 — in the top group, not above it** (`main` needs torch ≥ 2.6; its safetensors conversion PR loads on 2.2.2) |
 | licence | `unknown`, non-commercial | **CC-BY-SA 3.0 + GFDL** |
-| outcome | a leader significantly different from 26 of 29, not from two other fine-tunes and `anthropic_m` | no winner: the leader is not significantly different from 19 of the 27 others |
+| outcome | a leader significantly different from 10 of 29, not from two other fine-tunes and 17 hosted arms | no winner: the leader is not significantly different from 22 of the 27 others |
 
 > **Rerun this eval** from the repository root — `EXP=dbpedia`:
 >
@@ -78,7 +78,7 @@ PY=../examples/classification-dbpedia-14/.venv/bin/python
 $PY scripts/cli.py run create --system db_qwen_m_v1 --dataset dbpedia_280 --goal entity_topic_dbpedia --dry-run
 $PY tools/classification_report.py --dataset-id dbpedia_280
 $PY scripts/cli.py stats family dbpedia_280 --a db_qwen_m_v1 \
-     --against db_ --metric correct
+     --against db_ --metric correct --chosen
 ```
 
 The 24 hosted arms bill **$1.17** in all, dominated by the two most expensive —
@@ -90,12 +90,11 @@ which the result says you do not need.
 
 **A 115× price difference buys nothing this slice can detect.** `qwen_m` leads at 0.9929 for
 **$0.0143 billed**; `anthropic_l` is one item behind at 0.9893 for **$0.3784**, and
-`gemma_m` scores the same 0.9857 as the fine-tuned arm for $0.0033 — 115× cheaper. Holm over a family
-of 27 declared before the p-values were read (the leader was picked because it led): the
-leader is ahead of 27 of 27 and **significantly different from only 8**. It is not significantly different from the other
-19, one of them the free fine-tuned classifier, at gaps of 1 to 8 items; the top eleven sit
-within four items of each other. The smallest gap Holm found significant is 10 items (+0.0357), so a
-benefit of paying of up to about 3 points cannot be ruled out.
+`gemma_m` scores the same 0.9857 as the fine-tuned arm for $0.0033 — 115× cheaper. Holm over every pair of the 28 arms (the leader was picked because it led): the
+leader is ahead of 27 of 27 and **significantly different from only 5**. It is not significantly different from the other
+22, one of them the free fine-tuned classifier, at gaps of 1 to 10 items; the top eleven sit
+within four items of each other. The smallest gap Holm found significant is 14 items (+0.0500), so a
+benefit of paying of up to about 4 points cannot be ruled out.
 
 **Label noise is the same size as the signal.** Three items are missed by 24–25 of the 26
 learned arms — a canal labelled `NaturalPlace`, a "historic school" labelled `Building`

@@ -13,7 +13,7 @@ before any result was seen, to sit in the opposite regime. Read together or not 
 ## Why a second classification task
 
 AG News produced a clean-looking story: a 44 MB fine-tuned model led all 24 hosted LLMs on
-the point estimate (significantly different from 16 of the 29 other arms, not from the best paid ones).
+the point estimate (from its own side, significantly different from 16 of the 29 other arms, not from the best paid ones).
 That story is only trustworthy if you know what the *other* regime looks like, because a single
 corpus supports whatever conclusion it happens to produce.
 
@@ -70,8 +70,7 @@ regime with measurement.
 
 What differs is **what the criteria can do**:
 
-- **Accuracy stops discriminating.** The leader differed significantly from only 8 of 27 opponents (8 of
-  26 before the fine-tuned arm); the top eleven are one group across a 115× price range,
+- **Accuracy stops discriminating.** The leader differed significantly from only 5 of 27 opponents; the top eleven are one group across a 115× price range,
   and the fine-tuned arm is inside it.
 - **So the label-noise pass becomes the main instrument, not a diagnostic.** On a saturated
   task the field's consensus errors *are* the ceiling. Fourteen arms reported byte-identical

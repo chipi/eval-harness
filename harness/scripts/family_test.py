@@ -23,7 +23,9 @@ HOLM, AND WHY IT IS STRICTLY BETTER THAN BONFERRONI HERE
 THE HONESTY CONDITION
   The family is declared by `--against`, before the p-values are read, and printed in the
   output. A family assembled after seeing which opponents looked beatable is a search
-  wearing a test's clothes, and no correction repairs that.
+  wearing a test's clothes, and no correction repairs that. The same holds for `--a`: an arm
+  picked because it leads the table is `--chosen`, and then every pair of the arms is counted
+  (ADR-0036); `--round` does so by itself for the round's leader.
 
   `--items` restricts every comparison to the same stratum -- see pair_test.py for why the
   BART truncation split needs it.
@@ -76,6 +78,8 @@ from evaluation_harness.stats import (  # noqa: E402 -- one implementation of th
     fmt_p,
     holm,
     p_method,
+    pairs_among,
+    refined,
     sign_flip_family,
 )
 
@@ -192,6 +196,7 @@ DEFAULTS = {
     "seed": 20260926,
     "round": None,
     "goal": None,
+    "chosen": False,
 }
 
 
@@ -310,6 +315,8 @@ def _round_defaults(args) -> Any:
         f"  round {args.round}: {args.a}{' (its leader)' if chose else ''} against "
         + ("the family named" if declared else f"every other arm in play ({len(args.against.split(','))})")
     )
+    if chose:
+        args.pairs = pairs_among(sum(1 for c in in_play if values(c, args.metric)))
     args.family_label = None if declared else f"the {len(args.against.split(','))} other arms in play"
     return values
 
@@ -359,7 +366,7 @@ def _opponent_rows(
     return rows
 
 
-def _say_family(args, lower: bool, m: int, ns: list[int], n_items: int | None) -> None:
+def _say_family(args, lower: bool, m: int, over: int, ns: list[int], n_items: int | None) -> None:
     """The table's heading: the arm, the family, the items and the step-down."""
     stratum = (
         f"{n_items} items" if n_items is not None else f"{ns[0]}-{ns[-1]} items (each opponent's n below)"
@@ -371,7 +378,11 @@ def _say_family(args, lower: bool, m: int, ns: list[int], n_items: int | None) -
     _events.say(
         f"  {args.a}  vs family '{getattr(args, 'family_label', None) or args.against}'   metric={args.metric}  {stratum}"
     )
-    _events.say(f"  family size m={m}, declared before the p-values were read")
+    _events.say(
+        f"  family size m={m}, declared before the p-values were read"
+        if over == m
+        else f"  family size m={m}; corrected for all {over} pairs of the arms {args.a} was chosen from as the best (ADR-0036)"
+    )
     if args.cluster:
         _events.say(
             f"  clustered by {args.cluster}: items that share a value count as one (n is items, p is per cluster)"
@@ -417,13 +428,13 @@ def _say_p_kind(args, rows: list[dict], n_items: int | None) -> set[str]:
     return kinds
 
 
-def _say_opponents(rows: list[dict], m: int, kinds: set[str]) -> None:
+def _say_opponents(rows: list[dict], over: int, kinds: set[str]) -> None:
     """Give each row its Holm-adjusted p and print the table."""
-    # The adjusted p of Holm's step-down: p x (m - i) for the i-th smallest, never below an earlier one.
+    # The adjusted p of Holm's step-down: p x (family - i) for the i-th smallest, never below an earlier one.
     # It is at or under alpha exactly when the step-down rejects that opponent.
     running = 0.0
     for i, r in enumerate(rows):
-        running = max(running, min(1.0, r["p"] * (m - i)))
+        running = max(running, min(1.0, r["p"] * (over - i)))
         r["p_holm"] = running
     width = max(len(r["opp"]) for r in rows) + 2
     # A's wins and losses against each opponent, ties apart, as the inspector prints them: `A wins 8/32` beside a
@@ -480,28 +491,35 @@ def _run(args) -> dict[str, Any]:
     # In opponent order, from the one stream. An opponent past LARGE_SAMPLE takes the normal limit; the stream still
     # moves past it when a later opponent is drawn from it, so that one's p is what it was (ADR-0028).
     # The sampled ones are summed in child processes at once, each from the stream state it starts at: the same p's.
-    for r, p in zip(
-        rows,
-        sign_flip_family([r.pop("unit_values") for r in rows], args.permutations, args.seed),
-        strict=True,
-    ):
+    drawn = [r.pop("unit_values") for r in rows]
+    for r, p in zip(rows, sign_flip_family(drawn, args.permutations, args.seed), strict=True):
         r["p"] = p
 
     # HOLM STEP-DOWN. Sorted ascending, threshold alpha/(m-i), and the moment one fails
     # every larger p-value fails with it -- that carry-forward is the whole procedure, and
     # dropping it turns Holm into a per-test comparison with no family-wise guarantee.
     m = len(rows)
+    # A picked as the best of the scores tested (a round's leader, or --chosen): every pair of the arms (ADR-0036).
+    over = max(m, getattr(args, "pairs", 0), pairs_among(m + 1) if args.chosen else 0)
+    if args.permutations == DEFAULTS["permutations"]:
+        fine = refined(
+            {r["opp"]: r["p"] for r in rows},
+            {r["opp"]: u for r, u in zip(rows, drawn, strict=True)},
+            args.alpha / over,
+        )
+        for r in rows:
+            r["p"] = fine[r["opp"]]
     rows.sort(key=lambda r: r["p"])
-    verdicts = holm({r["opp"]: r["p"] for r in rows}, alpha=args.alpha)
+    verdicts = holm({r["opp"]: r["p"] for r in rows}, alpha=args.alpha, family=over)
     for r in rows:
         r["thresh"], r["sep"] = verdicts[r["opp"]]
 
     # Opponents can share different numbers of items with A; then no one n is the family's.
     ns = sorted({r["n"] for r in rows})
     n_items = ns[0] if len(ns) == 1 else None
-    _say_family(args, lower, m, ns, n_items)
+    _say_family(args, lower, m, over, ns, n_items)
     kinds = _say_p_kind(args, rows, n_items)
-    _say_opponents(rows, m, kinds)
+    _say_opponents(rows, over, kinds)
     sep = sum(1 for r in rows if r["sep"])
     ahead = sum(1 for r in rows if (r["delta"] < 0 if lower else r["delta"] > 0))
     out = {
@@ -515,6 +533,7 @@ def _run(args) -> dict[str, Any]:
         "n_range": [ns[0], ns[-1]],
         "cluster": args.cluster or None,
         "family_size": m,
+        "corrected_for": over,
         "alpha": args.alpha,
         "correction": "holm",
         "method": next(iter(kinds)) if len(kinds) == 1 else "mixed",

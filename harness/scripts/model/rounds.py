@@ -582,18 +582,30 @@ def _apply_limits(
         out["notes"] += [_guard_note(rnd, x) for x in read]
 
 
-def _every_against(A: Any, ds: str, arms: list[str], zero: str, metric: str, lower: bool) -> dict:
-    """Every arm against `zero`, paired, Holm across them."""
+def _every_against(
+    A: Any, ds: str, arms: list[str], zero: str, metric: str, lower: bool, chosen: bool = False
+) -> dict:
+    """Every arm against `zero`, paired, Holm across them; over every pair of the arms when `zero` was `chosen` as
+    their best (ADR-0036)."""
     from evaluation_harness import stats  # noqa: PLC0415
 
     read = [*arms, *([zero] if zero not in arms else [])]
+    scored = sum(1 for a in arms if (A.scores(a).get(metric) or {}).get("values"))
+    family = stats.pairs_among(scored) if chosen else None
     if len(read) <= model_compare.LIMITS["max_arms"]:
-        return model_compare.compare({"runs": [",".join(read)], "baseline": [zero], "metric": [metric]})
+        return model_compare.compare(
+            {"runs": [",".join(read)], "baseline": [zero], "metric": [metric]}
+            | ({"family": [str(family)]} if family else {})
+        )
     # More arms than the inspector compares in one request: the same paired test, Holm across them,
     # read from the scores directly. The request's refusal used to leave the rows empty, without a word.
     series = {a: (A.scores(a).get(metric) or {}).get("values") or {} for a in read}
     return stats.compare(
-        series, zero, higher_is_better=not lower, clusters=model_compare.goal_clusters_on(ds)[0]
+        series,
+        zero,
+        higher_is_better=not lower,
+        family=family,
+        clusters=model_compare.goal_clusters_on(ds)[0],
     )
 
 
@@ -658,7 +670,7 @@ def _against_the_field(
 ) -> list[str]:
     """Puts the paired rows and what they suggest into `out`; gives the arms the leader is not separated from."""
     zero = barm if first == "baseline" and barm else leader
-    d = _every_against(A, ds, arms, zero, metric, lower)
+    d = _every_against(A, ds, arms, zero, metric, lower, chosen=first == "leader")
     if d.get("error"):
         out["notes"].append(f"no comparison: {d['error']}")
     out["rows"] = d.get("rows") or []
@@ -671,8 +683,8 @@ def _against_the_field(
     # Whether the leader is separated from the rest decides a promotion, whatever the rows are read against.
     lead_rows = (
         out["rows"]
-        if zero == leader
-        else (_every_against(A, ds, arms, leader, metric, lower).get("rows") or [])
+        if first == "leader"
+        else (_every_against(A, ds, arms, leader, metric, lower, chosen=True).get("rows") or [])
     )
     level = [r["arm"].rsplit("/", 1)[-1] for r in lead_rows if r["verdict"] == "not significant"]
     return level

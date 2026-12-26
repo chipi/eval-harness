@@ -326,7 +326,12 @@ def _vs_leader(
         if not series.get(leader):
             continue
         cmp = stats.compare(
-            series, leader, higher_is_better=ax["direction"] == "higher", family=family, clusters=clusters
+            series,
+            leader,
+            higher_is_better=ax["direction"] == "higher",
+            # The leader is the best of `eligible` on quality and on no other axis (ADR-0036).
+            family=stats.pairs_among(len(eligible)) if ax is quality else family,
+            clusters=clusters,
         )
         for r in cmp.get("rows") or []:
             if ax is quality:
@@ -932,7 +937,7 @@ def decide(
         sorted(eligible, key=lambda x: arms[x]["label"]),
         key=lambda x: rows[x]["quality"]["value"] * (1 if better_high else -1),
     )
-    # Every axis against the leader, paired per item; Holm across the eligible arms on quality.
+    # Every axis against the leader, paired per item; on quality Holm over every pair of eligible arms (ADR-0036).
     family = max(len(eligible) - 1, 1)
     shared_of: dict = {}  # arm -> (items it shares with the leader, the clusters they make) on the quality axis
     _vs_leader(

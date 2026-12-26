@@ -83,8 +83,8 @@ the best fine-tune ranked first in 3 of the 4 evals that had one and third-equal
 separable from the leader) on saturated DBpedia, the
 best proprietary arm never differed significantly from the best open-weight arm in any of the six, and
 **at native precision the best model that fits a 64 GB machine matched the
-unlimited-hardware answer on two of the six tasks**, was not significantly different from it on two more
-and was significantly below it on summarisation and SummEval (provider-served scores; nothing was run on a 64 GB machine). Every task-specific winner except SummEval's is under 2 GB and needs no GPU. On SummEval, even
+unlimited-hardware answer on two of the six tasks**, was not significantly different from it on three more
+and was significantly below it on SummEval (provider-served scores; nothing was run on a 64 GB machine). Every task-specific winner except SummEval's is under 2 GB and needs no GPU. On SummEval, even
 a free evaluator trained for the task sits far below the judges — the best judges reach 93% of a
 human expert's agreement (the best of 24, on the same articles), UniEval 64%, though the judges ranked all 16 summaries at once and UniEval scores one at a time — so the $0 answer is an open-weight LLM judge.
 
@@ -117,7 +117,7 @@ The hosted arms were not re-run there, so the price findings are about CNN's art
 Three fine-tuned classifiers lead on the point estimate: `bert_base_ta` **0.9600**,
 `bert_base_fy` 0.9500, the 44 MB `bert_mini` 0.9450, against a hosted field of
 0.835–0.910, LLMs as run here (zero-shot, one prompt, no label definitions). The leader
-differs significantly from 26 of 29, not from `anthropic_m` (0.0500 behind); `bert_mini` is not
+differs significantly from 10 of 29, not from 17 of the 24 hosted arms (0.0500 to 0.1000 behind); `bert_mini` is not
 significantly different from 11 hosted arms. The lead is concentrated in **17 items the hosted field
 mostly gets wrong** — the fine-tunes agree with the gold on 12–14 of them, `anthropic_l` on
 none — and on the other 183 there is no difference. Adjudicated by topic by one reader shown the hosted
@@ -131,7 +131,7 @@ separating most of the field.
 
 ### DBpedia-14 — the same eval, the opposite regime
 Deliberately paired with AG News, and **they should not be read one at a time.** Here the
-task is saturated: the leader differed significantly from only **8 of 27**, and the top eleven arms are
+task is saturated: the leader differed significantly from only **5 of 27**, and the top eleven arms are
 one group across a **115× price range**. The fine-tuned classifier lands *inside* that group at 0.9857, $0:
 where there is no headroom, training buys a place in the top group, not a win.
 
@@ -153,7 +153,7 @@ rejected by at least 80% of the 26 learned arms; resolving them moves every host
 agreement with the annotation** — an upper bound, since the arms being scored cast the vote.
 
 ### SciFact — pipelines have a ceiling they did not choose
-The leading LLM reranker is not significantly different from eleven or twelve other arms (a Holm boundary): ten rerankers **and two
+The leading LLM reranker is not significantly different from 14 other arms: all eleven other rerankers **and three
 free local encoders**, among the twelve cheapest hosted LLMs as run here. `e5_base`
 (0.7191, $0, CPU) is not significantly different from any of the twelve, and trails the best by 0.0246.
 
@@ -169,7 +169,7 @@ best free scorer is UniEval, a T5 evaluator trained for these four dimensions: �
 on its own published inputs, against `openai_l`'s **0.5398**. 23 of the 24 judges are
 significantly ahead of it; the weakest, `llama_s`, cannot be told apart from it.
 BARTScore, a model fine-tuned on this corpus to write summaries, reaches **0.2562**, below
-every judge. The leader is not significantly different from five other judges, and `gemma_l` — open weights, $0.0278 for all 100
+every judge. The leader is not significantly different from seven other judges, and `gemma_l` — open weights, $0.0278 for all 100
 articles — sits 0.0013 behind the leader. Scored against the mean of two experts, as one
 expert is against the other two, the best judges reach 93% of a human's agreement
 (interval 89–97%, the best of 24 chosen on the same articles), UniEval 64%, BARTScore 44%; a no-model lookup of which system wrote each summary reaches 63%.
@@ -187,19 +187,20 @@ planned: `qwen_l`'s is no longer served, so `qwen37max` stands in
 
 **At the top of a field, the dearest model did not win, and the leader could not be told
 apart from a group of others, most of them cheaper.** In five of the six examples the leader is not significantly different
-(Holm step-down, α = 0.05) from a group of other arms — and that group spans a large price
+(Holm step-down, α = 0.05, corrected for the leader having been [chosen from the same scores](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)) from a group of other arms — and that group spans a large price
 range. Few-NERD is the exception: it has a clear winner, and the same kind of group appears one rank
 down.
 
 | eval | leader | arms not significantly different from the leader | price ratio: dearest arm ÷ cheapest paid arm not significantly different from the leader |
 |---|---|---|---|
-| Summarisation · CNN/DM | `bart_l` ($0) | 15 of 28 — 13 paid, plus both distilled BARTs ($0) | 143× |
-| Classification · AG News | `bert_base_ta` ($0) | 3 of 29 — two other fine-tunes ($0) and `anthropic_m` | 2.5× |
-| Classification · DBpedia | `qwen_m` | 19 of 27 — one of them the $0 fine-tune | 115× |
+| Summarisation · CNN/DM | `bart_l` ($0) | 22 of 28 — 20 paid, plus both distilled BARTs ($0) | 143× (0.0176 behind) |
+| Classification · AG News | `bert_base_ta` ($0) | 19 of 29 — two other fine-tunes ($0) and 17 paid | 91× (but 0.1000 behind) |
+| Classification · DBpedia | `qwen_m` | 22 of 27 — one of them the $0 fine-tune | 115× (0.0071 behind) |
 | Extraction · Few-NERD | `span_marker` ($0) | **none** — significantly different from all 27 | no group at the top; the 8 hosted arms not significantly different from 2nd place span 78× |
-| Retrieval · SciFact | `glm_s` | 11–12 of 18 (the count sits on a Holm boundary) — **2 of them free** encoders | 7.6× (billed) |
-| Judging · SummEval | `openai_l` | 5 of 32 — all hosted judges; every free scorer is significantly below them | 72× |
+| Retrieval · SciFact | `glm_s` | 14 of 18 — **3 of them free** encoders | 7.6× (0.0059 behind) |
+| Judging · SummEval | `openai_l` | 7 of 32 — all hosted judges; every free scorer is significantly below the leader | 72× (0.0013 behind) |
 
+A group is what the test could not rule out, not a set of equals: read the ratio with the gap beside it.
 Counts and ratios are from each eval's report; "dearest" is the most expensive arm in
 the whole eval, which is not always inside the group.
 

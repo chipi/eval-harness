@@ -91,7 +91,8 @@ the notes.
 
 1. **The leader**: the best mean among the arms in play.
 2. **The arms against the leader**: `catalog_serve.compare` with the leader as baseline, the
-   same call the inspector makes; its conditions warnings are carried into the notes.
+   same call the inspector makes; its conditions warnings are carried into the notes. *Amended 2026-12-26:* Holm counts every pair of the arms
+   ([ADR-0036](../adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)).
 3. **Against the previous round**: its best against `from`'s best, on the same dataset.
 4. **Against the baseline it started from**, when there was one.
 5. **Against the arm that wrote a silver reference** of the dataset ("against the arm that wrote

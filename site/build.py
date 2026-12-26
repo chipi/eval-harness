@@ -908,17 +908,24 @@ def dearest_note(f: dict, up: str = "") -> str:
 
 
 def remeasured_counts(f: dict) -> dict:
-    """What the re-measured scores would do to the two headlines, taken at face value: how many
-    evals the dearest model would be first in, and how many a free model would lose
-    (a local arm first on the primary, a hosted one first re-measured)."""
+    """What the re-measured scores would do to the headlines, by rank alone: how many evals the dearest model would be
+    first in, and the evals a free model leads on the primary and a hosted one leads re-measured. No count of evals a
+    free model stays level in: a stricter test makes "not significantly different" easier, so that would flatter it."""
     r = f["remeasure"]
     by = {x["slug"]: x for x in f["evals"]}
     pairs = (("ag-news", r["ag"]["arms"]), ("summarization", r["summ"]["arms"]))
     top = {s: max(rows, key=lambda a: a["v2"]) for s, rows in pairs}
     return {
         "dearest_first": sum(by[s]["dearest"]["arm"] == top[s]["arm"] for s, _ in pairs),
-        "local_lost": sum(by[s]["top"]["kind"] == "local" and top[s]["kind"] == "hosted" for s, _ in pairs),
+        "overtaken": [
+            by[s]["bench"] for s, _ in pairs if by[s]["top"]["kind"] == "local" and top[s]["kind"] == "hosted"
+        ],
     }
+
+
+def local_overtaken(f: dict) -> str:
+    """The evals where a free model leads on the primary and a hosted one re-measured, in words."""
+    return " and ".join(remeasured_counts(f)["overtaken"])
 
 
 def home(f: dict) -> str:
@@ -1154,7 +1161,7 @@ def home(f: dict) -> str:
                 "six evals",
                 SYN,
             )
-            + ". The best model that fits a 64 GB machine fell significantly short only on summarisation and "
+            + ". The best model that fits a 64 GB machine fell significantly short only on "
             "SummEval, as providers served it; none was run on such a machine.",
             f"{BLOB}/research/REPORT_SYNTHESIS.md",
             "The synthesis",
@@ -1204,7 +1211,7 @@ def home(f: dict) -> str:
   <div class="stats">
     <div class="stat"><div class="n">{f["dearest_not_best_frontier"]}<small>/{f["frontier_exps"]}</small></div>{marks(f["dearest_not_best_frontier"], f["frontier_exps"])}<div class="l">evals with frontier models where the most expensive model was not the best (the same model each time; SciFact ran only the twelve cheapest hosted models)</div></div>
     <div class="stat"><div class="n">{ties}<small>/{len(exps)}</small></div>{marks(ties, len(exps))}<div class="l">leaderboards where the leader is not significantly different from others (at 100–280 items)</div></div>
-    <div class="stat"><div class="n">$0</div>{marks(f["local_first_or_contender"], len(exps))}<div class="l">for a model that is first, or not significantly different from first, in {f["local_first_or_contender"]} of the {len(exps)}; {f["local_first_or_contender"] - remeasured_counts(f)["local_lost"]} of {len(exps)} if the <a href="evals/judging.html">re-measured scores</a> are taken at face value</div></div>
+    <div class="stat"><div class="n">$0</div>{marks(f["local_first_or_contender"], len(exps))}<div class="l">for a model that is first, or not significantly different from first, in {f["local_first_or_contender"]} of the {len(exps)}; on the <a href="evals/judging.html">re-measured scores</a> a hosted model ranks first on {local_overtaken(f)}, where a free one did</div></div>
     <div class="stat"><div class="n">{cal_ok}<small>/{cal_n}</small></div>{marks(cal_ok, cal_n)}<div class="l">published models re-run here that score what their papers report (within the run's 95% interval plus 2 points), {cal_in} inside the interval itself (<a href="evals.html#trust">the checks</a>)</div></div>
   </div>
   <p class="note" style="margin-top:28px"><b>No figure on this site is typed in by hand.</b> Every figure is recomputed from the committed runs each time the site is built, and every number the prose quotes must appear in the report it comes from, or the build fails. Behind the reports, a checker verifies {f["claims_checked"]} claims against the runs on every commit.</p>
@@ -1299,6 +1306,11 @@ def home(f: dict) -> str:
     )
 
 
+def behind(x: dict) -> float:
+    """How far the cheapest paid model not significantly different from the leader scores behind it."""
+    return x["top"]["score"] - x["cheapest_contender"]["score"]
+
+
 def landing(f: dict) -> str:
     exps = f["evals"]
     by = {x["slug"]: x for x in exps}
@@ -1324,7 +1336,7 @@ def landing(f: dict) -> str:
         f'<td class="num big" data-label="not significantly different from 1st">{x["n_contenders"]}</td>'
         f'<td class="num" data-label="…of which paid">{x["n_contenders_paid"]}</td>'
         f'<td class="num" data-label="cheapest paid one">{e(x["cheapest_contender"]["arm"]) if x["cheapest_contender"] else "—"}</td>'
-        f'<td class="num" data-label="cheaper than dearest">{times(x["contender_ratio"]) if x["contender_ratio"] else "no paid model among them"}</td>'
+        f'<td class="num" data-label="cheaper than dearest">{times(x["contender_ratio"]) + f"<br><small>{behind(x):.4f} behind 1st</small>" if x["contender_ratio"] else "no paid model among them"}</td>'
         f'<td class="num" data-label="dearest model">{e(x["dearest"]["arm"])} · {ordinal(x["dearest"]["rank"])} of {x["n_arms"]}</td></tr>'
         for x in exps
     )
@@ -1379,7 +1391,7 @@ def landing(f: dict) -> str:
   <div class="stats">
     <div class="stat"><div class="n">{f["dearest_not_best_frontier"]}<small>/{f["frontier_exps"]}</small></div><div class="l">evals with frontier models where the most expensive model was not the best (the same model each time; SciFact ran only the twelve cheapest hosted models)</div></div>
     <div class="stat"><div class="n">{ties}<small>/{len(exps)}</small></div><div class="l">leaderboards where the leader is not significantly different from others (at 100–280 items)</div></div>
-    <div class="stat"><div class="n">$0</div><div class="l">for a model that is first, or not significantly different from first, in {f["local_first_or_contender"]} of the {len(exps)}; {f["local_first_or_contender"] - remeasured_counts(f)["local_lost"]} of {len(exps)} if the <a href="evals/judging.html">re-measured scores</a> are taken at face value</div></div>
+    <div class="stat"><div class="n">$0</div><div class="l">for a model that is first, or not significantly different from first, in {f["local_first_or_contender"]} of the {len(exps)}; on the <a href="evals/judging.html">re-measured scores</a> a hosted model ranks first on {local_overtaken(f)}, where a free one did</div></div>
     <div class="stat"><div class="n">{cal_ok}<small>/{cal_n}</small></div><div class="l">published models re-run here that score what their papers report (within the run's 95% interval plus 2 points), {cal_in} inside the interval itself (<a href="evals.html#trust">the checks</a>)</div></div>
   </div>
 </div></section>
@@ -1398,13 +1410,13 @@ def landing(f: dict) -> str:
   <div>
     <div class="prose" style="margin-bottom:40px">
       <p>A leaderboard sorts, so something is always first. The question is whether first is <strong>distinguishable</strong> from second. Here every leader was tested against every other arm on the same items, with a paired permutation test and a correction for running many comparisons at once.</p>
-      <p>In {ties} of {len(exps)} evals the leader <strong>cannot be told apart</strong> from a group of others — on summarisation, from {s["n_contenders"]} of them. The cheapest paid model inside that group cost a fraction of the dearest: {times(s["contender_ratio"])} less on summarisation.</p>
+      <p>In {ties} of {len(exps)} evals the leader <strong>cannot be told apart</strong> from a group of others — on summarisation, from {s["n_contenders"]} of them. The cheapest paid model inside that group cost a fraction of the dearest: {times(s["contender_ratio"])} less on summarisation, for a score {behind(s):.4f} lower.</p>
       <p>The one clean winner is a 499 MB tagger fine-tuned on Few-NERD's own training data, significantly different from all {by["few-nerd"]["n_arms"] - 1} rivals.</p>
     </div>
     <div class="chart scroll-x reveal"><table class="data ties cards">
       <thead><tr><th>eval</th><th>first place</th><th>not significantly different from 1st</th><th>…of which paid</th><th>cheapest paid one</th><th>cheaper than dearest</th><th>dearest model</th></tr></thead>
       <tbody>{tie_rows}</tbody></table>
-      <figcaption><b>Not significantly different from 1st</b>: other systems the leader is not significantly different from (paired permutation test, Holm-corrected). <b>…of which paid</b>: how many of those are hosted models that bill per call; the rest are free. <b>Cheapest paid one</b>: the cheapest of them, and how many times less it cost than the most expensive model in the field. <b>0</b> means a clean winner: significantly different from every rival.</figcaption></div>
+      <figcaption><b>Not significantly different from 1st</b>: other systems the leader is not significantly different from (paired permutation test, Holm-corrected). <b>…of which paid</b>: how many of those are hosted models that bill per call; the rest are free. <b>Cheapest paid one</b>: the cheapest of them, and how many times less it cost than the most expensive model in the field. <b>0</b> means a clean winner: significantly different from every rival. The correction counts every pair of systems, because the leader was picked from these same scores: a long list means the test could not rule those systems out, not that they are as good, so each saving is shown with how far behind the leader that model scored.</figcaption></div>
   </div>
 </div></section>
 
@@ -1497,7 +1509,7 @@ def landing(f: dict) -> str:
 CARD = {
     "summarization": "Summarise a news article in two or three sentences. A 1.6 GB fine-tune is not significantly different from the best paid model (0.00008 apart) — on CNN's articles.",
     "ag-news": "Four-way topic labels. Three small fine-tunes lead on the point estimate, LLMs as run here; the lead is concentrated in 17 items the hosted field mostly gets wrong.",
-    "dbpedia": "Fourteen-way ontology labels on a saturated benchmark: the leader is not significantly different from nineteen others (1 to 8 items behind), and the gold label is sometimes in dispute.",
+    "dbpedia": "Fourteen-way ontology labels on a saturated benchmark: the leader is not significantly different from twenty-two others (1 to 10 items behind), and the gold label is sometimes in dispute.",
     "few-nerd": "Find and type entities in a sentence. The only clean winner in the repo: a fine-tuned tagger, significantly different from every rival.",
     "scifact": "Retrieve the abstracts that support a scientific claim. The free e5_base retriever is not significantly different from the twelve LLM rerankers; the best of them, glm_s (0.7437), is 0.0246 ahead of e5_base (0.7191), p 0.27. One further run, glm_s reranking e5_base's top 20, scored 0.7891 (+0.0700 over e5_base, p 0.0001 uncorrected; one run, under a different adapter). The pick: build e5_base first.",
     "summeval": "Grade machine summaries the way experts do. The best LLM judges reach 93% of a human expert's agreement (best of 24, same articles), far ahead of the free evaluator trained for the task (64%), which scores one summary at a time while the judges rank all 16 at once; and an open-weight judge is not significantly different from the leader.",
@@ -1522,6 +1534,7 @@ H.require, H.kind_of, H.both, H.legend, H.spread, H.ordinal, H.BLOB = (
     BLOB,
 )
 H.remeasured_counts = remeasured_counts
+H.local_overtaken = local_overtaken
 
 
 def findings_for(x: dict, f: dict) -> list:
@@ -1537,15 +1550,15 @@ def findings_for(x: dict, f: dict) -> list:
         "AG News: the top three are local fine-tunes",
     )
     require(
-        s != "dbpedia" or ("bert_base_fy" in x["contenders"] and x["n_contenders"] == 19),
-        "DBpedia: the leader plus nineteen others, including the fine-tune",
+        s != "dbpedia" or ("bert_base_fy" in x["contenders"] and x["n_contenders"] == 22),
+        "DBpedia: the leader plus twenty-two others, including the fine-tune",
     )
     require(
         s != "few-nerd" or x["n_contenders"] == 0, "Few-NERD: span_marker significantly different from all"
     )
     require(
-        s != "scifact" or ("e5_base" in x["contenders"] and x["n_contenders"] == 12),
-        "SciFact: twelve not significantly different, including e5_base",
+        s != "scifact" or ("e5_base" in x["contenders"] and x["n_contenders"] == 14),
+        "SciFact: fourteen not significantly different, including e5_base",
     )
     require(
         s != "summeval"
@@ -1571,7 +1584,7 @@ def findings_for(x: dict, f: dict) -> list:
                 else ""
             )
             + (
-                f"The cheapest model not significantly different from the leader, {x['cheapest_contender']['arm']}, cost {times(x['contender_ratio'])} less."
+                f"The cheapest model not significantly different from the leader, {x['cheapest_contender']['arm']}, cost {times(x['contender_ratio'])} less and scored {behind(x):.4f} lower."
                 if x["cheapest_contender"]
                 else "The leader differs significantly from every paid model."
             ),
@@ -1613,8 +1626,12 @@ def findings_for(x: dict, f: dict) -> list:
     if x["slug"] == "ag-news":
         return [
             (
-                "Three small fine-tuned classifiers lead on the point estimate; only the first differs significantly from all but one paid arm.",
-                f"bert_base_ta leads at {t['score']:.4f}; the best hosted model, {b['arm']}, scores {b['score']:.4f}.",
+                "Three small fine-tuned classifiers lead on the point estimate; most hosted models are not shown to be worse.",
+                (
+                    f"bert_base_ta leads at {t['score']:.4f}; the best hosted model, {b['arm']}, scores {b['score']:.4f}. "
+                    f"The leader is not significantly different from {x['n_contenders']} of the other {x['n_arms'] - 1} arms, "
+                    f"{x['n_contenders_paid']} of them hosted models."
+                ),
             ),
             *common,
             (
@@ -1630,7 +1647,7 @@ def findings_for(x: dict, f: dict) -> list:
                 )
                 + " "
                 + q(
-                    "Against gold adjudicated by topic by one reader, who was shown the hosted field's answer (29 items reviewed from both sides, 17 changed), every hosted LLM scores above every fine-tune: anthropic_l leads at 0.9850 and differs significantly from all three (tied at 0.9050).",
+                    "Against gold adjudicated by topic by one reader, who was shown the hosted field's answer (29 items reviewed from both sides, 17 changed), every hosted LLM scores above every fine-tune: anthropic_l leads at 0.9850, 0.08 above all three (tied at 0.9050), a lead that is not significant once the choice of leader is corrected for (§3.4).",
                     rep,
                 )
                 + " The primary numbers stay on the dataset's own gold.",
@@ -1639,7 +1656,7 @@ def findings_for(x: dict, f: dict) -> list:
     if x["slug"] == "dbpedia":
         return [
             (
-                "No winner: the leader and nineteen others.",
+                "No winner: the leader and twenty-two others.",
                 f"{t['arm']} leads at {t['score']:.4f}, not significantly different from {x['n_contenders']} others, including the free fine-tune.",
             ),
             *common,
@@ -1669,8 +1686,8 @@ def findings_for(x: dict, f: dict) -> list:
     if x["slug"] == "scifact":
         return [
             (
-                "LLM rerankers lead, and the leader is not significantly different from twelve others.",
-                f"{t['arm']} reranking BM25's top 20 scores {t['score']:.4f} nDCG@10; {x['n_contenders']} arms are not significantly different from it, including the free retrievers e5_base and bge_small.",
+                "LLM rerankers lead, and the leader is not significantly different from fourteen others.",
+                f"{t['arm']} reranking BM25's top 20 scores {t['score']:.4f} nDCG@10; {x['n_contenders']} arms are not significantly different from it, including the free retrievers e5_base, bge_small and mpnet.",
             ),
             *common,
             (
@@ -1854,8 +1871,8 @@ def remeasured_block(x: dict, f: dict, num: int) -> str:
                 f"a higher accuracy than every fine-tune: the fine-tunes fall from "
                 f"{min(z['r1'] for z in fts)}–{max(z['r1'] for z in fts)} to "
                 f"{min(z['r2'] for z in fts)}–{max(z['r2'] for z in fts)} of {d['n_arms']}, and "
-                f"{lead['arm']} rises to first (significantly different from the fine-tunes, not from most hosted "
-                "arms). The dataset's own gold stays primary."
+                f"{lead['arm']} rises to first, a lead over the fine-tunes that is not significant once the choice "
+                "of leader is corrected for. The dataset's own gold stays primary."
             )
         else:
             fy = next(z for z in d["arms"] if z["arm"] == "bert_base_fy")
@@ -1903,7 +1920,7 @@ def catalog_dataset(x: dict) -> str:
 
 def catalog_inspect(x: dict) -> str:
     """The inspector, opened on every arm of the eval against its leader: the same Holm
-    family as the site's own test (a single pair would get only Holm's strictest step, and could
+    family, every pair of the arms (ADR-0036), as the site's own test (a single pair would get only Holm's strictest step, and could
     call "not significant" what the site, testing the whole field, finds significant)."""
     keys = []
     for a in x["arms"]:
@@ -1917,7 +1934,8 @@ def catalog_inspect(x: dict) -> str:
         )
         keys.append(f"{x['base']}/{x['dataset']}/{cid}")
     base = f"{x['base']}/{x['dataset']}/{figures.system_id(x, x['leader'])}".replace("/", "%2F")
-    return f"inspect.html?runs={','.join(keys)}&amp;baseline={base}&amp;metric={x['metric']}"
+    k = len(keys)
+    return f"inspect.html?runs={','.join(keys)}&amp;baseline={base}&amp;metric={x['metric']}&amp;family={k * (k - 1) // 2}"
 
 
 H.catalog_inspect = catalog_inspect
@@ -2091,7 +2109,7 @@ PICK = {
 HEADLINE = {
     "summarization": "A free model not significantly different from the best paid one — on CNN's news.",
     "ag-news": "Small models lead, largely on disputed labels.",
-    "dbpedia": "The leader is not significantly different from 19 others.",
+    "dbpedia": "The leader is not significantly different from 22 others.",
     "few-nerd": "The one clean win.",
     "scifact": "Free retrieval first; the best reranker's +0.0246 is not significant.",
     "summeval": "On mean τ, 23 of 24 LLM judges score above a trained free evaluator.",

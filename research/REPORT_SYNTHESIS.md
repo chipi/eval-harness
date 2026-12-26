@@ -27,8 +27,8 @@ For DBpedia take the cheapest arm at 0.9857: `gemma_m` (about $12 per 1M items),
 retrieval build `e5_base` first, and add a reranker only if about +0.07 nDCG@10 is worth
 about $732 per 1M queries. For judging summaries use `gemma_l` ($278 per 1M articles, within
 0.0013 of the leader that costs $6,350). Never `anthropic_l`: the dearest arm in five of the
-six evals, it was never first on a primary metric and was significantly below the leader in
-three (re-measured on AG News and summarisation it is first on the point estimate, neither
+six evals, it was never first on a primary metric and was significantly below the leader on
+Few-NERD (re-measured on AG News and summarisation it is first on the point estimate, neither
 re-measurement confirmed).
 
 These picks hold as run here: hosted LLMs zero-shot with one prompt, temperature 0 and
@@ -44,8 +44,8 @@ is not; reproduction commands are at the end. The seven findings, each tested in
 
 | # | finding | evidence |
 |---|---|---|
-| **1** | **The dearest arm is never first** | `anthropic_l`, the dearest in five of six evals, ranked 18th of 29 (summarisation), 5th of 30 (AG News), 2nd of 28 (DBpedia), 3rd of 28 (Few-NERD) and 3rd of 33 (SummEval), and was significantly below the leader in three (summarisation, AG News, Few-NERD). SciFact had no frontier tier: its dearest, `glm_m`, is the dearest of twelve cheap models (2nd of 19). The dearest beat the cheapest in 5 of 6. All on each eval's primary metric: re-measured against labels one reader corrected (AG News, [REPORT_CLASSIFICATION](REPORT_CLASSIFICATION.md)) and by SummEval-validated LLM judges (summarisation, [REPORT_SUMMARIZATION](REPORT_SUMMARIZATION.md) §3.8), `anthropic_l` is first on the point estimate in both; neither re-measurement is confirmed, and both primaries stand by decision. |
-| **2** | **The top is a group, not a podium** | The leader differs significantly from 100% (Few-NERD, 27 of 27), 90% (AG News), 84% (SummEval), 46% (summarisation), 33% (SciFact) and 30% (DBpedia) of its opponents. |
+| **1** | **The dearest arm is never first** | `anthropic_l`, the dearest in five of six evals, ranked 18th of 29 (summarisation), 5th of 30 (AG News), 2nd of 28 (DBpedia), 3rd of 28 (Few-NERD) and 3rd of 33 (SummEval), and was significantly below the leader on Few-NERD and below the best hosted arm on summarisation. SciFact had no frontier tier: its dearest, `glm_m`, is the dearest of twelve cheap models (2nd of 19). The dearest beat the cheapest in 5 of 6. All on each eval's primary metric: re-measured against labels one reader corrected (AG News, [REPORT_CLASSIFICATION](REPORT_CLASSIFICATION.md)) and by SummEval-validated LLM judges (summarisation, [REPORT_SUMMARIZATION](REPORT_SUMMARIZATION.md) §3.8), `anthropic_l` is first on the point estimate in both; neither re-measurement is confirmed, and both primaries stand by decision. |
+| **2** | **The top is a group, not a podium** | The leader differs significantly from 100% (Few-NERD, 27 of 27), 78% (SummEval), 34% (AG News), 22% (SciFact), 21% (summarisation) and 19% (DBpedia) of its opponents, corrected for having been chosen as the leader. |
 | **3** | **Training exposure predicts who wins, not price — with one exception** | The best fine-tune ranked first in three of four evals that had one and third-equal on DBpedia, two items behind; zero-shot models ranked last among learned arms; a BART trained on XSum finished 29th of 29 on CNN. Exception: on SummEval, UniEval, trained to judge, is significantly below 23 of the 24 LLM judges (cause untested). |
 | **4** | **A pilot picks the wrong winner** | Pilot ρ was 0.70–0.96 where it can be recomputed, and the pilot's leader was not the full-run leader in 3 of the 5 evals that ran one. |
 | **5** | **Some gold labels are disputed or noisy** | Where anyone checked: Few-NERD 34 of 768 gold types rejected by ≥80% of 26 learned arms; AG News 17 items most hosted arms miss: adjudicated by topic by one reader shown the hosted answer, the gold was wrong on all 17 and right on all 12 the fine-tunes missed, and on that gold every hosted LLM scores above every fine-tune; DBpedia's top eleven are separated by four items, three of them disputed, all three gold wrong on adjudication; SummEval's experts scored 41 of 44 groups of identical summaries differently. Candidates, not proven errors; two corpora were not checked. |
@@ -57,10 +57,10 @@ The cross-cutting numbers behind the picks:
 | question | answer |
 |---|---|
 | **What does 10× the money buy?** | −0.4% to +7.4% of the best paid arm's score: a log-linear fit of quality on log10(cost) over the paid arms, slope ÷ best paid score, across vendors rather than an experiment (§8). Steepest on SummEval (+7.4%, r = 0.49); negative on summarisation (−0.4%, r = −0.07). |
-| **How much cheaper is the cheapest arm the leader is not significantly different from?** | 143× (summarisation), 115× (DBpedia), 72× (SummEval: `gemma_l`, $278 per 1M articles), 7.6× (SciFact) and 2.5× against the AG News fine-tune's group; no paid arm ties Few-NERD's leader. Renting on AG News, start with `gemma_m` ($8 per 1M items): the paid leader `anthropic_m` ($351) differs significantly from only 3 of the 23 other hosted arms (§8). |
-| **Rent or own?** | 14 of the 24 hosted arms have downloadable weights. The best proprietary arm was never significantly different from the best open-weight arm in any of the six evals (`anthropic_l` and `anthropic_m` are significantly below `deepseek_m` on summarisation). Every arm's bill at 1M items, summed: $24,187 for the open-weight tier rented, $0 self-hosted; $100,894 for the 10 proprietary arms and `qwen37max` on SummEval, which cannot be self-hosted. |
+| **How much cheaper is the cheapest arm the leader is not significantly different from?** | 143× (summarisation), 115× (DBpedia), 91× (AG News), 72× (SummEval: `gemma_l`, $278 per 1M articles) and 7.6× (SciFact); no paid arm ties Few-NERD's leader. Read the gap with the ratio: AG News's `mistral_s` is 0.1000 behind the leader, too far to call a substitute, and in the group only because 200 items cannot rule it out (§8). Renting on AG News, start with `gemma_m` ($8 per 1M items, 0.0550 behind the best paid arm). |
+| **Rent or own?** | 14 of the 24 hosted arms have downloadable weights. The best proprietary arm was never significantly different from the best open-weight arm in any of the six evals (`anthropic_l` is significantly below `deepseek_m` on summarisation). Every arm's bill at 1M items, summed: $24,187 for the open-weight tier rented, $0 self-hosted; $100,894 for the 10 proprietary arms and `qwen37max` on SummEval, which cannot be self-hosted. |
 | **Is there a $0 answer?** | In every eval: the self-hostable option is the winner in four of six and trails by 0.0071 (DBpedia) and 0.0013 (SummEval), neither resolvable. |
-| **What does a 64 GB machine hold?** | At native precision the best model that fits still equals the unlimited-hardware answer on two of six tasks (DBpedia, Few-NERD) and trails by 0.0074 (SciFact) and 0.0200 (AG News), both not significant, and by 0.0205 (summarisation) and 0.0614 (SummEval), both significant. The unlimited-hardware model would fit AG News and SummEval only at int4 or int8, which was not run. At 128 GB five of six answers equal the unlimited one (two only as an unrun int8 or int4 build). Nothing was run on a 64 or 128 GB machine; scores are as the providers served them (§0). |
+| **What does a 64 GB machine hold?** | At native precision the best model that fits still equals the unlimited-hardware answer on two of six tasks (DBpedia, Few-NERD) and trails by 0.0074 (SciFact), 0.0200 (AG News) and 0.0205 (summarisation), not significant, and by 0.0614 (SummEval), significant. The unlimited-hardware model would fit AG News and SummEval only at int4 or int8, which was not run. At 128 GB five of six answers equal the unlimited one (two only as an unrun int8 or int4 build). Nothing was run on a 64 or 128 GB machine; scores are as the providers served them (§0). |
 | **Can one model do everything?** | `glm_m`, the best of the twelve hosted arms that ran all six evals, sits at the 67th percentile among hosted arms (the share it scores above, itself included as a tie, ties counted half, averaged over the six; 72nd if ties are counted fully in its favour), where each local model does one task (§0). |
 | **How good is an LLM judge?** | The best LLM judges reached 93% of a human expert's agreement (95% interval 89–97%) and the best free scorer, UniEval, 64%. The 93% is the best of 24 chosen on the same articles (92% when chosen on half and scored on the other half). A no-model lookup of which system wrote each summary reaches 63%, so how much of a judge's score is reading rather than recognising the system is not measured. The summaries are 2019-era, reasoning was off, and the judges ranked all 16 summaries in one call where UniEval scores one at a time (REPORT_SUMMEVAL §3.7). |
 
@@ -109,7 +109,7 @@ Two more facts about cost:
    cheapest in 5 of 6.
 5. **Pick the cheapest arm your test finds not significantly different from the leader** — which requires a
    significance test, not a leaderboard — and read "not significant" as "not shown to differ
-   at this n", not "equal": on AG News a paid arm five points behind the leader is still
+   at this n", not "equal": on AG News a paid arm ten points behind the leader is still
    not significant at n = 200. Check the gap is one you can live with.
 6. **Do not select on a pilot**; use it to catch instrument bugs, which is what it is good at.
 
@@ -175,17 +175,19 @@ all arms except the rule-based baselines (`constant`, `keyword`, `nothing`, `cap
 `lead3`, `bm25`, `random`, `first_k`, and on SummEval ROUGE, `coverage` and `length`). The
 last column is the arm's score minus the best **paid** arm's score in that eval, in that eval's metric, and the verdict of the
 arm's own Holm family test against that paid arm: its p-value against the Holm threshold it
-had to beat. "Not significant" means the test cannot tell the two apart. Every row was
+had to beat. A leader's row (`span_marker`, `bert_base_ta`, `bart_l`) is corrected for every pair of the arms it was chosen from
+([ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)), the others for their own opponents, so an arm can be significantly below the leader from its own
+side (`mpnet`) and not in the leader's group test (§2). "Not significant" means the test cannot tell the two apart. Every row was
 re-run from the committed runs on 2026-10-15, the SummEval rows on 2026-10-19
 (`scripts/family_test.py`, the arm against the whole field).
 
 | training exposure | eval | arm | rank (of N arms) | quality minus best paid arm (that task's metric) |
 |---|---|---|---|---|
-| **Fine-tuned on this dataset** | Extraction · Few-NERD | `span_marker` | **1st of 28** | **+0.0810**, significant (p = 0.0001 vs 0.05) |
-| | Classification · AG News | `bert_base_ta` | **1st of 30** by point estimate | +0.0500, not significant (p = 0.022 vs 0.0167) |
+| **Fine-tuned on this dataset** | Extraction · Few-NERD | `span_marker` | **1st of 28** | **+0.0810**, significant (p < 0.0001 vs 0.0001) |
+| | Classification · AG News | `bert_base_ta` | **1st of 30** by point estimate | +0.0500, not significant (p = 0.022 vs 0.0001) |
 | | Classification · AG News | `bert_base_fy` | 2nd of 30 | +0.0400, not significant (p = 0.077 vs 0.0167) |
 | | Classification · AG News | `bert_mini` | 3rd of 30 | +0.0350, not significant (p = 0.116 vs 0.0167) |
-| | Summarisation · CNN/DM | `bart_l` | **1st of 29** | +0.0001, not significant (p = 0.99 vs 0.05) |
+| | Summarisation · CNN/DM | `bart_l` | **1st of 29** | +0.0001, not significant (p = 0.99 vs 0.0001) |
 | | Summarisation · CNN/DM | `bart_m` | 5th of 29 | −0.0094, not significant (p = 0.30 vs 0.0071) |
 | | Summarisation · CNN/DM | `bart_s` | 10th of 29 | −0.0185, not significant (p = 0.054 vs 0.0023) |
 | | Classification · DBpedia | `bert_base_fy` | 3rd= of 28 (five-way tie) | −0.0071, not significant (p = 0.62 vs 0.0050) |
@@ -208,7 +210,7 @@ fine-tuned to summarise CNN/DailyMail and asked here to judge summaries of it. T
 true of the best fine-tune per eval in three of four and not of every one:
 distillation costs `bart_m` and `bart_s` a few places without a significant loss, and on
 DBpedia the fine-tune lands in a five-way tie for third, two items behind the leader —
-inside the 19-arm group not significantly different from the leader, which is a weak kind of tie.
+inside the 22-arm group not significantly different from the leader, which is a weak kind of tie.
 
 **The cleanest proof is a matched pair with price held at zero on both sides**, and a
 control beside it. `gliner`, a zero-shot model that never saw Few-NERD, is the control: **+0.3134 F1** for `span_marker`. It is not a matched pair — the two differ in architecture and encoder (a span classifier on a RoBERTa encoder against a label-prompted matcher on DeBERTa-v3) as well as in exposure — so the gap is exposure plus architecture, not exposure alone. The gap is larger than the spread of the 24 hosted arms on that
@@ -277,16 +279,14 @@ self-hostable; it does not mean unconditionally reusable.
 | Classification · DBpedia | `glm_m` 0.9857 | `qwen_m` 0.9929 | −0.0071 | no |
 | Extraction · Few-NERD | `gemma_m` 0.6733 | `openai_m` 0.6864 | −0.0131 | no |
 | Classification · AG News | `llama_m` 0.8800 | `anthropic_m` 0.9100 | −0.0300 | no |
-| Judging · SummEval | `gemma_l` 0.5384 | `openai_l` 0.5398 | −0.0013 | no (p = 0.8554 vs 0.0500, `gemma_l`'s own family test; 0.8585 in the leader's) |
+| Judging · SummEval | `gemma_l` 0.5384 | `openai_l` 0.5398 | −0.0013 | no (p = 0.8554, `gemma_l`'s own family test; 0.8585 in the leader's) |
 
 **The best proprietary arm was never significantly different from the best open-weight arm. Not once in
 six — and neither was the best open-weight arm significantly different from the best proprietary one.**
-Individual proprietary arms can differ significantly, though: `anthropic_l` and `anthropic_m` sit
-below `deepseek_m` on summarisation (p < 0.0001 and p = 0.0003 in `deepseek_m`'s family test).
+Individual proprietary arms can differ significantly, though: `anthropic_l` sits
+below `deepseek_m` on summarisation (p < 0.0001 in `deepseek_m`'s family test).
 
-Open weights led without a significant difference on summarisation (by 0.0192; p = 0.0069 against a Holm
-threshold of 0.0050, in `deepseek_m`'s family) and on SciFact (by 0.0254; p = 0.0283 against
-0.0050), and trailed by 0.0013–0.0300 without a significant difference on the other four.
+Open weights led without a significant difference on summarisation (by 0.0192; p = 0.0069, in `deepseek_m`'s family) and on SciFact (by 0.0254; p = 0.0283), and trailed by 0.0013–0.0300 without a significant difference on the other four.
 
 "Not significant at n=200" is not "equal" — AG News's 0.0300 gap would likely resolve with
 more items, and the honest reading is that **proprietary may hold a small real edge on
@@ -302,7 +302,7 @@ machine it demands. They are not close in size.
 
 | eval | small ML model | small ML size | small ML score | best open-weight LLM | LLM size | LLM score | verdict |
 |---|---|---|---|---|---|---|---|
-| Classification · AG News | `bert_base_ta` (or `bert_mini`) | **438 MB** (44 MB) | **0.9600** (0.9450) | Llama-3.3-70B | ~141 GB | 0.8800 | **ML wins by 0.0800 at 1/322 the size, significant** (as run here); the 44 MB one leads by 0.0650 at 1/3,205 but is not significant (p = 0.0149 vs 0.0063) |
+| Classification · AG News | `bert_base_ta` (or `bert_mini`) | **438 MB** (44 MB) | **0.9600** (0.9450) | Llama-3.3-70B | ~141 GB | 0.8800 | **ML leads by 0.0800 at 1/322 the size**, not significant (p = 0.0017 vs 0.0001, as run here); the 44 MB one leads by 0.0650 at 1/3,205 but is not significant (p = 0.0149 vs 0.0063) |
 | Extraction · Few-NERD | `span_marker` | **499 MB** | **0.7674** | Gemma-4-26B-A4B | ~52 GB | 0.6733 | **ML wins by 0.0941, at 1/103** |
 | Summarisation · CNN/DM | `bart_l` | **1.6 GB** | **0.3461** | DeepSeek-V4.1-Flash | 552B backbone, 510 GB checkpoint | 0.3460 | **not significant** (gap 0.0001) |
 | Retrieval · SciFact | `e5_base` | **438 MB** | 0.7191 | GLM-4.5-Air | ~221 GB | **0.7437** | LLM wins by 0.0246, **not significant** |
@@ -315,9 +315,8 @@ equally scoring, smaller LLM (Gemma-4-26B). "At 1/322 the size" is the small mod
 divided by the LLM's. "Significant" is the Holm test against the LLM.*
 
 **Four wins, or differences that are not significant, for a model between 44 MB and 1.6 GB, against LLMs 103× (by download size) to 3,205×
-larger**, LLMs as run here — two of them *significant* wins (Few-NERD, and AG News through
-the bert-base fine-tune `bert_base_ta`; the 44 MB one is not significant), two not significant
-at gaps of 0.0001 (summarisation) and 0.0000 (DBpedia). The DBpedia ML arm loads on any
+larger**, LLMs as run here — one of them a *significant* win (Few-NERD), one a lead of 0.0800 that is not significant (AG News),
+two not significant at gaps of 0.0001 (summarisation) and 0.0000 (DBpedia). The DBpedia ML arm loads on any
 machine with torch ≥ 2.6. The LLM earns its size in two places. On SciFact the
 margin is not significant, and the *best* configuration uses **both**:
 `e5_base` retrieving, `glm_s` reranking, for 0.7891 — the highest point estimate, not
@@ -393,7 +392,7 @@ Halving the budget to 64 GB leaves two of the six answers unchanged (DBpedia and
 both Gemma-4-26B at 52 GB) and costs the rest, against the unlimited-hardware answer:
 SciFact **0.0074** (`glm_s` 0.7437 → `gemma_m` 0.7363, a gap its own test cannot resolve and
 inside run-to-run noise), AG News **0.0200** (not significant, p = 0.39), summarisation
-**0.0205** (significant: p = 0.0026 against a Holm threshold of 0.0042) and SummEval
+**0.0205** (p = 0.0026, not significant with `deepseek_m` chosen as the best open-weight arm) and SummEval
 **0.0614** (significant: p < 0.0001).
 
 So at native precision a **64 GB machine matched the unlimited-hardware answer on two of the
@@ -435,12 +434,12 @@ configuration requiring no proprietary model and no per-item bill.
 
 | eval | the $0 answer | tier | quality | quality given up vs the leader |
 |---|---|---|---|---|
-| Summarisation · CNN/DM | `bart_l` | local ML | **0.3461** | none — first on the point estimate, not significantly different from 15 others (13 paid) at gaps of 0.0001–0.0257 |
-| Classification · AG News | `bert_base_ta` (or `bert_mini`) | local ML | **0.9600** (0.9450) | none — first on the point estimate, not significantly different from 3 others (two fine-tunes and `anthropic_m`) at gaps of 0.0100–0.0500 |
+| Summarisation · CNN/DM | `bart_l` | local ML | **0.3461** | none — first on the point estimate, not significantly different from 22 others (20 paid) at gaps of 0.0001–0.0353 |
+| Classification · AG News | `bert_base_ta` (or `bert_mini`) | local ML | **0.9600** (0.9450) | none — first on the point estimate, not significantly different from 19 others (two fine-tunes and 17 paid) at gaps of 0.0100–0.1000 |
 | Extraction · Few-NERD | `span_marker` | local ML | **0.7674** | none — it ranks first, significantly different from all 27 opponents |
 | Retrieval · SciFact | `glm_s` reranking BM25's top 20 | **open-weight, MIT** | **0.7437** | none — **the leader itself is self-hostable**. With `e5_base` retrieving instead of BM25 the same reranker scores 0.7891, a separate pipeline run |
 | Classification · DBpedia | `bert_base_fy` (or `gemma_m` / `glm_m`) | **local ML** (or open-weight) | 0.9857 | **−0.0071, not significant** |
-| Judging · SummEval | `gemma_l` | **open-weight, Apache-2.0** | 0.5384 | **−0.0013, not significant** (p = 0.8585 vs 0.0500, the leader's family test) |
+| Judging · SummEval | `gemma_l` | **open-weight, Apache-2.0** | 0.5384 | **−0.0013, not significant** (p = 0.8585, the leader's family test) |
 
 Four of six cost nothing at all. DBpedia costs 0.0071 accuracy — two items in 280, a
 difference the data cannot resolve — to avoid a winner with **no self-host option at any
@@ -582,12 +581,15 @@ share of the best score.
 The practical form: **paying the most was never the optimum here (SciFact's "most" being
 a cheap model), and paying the least is usually not either.** Among paid arms the best was a *mid*-tier model in four of six
 evals, a *small*-tier one in SciFact, and a *large*-tier one once: `openai_l` on
-SummEval, where it is not significantly different from five other judges, one of them costing 1/23 as much.
+SummEval, where it is not significantly different from seven other judges, one of them costing 1/23 as much.
 
 ### 2. The top of a leaderboard is a group, not a podium
 
 Every winner leads on the point estimate against **100%** of its declared family. How many
-it actually *differs significantly* from, under Holm step-down at α = 0.05:
+it actually *differs significantly* from, under Holm step-down at α = 0.05 over every pair of the arms, because the winner was
+chosen from the scores it is tested on ([ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)). Until 2026-12-26 the correction counted the opponents alone,
+and the counts were 27, 26, 27, 13, 6 and 8 in the order Few-NERD, AG News, SummEval, summarisation, SciFact, DBpedia. The
+scores did not change; fewer of the gaps are strong enough to show.
 
 Sorted by the share significantly different, highest first. "Ahead of" and "significantly different from" count the
 winner's opponents, every other arm in the eval. In the last column, "a group of N"
@@ -597,23 +599,21 @@ group including it is N + 1 arms.
 | eval | winner | ahead of | significantly different from | reading |
 |---|---|---|---|---|
 | Extraction · Few-NERD | `span_marker` | 27 of 27 | **27 of 27** (100%) | a real podium |
-| Classification · AG News | `bert_base_ta` | 29 of 29 | 26 of 29 (90%) | a group of 3 |
-| Judging · SummEval | `openai_l` | 32 of 32 | 27 of 32 (84%) | a group of 5 |
-| Summarisation · CNN/DM | `bart_l` | 28 of 28 | 13 of 28 (46%) | a group of 15 |
-| Retrieval · SciFact | `glm_s` | 18 of 18 | 6 of 18 (33%)† | a group of 12 |
-| Classification · DBpedia | `qwen_m` | 27 of 27 | 8 of 27 (30%) | a group of 19 |
+| Judging · SummEval | `openai_l` | 32 of 32 | 25 of 32 (78%) | a group of 7 |
+| Classification · AG News | `bert_base_ta` | 29 of 29 | 10 of 29 (34%) | a group of 19 |
+| Retrieval · SciFact | `glm_s` | 18 of 18 | 4 of 18 (22%)† | a group of 14 |
+| Summarisation · CNN/DM | `bart_l` | 28 of 28 | 6 of 28 (21%) | a group of 22 |
+| Classification · DBpedia | `qwen_m` | 27 of 27 | 5 of 27 (19%) | a group of 22 |
 
-*† At the default 20,000 permutations. Two opponents sit on their Holm thresholds, and at
-400,000 permutations it is 7 of 18 and a group of 11 — so 11–12 opponents, or 12–13 arms
-counting `glm_s` itself ([retrieval §3.2](REPORT_RETRIEVAL.md)). The default-setting figure
-is the one §8's tie table uses.*
+*† `minilm` is on its threshold (p 0.00029 against 0.00030): a few queries either way would make it 3 of 18
+([retrieval §3.2](REPORT_RETRIEVAL.md)).*
 
-*AG News's group is two other fine-tunes and `anthropic_m`, the last at p = 0.022 against
-a 0.0167 threshold — close to a podium, and a podium of three fine-tuned models of one kind.*
+*AG News's group is two other fine-tunes and 17 hosted arms, up to 0.1000 behind. A group is what the test could not
+rule out, not a set of equals: the wider the field, the stricter the correction and the larger the group.*
 
 **Five of six leaderboards have a top group the data cannot order.** Reading rank 1 as
 "the best model" would have been wrong five times. The gap between "ahead of everything"
-and "distinguishable from a third of it" is the single most repeated result here.
+and "distinguishable from a fifth of it" is the single most repeated result here.
 
 ### 3. A free local model wins or ties, whenever one trained for the task can run — except on SummEval
 
@@ -625,7 +625,7 @@ column is the free arm's score minus the best paid arm's, in that eval's metric.
 | eval | best free arm (size) | rank (= tied) | free − best paid arm (task metric) |
 |---|---|---|---|
 | Extraction · Few-NERD | `span_marker`, 499 MB | **1 of 28** | +0.0810 over `openai_m`, significant |
-| Classification · AG News | `bert_base_ta`, 438 MB | **1 of 30** | +0.0500 over `anthropic_m`, not significantly different from it (p = 0.022 vs 0.0167) |
+| Classification · AG News | `bert_base_ta`, 438 MB | **1 of 30** | +0.0500 over `anthropic_m`, not significantly different from it (p = 0.022) |
 | Summarisation · CNN/DM | `bart_l`, 1.6 GB | **1 of 29** | **+0.0001** over `deepseek_m` |
 | Retrieval · SciFact | `e5_base`, 438 MB | 8 of 19 | −0.0246 vs `glm_s`, **not significant** |
 | Classification · DBpedia | `bert_base_fy`, 438 MB | 3= of 28 | −0.0071 vs `qwen_m`, **not significant** (p = 0.62) |
@@ -658,7 +658,7 @@ decode at different lengths.
 
 **And the optimum was a mid-tier arm in four of six evals** (`_m_` in
 summarisation, AG News, DBpedia and Few-NERD; `_s_` in SciFact; `_l_` in SummEval). The
-large tier was the optimum once, and there it is not significantly different from five others.
+large tier was the optimum once, and there it is not significantly different from seven others.
 
 **The caveat the NER report insists on:** 57% of `span_marker`'s margin over `openai_m`
 comes from one entity type the prompt never defined (30–57% across the hosted arms), and up
@@ -909,7 +909,7 @@ Holm test between the two arms.
 | eval | best free arm (size) | free quality | free rank | best paid arm | paid quality | paid $/month at 1M items | verdict (lead relative to the lower score) |
 |---|---|---|---|---|---|---|---|
 | Extraction · Few-NERD | `span_marker` 499 MB | 0.7674 | **1** | `openai_m` | 0.6864 | $2,324 | **free wins +11.8%**, significant |
-| Classification · AG News | `bert_base_ta` 438 MB | 0.9600 | **1** | `anthropic_m` | 0.9100 | $351 | free leads +5.5%, **not significant** (p = 0.022 vs 0.0167) |
+| Classification · AG News | `bert_base_ta` 438 MB | 0.9600 | **1** | `anthropic_m` | 0.9100 | $351 | free leads +5.5%, **not significant** (p = 0.022) |
 | Summarisation · CNN/DM | `bart_l` 1.6 GB | 0.3461 | **1** | `deepseek_m` | 0.3460 | $191 | free leads +0.0%, **not significant** (p = 0.99) |
 | Retrieval · SciFact | `e5_base` 438 MB | 0.7191 | 8 | `glm_s` | 0.7437 | $711 | paid wins +3.4%, **not significant** |
 | Classification · DBpedia | `bert_base_fy` 438 MB | 0.9857 | 3= | `qwen_m` | 0.9929 | $51 | paid wins +0.7%, **not significant** |
@@ -961,30 +961,27 @@ Mac timings, so again a cross-machine comparison). Free buys latency on *classif
 
 ### The cheapest arm you cannot tell apart from the best
 
-Eyeballing "within 2%" is not a test. Using Holm's test — the cheapest **paid** arm
+Eyeballing "within 2%" is not a test. Using Holm's test, corrected as in §2 — the cheapest **paid** arm
 that the winner is **not** significantly different from. The second column counts the
 winner's opponents only (the winner itself is not included), the same count as §2's
 "group of N"; the last compares that arm's bill with the dearest paid arm's in the same
 eval:
 
-| eval | arms not significantly different from the winner | cheapest paid arm among them | its billed $ per 1,000 items | how much cheaper than the dearest paid arm |
-|---|---|---|---|---|
-| Summarisation · CNN/DM | 15 arms (13 paid) | `deepseek_s` | $0.069 | **143× cheaper** |
-| Classification · DBpedia | 19 arms (18 paid) | `gemma_m` | $0.012 | **115× cheaper** |
-| Classification · AG News | 3 arms (1 paid) | `anthropic_m` | $0.351 | **2.5× cheaper** |
-| Retrieval · SciFact | 12 arms (10 paid) | `deepseek_s` | $0.300 | 7.6× cheaper |
-| Judging · SummEval | 5 arms (5 paid) | `gemma_l` | $0.278 | **72× cheaper** |
-| Extraction · Few-NERD | 0 arms | — | — | *every paid arm is significantly worse than the winner* |
+| eval | arms not significantly different from the winner | cheapest paid arm among them | its billed $ per 1,000 items | how much cheaper than the dearest paid arm | its score behind the winner's |
+|---|---|---|---|---|---|
+| Summarisation · CNN/DM | 22 arms (20 paid) | `deepseek_s` | $0.069 | **143× cheaper** | 0.0176 |
+| Classification · DBpedia | 22 arms (21 paid) | `gemma_m` | $0.012 | **115× cheaper** | 0.0071 |
+| Classification · AG News | 19 arms (17 paid) | `mistral_s` | $0.010 | **91× cheaper** | 0.1000 |
+| Retrieval · SciFact | 14 arms (11 paid) | `deepseek_s` | $0.300 | 7.6× cheaper | 0.0059 |
+| Judging · SummEval | 7 arms (7 paid) | `gemma_l` | $0.278 | **72× cheaper** | 0.0013 |
+| Extraction · Few-NERD | 0 arms | — | — | *every paid arm is significantly worse than the winner* | — |
 
-**In four of six evals you can drop 7.6× to 143× of your inference bill and the data
-cannot detect the difference.** On AG News the row reads the fine-tuned leader's group,
-whose only paid member is `anthropic_m`, the second-dearest, so the saving there is 2.5× —
-and the real answer on AG News is the free arm, as on Few-NERD, where no paid arm is
-indistinguishable from it. If you rent rather than fine-tune on AG News, read the paid
-leader's group instead: `anthropic_m` ($351 per 1M items, 0.9100) differs significantly from only 3
-of the 23 other hosted arms, and the cheapest it is not significantly different from is `gemma_m` ($8,
-0.8550; 0.0550 behind, p = 0.0081 against 0.0025), with `qwen_m` ($35, 0.8850) between. Start
-with `gemma_m`.
+**In four of six evals you can drop 7.6× to 143× of your inference bill, for a score at most 0.0176 lower, and the data
+cannot detect the difference.** AG News is not one of them, though its ratio is 91×: `mistral_s` scores 0.1000 below the
+leader, ten points of accuracy that 200 items cannot prove but nobody should ignore. The real answer there is the free arm, as on
+Few-NERD, where no paid arm is indistinguishable from it. If you rent rather than fine-tune on AG News, no hosted arm
+differs significantly from the paid leader, `anthropic_m` ($351 per 1M items, 0.9100), so the choice is by gap and price:
+`gemma_m` ($8, 0.8550; 0.0550 behind) or `qwen_m` ($35, 0.8850; 0.0250 behind). Start with `gemma_m`.
 
 ### Cost rarely buys speed
 
@@ -1060,8 +1057,8 @@ Ordered by what they are worth, not by how obvious they are.
    $875–$9,826/month. SciFact had no frontier tier, so its dearest arm says nothing about
    frontier models; the dearest still beat the cheapest in 5 of 6.
 4. **Pick the cheapest arm your test finds not significantly different from the leader.** That is 7.6×–143×
-   cheaper than the dearest in four of six, 2.5× on AG News against the fine-tune's group
-   (renting there, start with `gemma_m`, $8 per 1M items), and on Few-NERD no paid arm is
+   cheaper than the dearest in four of six, at most 0.0176 behind. Check the gap: on AG News the cheapest such arm is 0.1000
+   behind (renting there, start with `gemma_m`, $8 per 1M items), and on Few-NERD no paid arm is
    indistinguishable from the free leader. Requires a significance test, not a
    leaderboard — "ahead on the average" was true of the leader in 100% of cases and meant
    almost nothing.
@@ -1190,7 +1187,8 @@ cd harness
 python scripts/cli.py leaderboard few_nerd_280        # and the other five
 # §2 — significance
 python scripts/cli.py family-test few_nerd_280 \
-    --a fn_span_marker_v1 --against fn_ --metric f1
+    --a fn_span_marker_v1 --against fn_ --metric f1 --chosen
+
 # §4 — pilot vs full, and holdout
 python scripts/holdout_significance.py --dataset-id few_nerd_280 \
     --exclude-dataset few_nerd_56 --metric f1 --match fn_

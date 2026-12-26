@@ -6,9 +6,8 @@ model, a hand-written rule set, and a constant.
 
 > **Result:** the three fine-tunes lead on the
 > point estimate (`bert_base_ta` 0.9600, `bert_base_fy` 0.9500, `bert_mini` 0.9450) against
-> a hosted field of 0.835–0.910. Only `bert_base_ta` differs significantly from 26 of the 29 other
-> arms (not from the other two fine-tunes or `anthropic_m`); `bert_mini` differs significantly from 16
-> and not from `anthropic_l`. The lead is concentrated in 17 items the hosted field mostly
+> a hosted field of 0.835–0.910. The leader, `bert_base_ta`, differs significantly from 10 of the 29 other
+> arms, and not from the other two fine-tunes or 17 of the 24 hosted models. The lead is concentrated in 17 items the hosted field mostly
 > gets wrong; adjudicated by topic by one reader shown the hosted answer, the gold was wrong
 > on all 17, and on that gold every hosted LLM scores above every fine-tune. As run here: hosted
 > models zero-shot, one prompt, no label definitions or examples, temperature 0, reasoning

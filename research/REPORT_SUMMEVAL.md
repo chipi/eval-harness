@@ -42,7 +42,7 @@ apart on two providers, one run each (§3.3).
 | the choice | what the data says |
 |---|---|
 | **Can an LLM judge summaries like an expert?** | **Close to one expert, measurably below, and far ahead of every free scorer measured.** Against the three experts the best judges reach τ **0.5398**; UniEval, the best free scorer, **0.3717** on its own inputs (0.3476 on this eval's), BARTScore **0.2562**, ROUGE-1 **0.1487**. A no-model system-identity lookup: τ 0.3518 against two experts, 63% (§3.7). |
-| **Which judge?** | **A core of four, possibly six**: the leader `openai_l` and the arms it is not significantly different from — `gemma_l`, `anthropic_l` and `openai_m` by a wide margin, `qwen37max` and `qwen_s` on a Holm boundary (§3.2). From `gemma_l` the set also takes in `glm_m`. |
+| **Which judge?** | **A group of eight**: the leader `openai_l` and the seven arms it is not significantly different from. `gemma_l`, `anthropic_l` and `openai_m` are close to it (p 0.08 to 0.86); `qwen37max`, `qwen_s`, `glm_m` and `qwen_m` trail by 0.02 to 0.03 and are in the group because the test cannot rule them out (§3.2). |
 | **Cheapest judge in the tie?** | **`gemma_l`** (open weights, hosted; running it locally was not tested) — **$0.0278** for 100 articles, **$278 per million articles** (each one call that judges 16 summaries), against $6,350 for the leader (1/23) and $20,077 for `anthropic_l`. Provider not pinned: the price and score can move (§3.3). |
 | **Do I need an LLM here at all?** | **Yes, against the free scorers measured (UniEval is the only one trained to judge); a pointwise LLM judge was not run.** UniEval is significantly below 23 of the 24 judges on mean τ and cannot be told apart from the weakest, `llama_s` (§3.3). The judges rank 16 at once and UniEval scores one at a time, so the gap is a design difference as well as a model one. On coherence alone `unievalpub` is above seven judges. |
 | **Does paying more help?** | **Somewhat, and not adjusted for vendor family.** Spearman(billed cost, τ) = **+0.437** over an 80× price range; summarisation's −0.037 cannot exclude a moderate effect either way (October bills here, September there). The cheapest member of the top tie costs 1/23 of the leader. |
@@ -69,10 +69,9 @@ apart on two providers, one run each (§3.3).
   is the same system on every article). UniEval's 64% (60%) sits at it; the best judges are
   about 30 points above. The split between reading the summary and recognising the system is
   not measured (§3.7).
-- **The top is a crowd.** `openai_l` leads at τ 0.5398 and is not significantly different from five
-  others (a set that depends on which arm is tested: from `gemma_l` it differs); `gemma_l`
-  sits 0.0013 behind it at 1/23 of the price. Four of the six hold by a wide margin;
-  `qwen37max` and `qwen_s` sit on a Holm boundary (§3.2).
+- **The top is a crowd.** `openai_l` leads at τ 0.5398 and is not significantly different from seven
+  others; `gemma_l` sits 0.0013 behind it at 1/23 of the price. Three of the seven are close to the leader
+  (p 0.08 to 0.86); the other four trail it by 0.02 to 0.03 (§3.2).
 - **Large is significantly above small in six of the eight families; the medium steps were not
   tested.** DeepSeek and Qwen are not significant, and Qwen's large is a substituted model
   (§3.4). Tier is a price label, not a size: at this run's prices OpenAI's medium costs more than its large.
@@ -173,37 +172,31 @@ would rank 25th here, between `unievalpub` and `llama_s`. The significance resul
 on that pooled τ, which includes telling good systems from bad ones as well as reading each
 summary; this report does not split the two.
 
-### 3.2 The leader and five arms it is not significantly different from
+### 3.2 The leader and seven arms it is not significantly different from
 
 The leader tested against every other arm on the same articles — paired sign-flip
-permutation, Holm step-down over the 32 opponents (`make family-test DATASET_ID=summeval_100
-A=se_openai_l_n100_v1 AGAINST=se_ METRIC=tau`):
+permutation, Holm step-down over all 528 pairs of the 33 arms, since `openai_l` was chosen because it led
+([ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md); `evh stats family summeval_100 --a se_openai_l_n100_v1 --against _n100_v1 --metric tau --chosen`):
 
 | not significantly different from the leader | Δτ vs leader | articles the leader wins | p | Holm threshold |
 |---|---|---|---|---|
-| `gemma_l` | −0.0013 | 49 of 100 | 0.8585 | 0.0500 |
-| `anthropic_l` | −0.0115 | 61 of 100 | 0.1325 | 0.0250 |
-| `openai_m` | −0.0118 | 58 of 100 | 0.0790 | 0.0167 |
-| `qwen_s` | −0.0205 | 61 of 100 | 0.0112 | 0.0125 |
-| `qwen37max` | −0.0193 | 58 of 100 | 0.0108 | 0.0100 |
+| `gemma_l` | −0.0013 | 49 of 100 | 0.8585 | 0.0001 |
+| `anthropic_l` | −0.0115 | 61 of 100 | 0.1325 | 0.0001 |
+| `openai_m` | −0.0118 | 58 of 100 | 0.0790 | 0.0001 |
+| `qwen_s` | −0.0205 | 61 of 100 | 0.0112 | 0.0001 |
+| `qwen37max` | −0.0193 | 58 of 100 | 0.0108 | 0.0001 |
+| `glm_m` | −0.0228 | 64 of 100 | 0.0072 | 0.0001 |
+| `qwen_m` | −0.0323 | 61 of 100 | 0.0001 | 0.0001 |
 
-`openai_l` differs significantly from the other 27. "Tie" here means the leader is not significantly different
-from an arm, not that the six are not significantly different from each other: tested from `gemma_l`
-instead (`make family-test DATASET_ID=summeval_100 A=se_gemma_l_n100_v1 AGAINST=se_ METRIC=tau`), the arms it cannot be
-significantly different from are `openai_l`, `anthropic_l`, `openai_m`, `qwen37max`, `qwen_s` and also
-`glm_m` (p 0.0107 against 0.0083). Two members sit on the boundary: `qwen37max`
-(p 0.0108 against a threshold of 0.0100) and `qwen_s` (0.0112 against 0.0125) — a few
-articles either way would move them in or out. `glm_m` is the nearest arm outside
-(p 0.0072, threshold 0.0083).
+`openai_l` differs significantly from the other 25. "Tie" here means the leader is not significantly different
+from an arm, not that the eight are not significantly different from each other. Tested from `gemma_l` with the same
+correction, the group is the same eight. Corrected for the 32 opponents alone, as this report read until 2026-12-26, it was five
+opponents, and `glm_m` and `qwen_m` were outside it.
 
-How fragile is that boundary? Not to the permutation draw: at 400,000 permutations, under
-three seeds (`--permutations 400000 --seed 0/1/2`), `qwen37max` gets p = 0.0105–0.0112
-against its 0.0100 and stays not significant every time, and `glm_m` (0.0063–0.0066) stays significant.
-The two edge members move *together*: Holm stops at the first opponent it finds not significant,
-so if `qwen37max` were significant, `qwen_s` (p ≈ 0.012 against 0.0125) would be too, and
-the group would shrink to the four that hold by a wide margin — `openai_l`, `gemma_l`
-(p 0.86), `anthropic_l` (0.13) and `openai_m` (0.079). So the honest reading is **a core of
-four, and possibly six**. What a different sample of articles would do to the edge is not
+How fragile is that boundary? `qwen_m` is the closest call: at 400,000 permutations, under two seeds, it gets
+p = 0.00014 against 0.00010 and stays not significant. The next, `glm_m`, is far inside (p 0.007). So the honest reading is **a
+core of four** — `openai_l`, `gemma_l` (p 0.86), `anthropic_l` (0.13) and `openai_m` (0.079) — **and four more this sample cannot
+rule out**. What a different sample of articles would do to the edge is not
 measured here; n = 100 is the whole benchmark.
 
 The cheapest member of the tie is `gemma_l` at $0.0278, 1/23 of the leader and 1/72 of

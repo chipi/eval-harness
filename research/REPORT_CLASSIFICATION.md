@@ -18,7 +18,7 @@ public BERT fine-tunes (0.9600, 0.9500, 0.9450) score above all 24 hosted LLMs
 is labelled Sci/Tech, and non-US news, sport included, World. Against gold adjudicated by
 topic by one reader, who was shown the hosted field's answer (§3.4; 29 items reviewed from both
 sides, 17 changed), every hosted LLM scores above every fine-tune: `anthropic_l` leads at 0.9850
-and differs significantly from all three (tied at 0.9050).
+0.08 above all three (tied at 0.9050), a lead that is not significant once the choice of leader is corrected for (§3.4).
 The fine-tunes were trained on AG News's own training split; with fewer labels they were
 not measured.
 
@@ -26,8 +26,8 @@ not measured.
 `qwen_s` (~$26) or the fine-tuned `bert_base_fy` (438 MB on a CPU, $0 marginal). Do not pay for
 `anthropic_l` ($1,351) or `openai_m` ($850).** The top eleven arms (0.9786–0.9929) sit within 4
 items of each other across a 115× price range, and the leader, `qwen_m`, at ~$51 and 0.9929, is
-significantly different from only 8 of the 27 others. At 280 items no gap under 10 items was significant, so
-a gain of up to about 3 points from paying more is not ruled out, only not shown.
+significantly different from only 5 of the 27 others. At 280 items no gap under 14 items was significant, so
+a gain of up to about 4 points from paying more is not ruled out, only not shown.
 
 Both are as run here: hosted LLMs zero-shot with one prompt and no label definitions, one
 slice per corpus. Fine-tuning led where the labels follow a corpus convention and drew level
@@ -41,17 +41,17 @@ This is one of six evals; what all six agree on is in [`REPORT_SYNTHESIS.md`](RE
 
 | the choice | AG News (headroom) | DBpedia-14 (saturated) |
 |---|---|---|
-| **Self-host · small ML** | **`bert_mini`** (44 MB): 0.9450, not significantly different from `bert_base_ta`, 438 MB and 0.9600 (p = 0.55) and 11× faster when both are timed on one Linux machine (4.3 vs 49 ms median, §3.1). `bert_base_ta` has the best point estimate and differs significantly from 26 of the 29 others. Read §3.4 first. | **`bert_base_fy`** (438 MB, 87 ms/item on a 4-core Linux CPU): 0.9857, two items behind the leader, not significant (p = 0.62). In the top group; does not lead it. |
-| **Self-host · open-weight LLM, absolute** | **`llama_m`** (Llama-3.3-70B, ~141 GB): 0.8800 as providers served it. 0.0800 behind `bert_base_ta` (significant); 0.0650 behind `bert_mini`, 3,205× smaller (p = 0.0149 against 0.0063, not significant). | **`glm_m`** (GLM-4.6, MIT, 357B / ~714 GB): 0.9857, not significantly different from the overall winner. The score is the providers'; no self-hosted run was made and the hardware it needs is unverified. |
+| **Self-host · small ML** | **`bert_mini`** (44 MB): 0.9450, not significantly different from `bert_base_ta`, 438 MB and 0.9600 (p = 0.55) and 11× faster when both are timed on one Linux machine (4.3 vs 49 ms median, §3.1). `bert_base_ta` has the best point estimate and differs significantly from 10 of the 29 others. Read §3.4 first. | **`bert_base_fy`** (438 MB, 87 ms/item on a 4-core Linux CPU): 0.9857, two items behind the leader, not significant (p = 0.62). In the top group; does not lead it. |
+| **Self-host · open-weight LLM, absolute** | **`llama_m`** (Llama-3.3-70B, ~141 GB): 0.8800 as providers served it. 0.0800 behind `bert_base_ta` (p = 0.0017, not significant against a leader chosen from 30 arms); 0.0650 behind `bert_mini`, 3,205× smaller (p = 0.0149 against 0.0063, not significant). | **`glm_m`** (GLM-4.6, MIT, 357B / ~714 GB): 0.9857, not significantly different from the overall winner. The score is the providers'; no self-hosted run was made and the hardware it needs is unverified. |
 | **Self-host · open-weight LLM, ≤128 GB** | Not measured: `llama_m` at int8 (~70 GB); the 0.8800 is not an int8 build's. Native alternative `gemma_s` (27B, 55 GB): 0.8750. | **`gemma_m`** (Gemma-4-26B-A4B, 52 GB native): 0.9857, the same score as GLM-4.6 at 1/14 the size. The weight size is native; the score is as served by its providers. |
 | **Self-host · open-weight LLM, ≤64 GB** | Not measured: int4, ~35 GB. At native precision, with weights in 85% of memory (54.4 GB, the synthesis's rule): `mistral_s` (48 GB), 0.8600. `gemma_s` (55 GB), 0.8750, is just over that line. | Still `gemma_m`, 52 GB native; no self-hosted run was made. |
-| **Deploy — rented API** | **Highest point estimate: `anthropic_m`**, $351 per 1M items, 0.9100; significantly different from only 3 of the 23 other hosted arms. Cheapest it is not significantly different from: `gemma_m`, $8, 0.8550 (0.0550 behind, p = 0.0081 against 0.0025). `qwen_m`: $35, 0.8850 (0.0250 behind, p = 0.18). | **Cheapest of the top group: `gemma_m`**, ~$12/month per 1M items, 0.9857 (two items behind `qwen_m`, p = 0.50); `qwen_s` ~$26, same score. `qwen_m`, ~$51 and 0.9929, leads on the point estimate, proprietary with no self-host option. |
+| **Deploy — rented API** | **Highest point estimate: `anthropic_m`**, $351 per 1M items, 0.9100; significantly different from none of the 23 other hosted arms at n = 200, which is not the same as equal: the gaps run to 0.0750. `gemma_m`: $8, 0.8550 (0.0550 behind, p = 0.0081). The cheapest of all, `deepseek_s`, $7, is 0.0700 behind. `qwen_m`: $35, 0.8850 (0.0250 behind, p = 0.18). | **Cheapest of the top group: `gemma_m`**, ~$12/month per 1M items, 0.9857 (two items behind `qwen_m`, p = 0.50); `qwen_s` ~$26, same score. `qwen_m`, ~$51 and 0.9929, leads on the point estimate, proprietary with no self-host option. |
 | **What should I not deploy?** | **`anthropic_l`**, $875/month: 0.9000, 6.3% below `bert_base_ta`. `openai_m` ($636) scores 0.8950. | **`anthropic_l`**, $1,351/month: one item (−0.4%) below `qwen_m`, p = 1.0. `openai_m` ($850) is also in the top group. |
 | **Does paying more help?** | **Marginally: +2.3%** per 10× cost (log-cost fit over the 24 hosted arms: +0.0214 accuracy per decade ÷ the best hosted score, 0.9100; r = 0.63). | **Barely: +0.9%** per 10× cost (+0.0094 ÷ 0.9929; r = 0.40). |
-| **Not significantly different from the leader?** | **3 of the 29 others** from `bert_base_ta`: the two other fine-tunes and `anthropic_m` (+0.0100 to +0.0500). "Not significant" is not "equal". | **19 of the 27 others** from `qwen_m`, at gaps of 1 to 8 items (+0.0036 to +0.0286); the ranking is mostly noise. The smallest significant gap is 10 items. |
+| **Not significantly different from the leader?** | **19 of the 29 others** from `bert_base_ta`: the two other fine-tunes and 17 hosted arms (+0.0100 to +0.1000). "Not significant" is not "equal": 0.1000 is 20 items of 200. | **22 of the 27 others** from `qwen_m`, at gaps of 1 to 10 items (+0.0036 to +0.0357); the ranking is mostly noise. The smallest significant gap is 14 items. |
 | **What limits the score?** | **The annotation, and a prompt that states no convention.** 17 items are missed by ≥80% of the hosted field (19 at 75%, 20 at 70%); the fine-tunes get 12–14 of them right, the best hosted arms 0–3. Adjudicated by topic by one reader shown the hosted answer, the gold was wrong on all 17. The 17 are selected by the hosted arms' own errors (§3.4). | **The annotation: adjudicated by one reader shown the hosted answer, the gold was wrong on all 3.** Top eleven within 4 items; 3 items missed by 24–25 of the 26 learned arms, each with a dissenter (the DBpedia-trained arm on one, `qwen_m` and zero-shot `bart_mnli` on another, `bart_mnli` on the third). |
 | **Is a pilot enough?** | **No.** 12 of 30 arms tied at the top of the 20-item pilot slice; its "pick", `anthropic_l`, is the alphabetically first and is truly **5th of 30**. ρ = 0.701* at 30 arms. | **Close, by luck of a small slice.** `bert_base_fy` is alone at the top of the 56-item pilot slice (56 of 56), with 13 arms tied one item behind it; on the full 280 it is 3rd= of 28, in a five-way tie two items behind the leader `qwen_m`. ρ = 0.768* at 28 arms. |
-| **Fine-tune or pay?** | **Fine-tune, for this corpus's labels; not shown to beat the best paid arm** (`bert_base_ta` vs `anthropic_m`, p = 0.022 against 0.0167). The three share AG News's labels, so they are not independent confirmations. Licences: AG News `unknown`, non-commercial; `bert_base_fy` apache-2.0; `bert_base_ta` and `bert_mini` state none (checked 2026-10-19). | **Fine-tune for cost, not for quality:** 0.9857 at $0 marginal, not significantly different from the leader (−0.0071; the leader wins 3 items, the fine-tune 1; p = 0.62). One apache-2.0 checkpoint, trained on CC-BY-SA data (ShareAlike); training cost is not in the $0. |
+| **Fine-tune or pay?** | **Fine-tune, for this corpus's labels; not shown to beat the best paid arm** (`bert_base_ta` vs `anthropic_m`, p = 0.022). The three share AG News's labels, so they are not independent confirmations. Licences: AG News `unknown`, non-commercial; `bert_base_fy` apache-2.0; `bert_base_ta` and `bert_mini` state none (checked 2026-10-19). | **Fine-tune for cost, not for quality:** 0.9857 at $0 marginal, not significantly different from the leader (−0.0071; the leader wins 3 items, the fine-tune 1; p = 0.62). One apache-2.0 checkpoint, trained on CC-BY-SA data (ShareAlike); training cost is not in the $0. |
 
 \* Spearman ρ with midranks for ties: pilot-slice accuracy against 200-item accuracy over all arms, recomputed from the pilot items inside the committed n=200 runs by `check_report_claims.py`. AG News 0.701 at 30 arms; DBpedia 0.768 at 28. The pilot-slice runs behind the pilot were never committed (§5). The pick and its true rank are from committed runs. The **pilot slice** is the small pilot set run before the full slices — 20 AG News items and 56 DBpedia items, all contained in the measured 200 and 280 (§1).
 
@@ -68,16 +68,19 @@ was run here. Latencies are mean ms per item on the machine
 named — the 4-core Linux container or the 12-core Mac — so two figures from different
 machines are not directly comparable. p-values are sign-flip permutation p from the
 Holm family tests in §3; where a threshold is quoted, it is the Holm threshold that p had
-to beat.*
+to beat. An arm tested because it led (`bert_base_ta`, `qwen_m`, `anthropic_m` among the hosted) is corrected for
+every pair of arms it was chosen from, so its p has to beat about 0.0001 ([ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)); until 2026-12-26 these counts
+corrected for the opponents alone, and read 26 of 29 and 8 of 27.*
 
 #### What these evals specifically found
 
-1. **AG News: three fine-tunes lead on the point estimate, and only one differs significantly from most of the field.**
+1. **AG News: three fine-tunes lead on the point estimate, and none is shown better than the best hosted arms.**
    `bert_base_ta` **0.9600** (438 MB, 76 ms), `bert_base_fy` 0.9500, `bert_mini` 0.9450
    (44 MB, 7 ms) are all ahead of every hosted arm (0.835–0.910). They are three fine-tunes
    of AG News's own labels, two of them by different authors, not three independent tests.
-   Holm over m=29: the leader is ahead of all 29 and **significantly different from 26**; not from the
-   other two fine-tunes nor from `anthropic_m` (p = 0.022 vs 0.0167). `bert_base_fy` is
+   The leader is ahead of all 29 and **significantly different from 10**, corrected for having been chosen as
+the leader: seven hosted arms, the zero-shot `bart_mnli` and the two rule-based baselines. It is not from the other two fine-tunes nor from 17 hosted arms, among them
+`anthropic_m` (p = 0.022). Each from its own side, corrected for its 29 opponents: `bert_base_fy` is
    significantly different from 23 (not from `openai_l`, `openai_m`, `anthropic_l`, `anthropic_m`);
    `bert_mini` from 16 (not from 11 hosted arms, among them `anthropic_l`, +0.0450,
    p = 0.063). The two bert-base fine-tunes agree on 192 of 200 labels.
@@ -104,15 +107,14 @@ to beat.*
    `qwen_m` led at **0.9929 for $0.0143**; `anthropic_l` was one item in 280 behind at
    **0.9893 for $0.3784**, p = 1.0000 — and that one item is a disputed-gold item (Bharhut,
    filed `Building`: `qwen_m` gets it, `anthropic_l` misses all three disputed items), so
-   the leader exists because of one disputed label. The leader is significantly different from only **8 of
-   27**; it is not significantly different from the other **19**, at gaps of 1 to 8 items, and the top
+   the leader exists because of one disputed label. The leader is significantly different from only **5 of
+   27**; it is not significantly different from the other **22**, at gaps of 1 to 10 items, and the top
    eleven arms, leader included, sit within four items of each other across a 115× price
    range. One of those eleven costs nothing: the **fine-tuned `bert_base_fy` scores 0.9857
    at $0 marginal**, two items behind the leader (−0.0071, p = 0.62). At n = 280 the
-   smallest gap Holm finds significant against `qwen_m` is 10 items (+0.0357); 8 items (+0.0286,
-   `mistral_l`, p = 0.0076 against 0.0026) and 7 items (+0.0250, `qwen_l`, p = 0.0166
-   against 0.0028) are not, so a benefit of up to about 3 points from paying cannot be
-   ruled out. Where there is no headroom, training bought a place in the top group, not a
+   smallest gap Holm finds significant against `qwen_m` is 14 items (+0.0500, `deepseek_s`); 10 items (+0.0357:
+   `mistral_s`, `llama_s`, `mistral_m`, p = 0.0020 against 0.0001) are not, so a benefit of up to about 4 points from
+   paying cannot be ruled out. Where there is no headroom, training bought a place in the top group, not a
    lead.
 
 4. **Both corpora have recurring label noise, and on DBpedia it is the same size as the
@@ -126,7 +128,8 @@ to beat.*
    `anthropic_l` make no errors outside those three items.
 
 5. **On deployment the two corpora differ.** On AG News a **438 MB** fine-tune is ahead of
-   the best self-hostable LLM (Llama-3.3-70B, ~141 GB) by **0.0800 and significantly different from it**;
+   the best self-hostable LLM (Llama-3.3-70B, ~141 GB) by **0.0800**, not significant against a leader chosen
+   from 30 arms (p = 0.0017);
    the **44 MB** one is ahead by 0.0650 — a 3,205× size difference — but that gap does not
    survive Holm (p = 0.0149, threshold 0.0063), and it is not significantly different from `gemma_s`,
    `gemma_l` or `deepseek_l` either. The highest-scoring self-hostable arm is a CPU model
@@ -249,7 +252,7 @@ is 44 MB at 7 ms on the 12-core Mac. Re-timed together on the Linux machine (med
 200 items is consistent with it, and both new arms' confusion matrices are diagonal — the
 `label_order` the configs assume (`LABEL_0…3` carry no names) is the right one.
 
-**The rented choice, on gold v1.** The paid leader, `anthropic_m`, at $351 per 1M items and 0.9100, differs significantly from 3 of the 23 other hosted arms; the cheapest it is not significantly different from is `gemma_m`, at $8 and 0.8550, 0.0550 behind (`qwen_m`, at $35 and 0.8850, sits between).
+**The rented choice, on gold v1.** The paid leader, `anthropic_m`, at $351 per 1M items and 0.9100, differs significantly from 0 of the 23 other hosted arms, corrected for having been chosen as the best of them; the cheapest it is not significantly different from is `deepseek_s`, at $7 and 0.8400, 0.0700 behind. A gap that size is one this sample cannot resolve, not one to ignore: `gemma_m`, at $8, is 0.0550 behind, and `qwen_m`, at $35 and 0.8850, 0.0250.
 
 **Is the ordering real?** `p = 0.0002`, **Nemenyi CD 3.30** rank positions,
 **38 of 435** pairs distinguishable, observed span 10.65 (k=30). Holdout on the 180 items
@@ -258,11 +261,12 @@ outside the pilot slice: CD 3.48, **35 of 435**.
 *The critical values come from [`tools/nemenyi_table.py`](../harness/tools/nemenyi_table.py), which solves the
 studentised-range integral (all 24 of Demšar's published values reproduced to 0.0007).*
 
-**Family test for the new leader** (`bert_base_ta`, Holm over the m=29 others): ahead on
-the point estimate against **29 of 29**, significantly different from **26**. Not significantly different from
-`bert_mini` (+0.0150, p = 0.55), `bert_base_fy` (+0.0100, p = 0.72), or `anthropic_m`
-(+0.0500, p = 0.022 against a threshold of 0.0167 — a boundary case). It **is** significantly better
-than `llama_m`, the best self-hostable LLM, which `bert_mini` never was.
+**Family test for the new leader** (`bert_base_ta` against the m=29 others, Holm over all 435 pairs of the 30 arms, since it
+was chosen because it led: [ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)): ahead on the point estimate against **29 of 29**, significantly different from **10**:
+`gemma_m`, `llama_l`, `llama_s`, `glm_s`, `deepseek_m`, `deepseek_s`, `anthropic_s`, `bart_mnli`, `keyword` and `constant`.
+Not significantly different from `bert_mini` (+0.0150, p = 0.55), `bert_base_fy` (+0.0100, p = 0.72), or 17 hosted arms, from
+`anthropic_m` (+0.0500, p = 0.022) to four arms 0.1000 behind (p = 0.0002 against 0.0001). `llama_m`, the best self-hostable LLM, is
+among them (+0.0800, p = 0.0017). Corrected for its 29 opponents alone, as this report read until 2026-12-26, the count was 26.
 
 **The leader-conditioned test on `bert_mini`** (it led when the family was declared; the
 family was fixed before its p-values were read, but the arm was chosen because it led), re-run
@@ -276,16 +280,16 @@ threshold of 0.0100), `openai_l`, `qwen_m`, `llama_m`, `mistral_l`, `qwen_s`, `g
 two fine-tunes.
 
 **Macro-F1** (paired bootstrap, `bert_base_ta` vs the m=29 others): significantly different from 27, and
-only 2 of 29 intervals span zero — the two other fine-tunes. On this metric the leader *does*
-differ significantly from `anthropic_m` (+0.0494, p = 0.0104 vs 0.0167); the bootstrap is the more liberal
-test (§3.3), so that is an upper bound, not a reversal.
+only 2 of 29 intervals span zero — the two other fine-tunes. That count corrects for the 29 opponents and not for the
+leader having been chosen, and the bootstrap is the more liberal test (§3.3), so it is an upper bound twice over: it does
+not show the leader ahead of `anthropic_m` (+0.0494, p = 0.0104).
 
 The defensible claim is therefore, as run here (hosted arms zero-shot, one prompt,
 temperature 0, reasoning off, no provider pinned): **`bert_base_ta` leads at 0.9600 and is
-significantly different from 26 of the 29 other arms, not from the other two fine-tunes nor from
-`anthropic_m`. The three fine-tunes of 44–438 MB are not significantly different from each other and lead
+significantly different from 10 of the 29 other arms, not from the other two fine-tunes nor from
+17 of the 24 hosted arms. The three fine-tunes of 44–438 MB are not significantly different from each other and lead
 every hosted arm on the point estimate; `bert_base_fy` (significantly different from 23) and `bert_mini`
-(significantly different from 16) are not significantly different from the best paid arms** — all at zero marginal cost
+(significantly different from 16), each named and tested from its own side, are not significantly different from the best paid arms** — all at zero marginal cost
 and lower latency (end-to-end per-request time, network included for the hosted arms, not
 compute: `bert_mini` 61×–1,078× faster than the hosted field, timed on the same Mac; the two
 bert-base fine-tunes roughly 5×–100×, timed on a Linux machine, a cross-machine ratio good to
@@ -300,7 +304,7 @@ significantly different" ([ADR-0026](../docs/adr/ADR-0026-contenders-by-non-infe
 bert_base_ta, where 0.7 left three arms tied and recommended none. The leader is the best of 29 measured on the same
 items, which makes every arm look a little worse against it than it is; that is why so few can be shown close.
 
-### 3.2 DBpedia-14 — no winner: the leader is not significantly different from 19 of the 27 others
+### 3.2 DBpedia-14 — no winner: the leader is not significantly different from 22 of the 27 others
 
 ```
 arm                accuracy  macro_f1     $/280    arm              accuracy    $/280
@@ -326,12 +330,12 @@ anthropic_s          0.9786    0.9782    0.0536    glm_s              0.9393    
 `p = 0.0002`, **CD 2.58**, **77 of 378** pairs distinguishable, observed span 12.90
 (k=28). Holdout on the 224 items outside the pilot slice: CD 2.89, **76 of 378**.
 
-**Leader-conditioned family test** (`qwen_m`, Holm over m=27; the family was declared before
-the p-values were read, the arm was picked because it led): ahead against **27 of 27**,
-significantly different from **8** — so it is not significantly different from the other **19** (18 paid arms and the
+**Family test for the leader** (`qwen_m` against the m=27 others, Holm over all 378 pairs of the 28 arms, since it was picked because
+it led: [ADR-0036](../docs/adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md)): ahead against **27 of 27**, significantly different from **5** (`glm_s`, `deepseek_s` and the three
+non-LLM floors) — so it is not significantly different from the other **22** (21 paid arms and the
 fine-tune; the top eleven arms, within four items of each other, are the head of that group).
-Their gaps run from +0.0036 (one item) to +0.0286 (eight items: `mistral_l`, p = 0.0076
-against a threshold of 0.0026; `qwen_l` and `glm_l` are seven items behind). Against
+Their gaps run from +0.0036 (one item) to +0.0357 (ten items: `mistral_s`, `llama_s` and `mistral_m`, p = 0.0020
+against a threshold of 0.0001). Corrected for its 27 opponents alone, as this report read until 2026-12-26, the count was 8. Against
 `anthropic_l`: delta **+0.0036** — one item in 280 — at **p = 1.0000**. Against the fine-tuned
 arm: **+0.0071**, two items, **p = 0.62**.
 
@@ -354,9 +358,8 @@ anything it can detect (−0.0071 against the leader, p = 0.62). `gemma_m` costs
 all three are within one item of each other.
 
 **What "can detect" means at n = 280.** Against `qwen_m`, Holm found no gap smaller than
-10 items significant (+0.0357: `mistral_s`, `llama_s`, `mistral_m`). An 8-item gap (+0.0286, `mistral_l`,
-p = 0.0076 against a threshold of 0.0026) and a 7-item gap (+0.0250, `qwen_l`, p = 0.0166
-against 0.0028) were not significant. So a benefit of paying of up to about 3 points cannot be
+14 items significant (+0.0500: `deepseek_s`, p = 0.0001). Three 10-item gaps (+0.0357: `mistral_s`, `llama_s`, `mistral_m`,
+p = 0.0020 against a threshold of 0.0001) were not significant. So a benefit of paying of up to about 4 points cannot be
 ruled out here, and "not significant" in this section means that, not "no difference".
 
 ### 3.3 Macro-F1, and why it needed a different test
@@ -364,7 +367,8 @@ ruled out here, and "not significant" in this section means that, not "no differ
 `family_test.py` cannot take macro-F1 — the sign-flip permutation requires a per-item
 value. `bootstrap_test.py` resamples items, scoring both arms on the same draw.
 
-Accuracy can be tested **both** ways, so it was, on the same arm and Holm family:
+Accuracy can be tested **both** ways, so it was, on the same arm and Holm family (its 27 opponents, not corrected for
+the arm having been chosen, which brings the first count to 5):
 
 ```
 family_test.py     sign-flip permutation, exact null    significantly different from  8 of 27
@@ -526,10 +530,11 @@ predictions and the adjudication records. The original runs and scores are uncha
 | `bert_base_fy` | 0.9500 (2) | 0.9050 (25–27) |
 | `bert_mini` | 0.9450 (3) | 0.9050 (25–27) |
 
-Holm over the 29 other arms, on v2: `anthropic_l` differs significantly from 9, including all three
-fine-tunes (p 0.0001–0.0005), and is not significantly different from 20 hosted arms. `bert_base_ta` is
-significantly below `anthropic_l` and `openai_m`. On DBpedia the top stays a crowd: `gemma_m`
-and `qwen_m` lead at 0.9964, `gemma_m` differs significantly from only 5 of 27, and `bert_base_fy`
+On v2 `anthropic_l`, corrected for having been chosen as the leader, differs significantly from 3 of the 29 other arms, the zero-shot `bart_mnli` and
+the two rule-based baselines, and not from the three fine-tunes (0.0800 behind, p 0.0001–0.0004 against 0.0001) or the 23 other hosted arms.
+So that every hosted arm scores above every fine-tune is an order of point estimates, and the leader's own lead in it is not
+significant. On DBpedia the top stays a crowd: `gemma_m`
+and `qwen_m` lead at 0.9964, `gemma_m` differs significantly from only 3 of 27, and `bert_base_fy`
 moves from 3rd= to 11th= (tied with `openai_s` and `gemma_l`) at an unchanged 0.9857.
 
 So the fine-tunes' AG News lead was the corpus's convention, learned. If your labels follow a
@@ -616,8 +621,7 @@ almost never measured.**
 
 **On AG News the fine-tune's lead is concentrated in the corpus's labelling; on DBpedia it is
 level with the top group.** On AG News the best fine-tune is 0.050 ahead of the best paid arm
-(10 items, p = 0.022 against a threshold of 0.0167 — not significant at this n, on the
-boundary), and that lead sits in items the corpus's labels reward (§3.4). On DBpedia it is two
+(10 items, p = 0.022 — not significant at this n), and that lead sits in items the corpus's labels reward (§3.4). On DBpedia it is two
 items behind the leader and not significant (−0.0071, p = 0.62), inside the top group, not
 above it. On neither corpus is a fine-tune significantly different from the best paid arm; on both it
 costs less to run. The pair is consistent with headroom deciding whether training buys
@@ -710,14 +714,16 @@ uv run fetch.py --n 280 && uv run fetch.py --n 56
 cd ../../harness
 PY=../examples/classification-dbpedia-14/.venv/bin/python
 $PY tools/classification_report.py --dataset-id dbpedia_280
-$PY scripts/cli.py family-test dbpedia_280 --a db_qwen_m_v1 --against db_ --metric correct
+$PY scripts/cli.py family-test dbpedia_280 --a db_qwen_m_v1 --against db_ --metric correct --chosen
+
 $PY scripts/bootstrap_test.py --dataset-id dbpedia_280 --a db_qwen_m_v1 --against db_ --metric macro_f1
 $PY scripts/cli.py rank-stability dbpedia_280 --metric correct
 $PY scripts/cli.py family-test dbpedia_280 --a db_bert_base_fy_v1 --against db_ --metric correct
 
 PY=../examples/classification-ag-news/.venv/bin/python
 $PY tools/classification_report.py --dataset-id ag_news_200
-$PY scripts/cli.py family-test ag_news_200 --a ag_bert_base_ta_v1 --against ag_ --metric correct
+$PY scripts/cli.py family-test ag_news_200 --a ag_bert_base_ta_v1 --against ag_ --metric correct --chosen
+
 $PY scripts/cli.py family-test ag_news_200 --a ag_bert_mini_v1    --against ag_ --metric correct
 $PY scripts/bootstrap_test.py --dataset-id ag_news_200 --a ag_bert_base_ta_v1 --against ag_ --metric macro_f1
 $PY scripts/holdout_significance.py --dataset-id ag_news_200 --exclude-dataset ag_news_20 --metric correct
