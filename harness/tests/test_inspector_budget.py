@@ -71,6 +71,18 @@ def deployed() -> tuple:
     return cmd[next(i for i, x in enumerate(cmd) if x.endswith("catalog_serve.py")) + 1 :], mem
 
 
+#: The inspector's environment that sizes its memory, measured as infra/compose.yml sets it.
+SIZING = ("EVH_VIEW_CACHE_VALUES",)
+
+
+def sized() -> dict[str, str]:
+    """The SIZING variables infra/compose.yml gives the inspector, so the peak is measured under its own budgets."""
+    env = (
+        yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]["inspector"].get("environment") or {}
+    )
+    return {k: str(env[k]) for k in SIZING if k in env}
+
+
 class Client:
     """The requests a deployment's visitors make: its Host, and a client address per 40 requests, so --rate (the
     deployment's own, 60 a minute per client) is in force and a run of many reads is not one client's."""
@@ -291,7 +303,7 @@ def main() -> int:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-            env=os.environ.copy(),
+            env={**os.environ, **sized()},
             encoding="utf-8",
         )
         lines: list = []
