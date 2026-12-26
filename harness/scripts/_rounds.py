@@ -386,6 +386,8 @@ def evidence_values(rnd: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
         "compared_to": ev.get("compared_to") or "leader",
         "baseline_arm": ev.get("baseline_arm"),
         "reference": ev.get("reference"),
+        "family": ev.get("family"),
+        "family_of": ev.get("family_of") or "pairs",
         "rows": ev["rows"],
         "against": ev["against"],
         "out": ev.get("out") or {},

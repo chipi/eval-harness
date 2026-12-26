@@ -246,6 +246,16 @@ _ROUND_EVIDENCE = {
             "enum": ["leader", "baseline"],
             "description": "what the rows are read against: the goal's `compare_to`",
         },
+        "family": {
+            "type": ["integer", "null"],
+            "description": "the Holm family the rows were corrected over (ADR-0036): every pair of the round's arms "
+            "against a leader chosen from them, the arms tested against a baseline; null with no rows",
+        },
+        "family_of": {
+            "type": "string",
+            "enum": ["pairs", "arms"],
+            "description": "what `family` counts: every pair of the arms (a chosen leader) or the arms (a baseline)",
+        },
         "baseline_arm": {"type": ["string", "null"], "description": "the arm the round started from"},
         "reference": {
             "type": ["string", "null"],
@@ -686,8 +696,14 @@ def say_evidence(r: dict[str, Any]) -> str:
     ]
     zero = r.get("baseline_arm") if r.get("compared_to") == "baseline" else r.get("leader")
     if r["rows"] and zero:
+        from evaluation_harness._goal_view import holm_text  # noqa: PLC0415
+
+        held = holm_text(
+            {"family": r.get("family"), "family_of": r.get("family_of"), "threshold": 0}, level=False
+        )
         lines.append(
-            f"  each arm against the {r.get('compared_to') or 'leader'} {zero.rsplit('/', 1)[-1]} (paired, Holm):"
+            f"  each arm against the {r.get('compared_to') or 'leader'} {zero.rsplit('/', 1)[-1]} "
+            f"(paired, {held.strip()[1:-1] or 'Holm'}):"
         )
     lines += [
         f"  {x['arm'].rsplit('/', 1)[-1]:<32} {x['verdict']:<18} delta {x['delta']:+.4f}  p {fmt_p(x['p'])}"

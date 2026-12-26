@@ -185,7 +185,19 @@ try:
         "--arm far_v1" in said and not any(f"--arm {a}" in said for a in NEAR) and "--promote" not in said,
         said,
     )
+    text = _cli.run(proj, env, "round", "evidence", "g", "r1").stdout
+    check(
+        "... and names its family: every pair of the round's arms, the leader chosen from them (ADR-0036)",
+        (ev.get("family"), ev.get("family_of")) == (15, "pairs")
+        and "(paired, Holm, family 15: every pair of 6 arms):" in text,
+        ({"family": ev.get("family"), "family_of": ev.get("family_of")}, text[-600:]),
+    )
     fixed = result("round", "evidence", "fixed", "r1")
+    check(
+        "... a baseline named in advance: its family is the arms tested against it",
+        (fixed.get("family"), fixed.get("family_of")) == (5, "arms"),
+        {"family": fixed.get("family"), "family_of": fixed.get("family_of")},
+    )
     check(
         "a baseline named in advance is still held to its five tests, though it leads",
         worse(rows_with(fixed.get("rows"), "verdict")) == NEAR | {"far_v1"},
