@@ -28,7 +28,9 @@ READ = (
 def read(**env: str | None) -> subprocess.CompletedProcess:
     e = {k: v for k, v in os.environ.items() if k not in ("EVAL_MAX_COST_USD", "EVAL_TIMEOUT_S")}
     e.update({k: v for k, v in env.items() if v is not None})
-    return subprocess.run([sys.executable, "-c", READ], env=e, capture_output=True, text=True, check=False)  # nosec B603
+    return subprocess.run(
+        [sys.executable, "-c", READ], env=e, capture_output=True, text=True, encoding="utf-8", check=False
+    )  # nosec B603
 
 
 def said(r: subprocess.CompletedProcess) -> str:
