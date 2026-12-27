@@ -161,10 +161,54 @@ def readers_of(record: dict[str, Any] | None) -> list[str] | None:
     return [str(x) for x in got] if isinstance(got, list) else None
 
 
-def may_read(record: dict[str, Any] | None, reader: str | None) -> bool:
-    """Whether `reader` (a system id, or `judge:<scorer_id>/<judge_id>`) may have a dataset's items called on it: its
-    record names no readers, or one of them (an id or a glob) matches. A reader that is None calls nothing."""
-    readers = readers_of(record)
+def lineage_readers(
+    record: dict[str, Any] | None, data: Path | None = None
+) -> tuple[list[str] | None, list[str], list[str]]:
+    """(the readers a dataset has, the datasets that name them, the ancestors that are missing), read when asked: the
+    record's own readers met with those of every ancestor through `derived_from`, `split.from` and `extended_from`, so
+    a part made before its parent named readers is as closed as the parent. A loop ends where it closes. A parent whose
+    record is not there is listed in the third: what it would have said is not known."""
+    rec = record or {}
+    seen = {str(rec.get("dataset_id") or "")}
+    todo = [rec]
+    lists: list[list[str]] = []
+    origins: list[str] = []
+    missing: list[str] = []
+    while todo:
+        cur = todo.pop(0)
+        got = readers_of(cur)
+        if got is not None:
+            lists.append(got)
+            origins.append(str(cur.get("dataset_id") or ""))
+        for parent in parents_of(cur):
+            if parent in seen:
+                continue
+            seen.add(parent)
+            f = record_file(parent, data)
+            try:
+                todo.append(_common.read_json(f) if _store.is_file(f) else {})
+            except (OSError, ValueError):
+                todo.append({})
+            if not todo[-1]:
+                todo.pop()
+                missing.append(parent)
+            else:
+                todo[-1].setdefault("dataset_id", parent)
+    return meet(*lists), origins, missing
+
+
+def effective_readers(record: dict[str, Any] | None, data: Path | None = None) -> list[str] | None:
+    """A dataset's readers, its own met with every ancestor's (`lineage_readers`); None: any system."""
+    return lineage_readers(record, data)[0]
+
+
+def may_read(record: dict[str, Any] | None, reader: str | None, data: Path | None = None) -> bool:
+    """Whether `reader` (a system id, or `judge:<scorer_id>/<judge_id>`) may have a dataset's items called on it: the
+    dataset's readers, its own met with every ancestor's, name none, or one of them (an id or a glob) matches. A reader
+    that is None calls nothing. A dataset with a missing ancestor is read by no one."""
+    readers, _origins, missing = lineage_readers(record, data)
+    if missing:
+        return reader is None
     return readers is None or reader is None or any(fnmatch.fnmatchcase(reader, p) for p in readers)
 
 
@@ -227,12 +271,20 @@ def parents_of(record: dict[str, Any]) -> list[str]:
 
 
 def readers_line(dataset_id: str | None, data: Path | None = None) -> str:
-    """ "read only by a_v1, b_*" for a dataset that names its readers, else ""."""
-    if not dataset_id:
+    """ "read only by a_v1, b_*" for a dataset whose readers are named, and where they come from when an ancestor names
+    them ("(from tk_v1)"); "" when any system may read it."""
+    f = record_file(dataset_id, data) if dataset_id else None
+    if f is None or not _store.is_file(f):
         return ""
-    f = record_file(dataset_id, data)
-    names = readers_of(_common.read_json(f)) if _store.is_file(f) else None
-    return f"read only by {', '.join(names)}" if names is not None else ""
+    rec = _common.read_json(f)
+    rec.setdefault("dataset_id", dataset_id)
+    names, origins, missing = lineage_readers(rec, data)
+    if missing:
+        return f"read by no one: {', '.join(missing)} is not in this project"
+    if names is None:
+        return ""
+    where = [o for o in origins if o != dataset_id]
+    return f"read only by {', '.join(names)}" + (f" (from {', '.join(where)})" if where else "")
 
 
 def source_dir(record: dict[str, Any], data: Path | None = None) -> Path:

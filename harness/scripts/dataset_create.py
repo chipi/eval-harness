@@ -559,7 +559,11 @@ def _carry_readers(doc: dict[str, Any], dataset_id: str, previous: dict, parent:
     dataset it replaces named and what its parent names, whichever of them admit the fewest. The parent's `text` and
     `content` it already took (`inherited`); a hidden parent hides what is made from it."""
     readers = _datasets.meet(
-        _datasets.readers_of(doc), _datasets.readers_of(previous), _datasets.readers_of(parent)
+        _datasets.readers_of(doc),
+        _datasets.readers_of(previous),
+        _datasets.effective_readers(
+            {**parent, "dataset_id": (doc.get("derived_from") or {}).get("dataset_id")}
+        ),
     )
     if readers is None:
         doc.pop("readers", None)

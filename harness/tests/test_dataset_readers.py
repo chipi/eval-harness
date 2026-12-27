@@ -189,9 +189,9 @@ def run_op(name, **inputs):
     return code, buf.getvalue(), why
 
 
-def scorer_file(sid, judges):
+def scorer_file(sid, judges, dataset="tk_v1"):
     doc = {
-        "scorer_id": sid, "kind": "judge", "dataset_id": "tk_v1", "mode": "grade", "explain": False, "task": TASK,
+        "scorer_id": sid, "kind": "judge", "dataset_id": dataset, "mode": "grade", "explain": False, "task": TASK,
         "prompt": {"file": "judge_prompt.txt"},
         "protocol": {"outputs_per_call": 2, "blinding": True, "order_seed": 0,
                      "position_check_fraction": 0.5, "noise_check_fraction": 0.5},
@@ -830,6 +830,131 @@ try:
         and not (proj / "data" / "sources" / "tk_v4_validation").exists(),
         out(r)[-400:],
     )
+
+    # ── the readers of a dataset are its own met with every ancestor's, read when the check is made ──────────────
+    shutil.copytree(KIT / "tickets", proj / "tutorial" / "lin")
+    r = evh("dataset", "create", "lin_v1", "--source-dir", "tutorial/lin")
+    r = r if r.returncode else evh("dataset", "split", "lin_v1", "--test", "0.5")
+    r = r if r.returncode else evh("dataset", "split", "lin_v1_validation", "--test", "0.5", "--seed", "3")
+    r = r if r.returncode else evh("dataset", "materialize", "lin_v1_test")
+    r = r if r.returncode else evh("dataset", "materialize", "lin_v1_validation_test")
+    check(
+        "setup: a split, and a split of one of its parts, of a dataset that names no readers",
+        r.returncode == 0 and "readers" not in record("lin_v1_test"),
+        out(r)[-300:],
+    )
+    evh("dataset", "set", "lin_v1", "--readers", "a_v1,b_*")
+    parts = ("lin_v1_test", "lin_v1_validation_test")
+    before = calls()
+    for part in parts:
+        r = evh("run", "create", "--system", "c_v1", "--dataset", part)
+        check(
+            f"readers set on the parent after the split: run create on {part} is refused for a stranger, no call",
+            refused(r, "c_v1", ds=part, names="a_v1, b_*") and "from lin_v1" in out(r) and calls() == before,
+            out(r)[-300:],
+        )
+    r = evh("arm", "smoke", "--system", "c_v1", "--dataset", "lin_v1_test", "--no-record")
+    check(
+        "... arm smoke too",
+        refused(r, "c_v1", ds="lin_v1_test", names="a_v1, b_*") and calls() == before,
+        out(r)[-300:],
+    )
+    r = evh("dataset", "publish", "lin_v1_test", "--to", "huggingface", "--query", '{"repo": "nobody/lin"}')
+    check(
+        "... and publish, naming the readers it inherits",
+        r.returncode != 0
+        and "not-allowed" in out(r)
+        and "lin_v1_test may be read only by a_v1, b_*" in out(r)
+        and not record("lin_v1_test").get("published"),
+        out(r)[-300:],
+    )
+    scorer_file("rl_v1", [{"id": "ja", "params": PA}, {"id": "jb", "params": PB}], dataset="lin_v1_test")
+    JUDGE_CALLS.clear()
+    code, said, why = run_op("scorer-judge", dataset_id="lin_v1_test", scorer="rl_v1", unvalidated=True)
+    check(
+        "... and scorer judge: the judge is not one of the inherited readers; nothing called",
+        code != 0 and "judge:rl_v1/ja is not one" in why and not JUDGE_CALLS,
+        why[-300:],
+    )
+    r = evh("run", "create", "--system", "a_v1", "--dataset", "lin_v1_validation_test")
+    check(
+        "a system the inherited readers name still runs, two levels down",
+        r.returncode == 0 and calls() > before,
+        out(r)[-300:],
+    )
+    r = evh("dataset", "show", "lin_v1_validation_test")
+    check(
+        "dataset show says where the readers come from",
+        "read only by a_v1, b_* (from lin_v1)" in r.stdout,
+        r.stdout[-400:],
+    )
+    r = evh("dataset", "set", "lin_v1_validation_test", "--readers", "c_v1")
+    check(
+        "dataset set --readers on a grandchild is held to the ancestors' readers",
+        r.returncode != 0 and "narrow that, not widen it" in out(r),
+        out(r)[-300:],
+    )
+
+    # the sampler on a part that inherits
+    _runstore.write_text(
+        proj,
+        "goals/g2.yaml",
+        "goal_id: g2\ntitle: t\nstatement: s\ndecision: d\n"
+        "success_criteria: {primary: {measure: overlap_f1, direction: higher}}\n"
+        "datasets:\n  - {dataset_id: lin_v1_test, role: validation}\n",
+    )
+    (proj / "tutorial" / "gold_lin").mkdir()
+    for it in record("lin_v1_test")["items"]:
+        shutil.copy(proj / "tutorial" / "gold" / f"{it['item_id']}.txt", proj / "tutorial" / "gold_lin")
+    r = evh("label", "import", "lin_v1_test", "g", "--sheet", "tutorial/gold_lin", "--by", "t")
+    r = r if r.returncode else evh("reference", "promote", "lin_v1_test", "--labels", "g", "--tier", "gold",
+                                   "--reason", "the gold is the first sentence", "--by", "t")  # fmt: skip
+    r = (
+        r
+        if r.returncode
+        else evh("run", "create", "--system", "a_v1", "--dataset", "lin_v1_test", "--goal", "g2")
+    )
+    spec2 = proj / "agent2.yaml"
+    spec2.write_text(
+        "dataset: lin_v1_test\nbaseline: {system: a_v1}\nmeasure: overlap_f1\nsampler: agent\n"
+        "accept: {point: {min_gain: 0}}\nstop: {trials: 10}\ndirections: keep what a reader needs\n",
+        encoding="utf-8",
+    )
+    r = r if r.returncode else evh("study", "run", "g2/s2", "--spec", str(spec2))
+    a = evh("study", "ask", "g2/s2", "--json")
+    try:
+        st = json.loads(a.stdout)["result"]["state"]
+    except (ValueError, KeyError):
+        st = {}
+    check(
+        "the sampler on a part whose parent named its readers later: ids and scores only, and the study says why",
+        a.returncode == 0
+        and st.get("weakest_items")
+        and all("text" not in x for x in st["weakest_items"])
+        and "from lin_v1" in str(st.get("text_withheld")),
+        (a.stdout[-400:], a.stderr[-200:]),
+    )
+
+    # a missing ancestor fails closed; a cycle ends
+    doc = record("lin_v1_test")
+    for key in ("split", "readers", "sealed"):
+        doc.pop(key, None)
+    orph = {**doc, "dataset_id": "orph_v1", "derived_from": {**doc["derived_from"], "dataset_id": "gone_v1"}}
+    _runstore.write_text(proj, "datasets/orph_v1.json", json.dumps(orph, indent=2) + "\n")
+    before = calls()
+    r = evh("run", "create", "--system", "a_v1", "--dataset", "orph_v1")
+    check(
+        "a dataset made from a parent that is not in the project fails closed, naming it, even for a named reader",
+        r.returncode != 0 and "not-allowed" in out(r) and "gone_v1" in out(r) and calls() == before,
+        out(r)[-300:],
+    )
+    cyc_a = {**doc, "dataset_id": "cyc_a", "derived_from": {**doc["derived_from"], "dataset_id": "cyc_b"}}
+    cyc_b = {**doc, "dataset_id": "cyc_b", "derived_from": {**doc["derived_from"], "dataset_id": "cyc_a"}}
+    cyc_b["readers"] = ["a_v1"]
+    for rec in (cyc_a, cyc_b):
+        _runstore.write_text(proj, f"datasets/{rec['dataset_id']}.json", json.dumps(rec, indent=2) + "\n")
+    got = _datasets.lineage_readers(record("cyc_a"))
+    check("a lineage that loops ends, and keeps the readers it found", got[0] == ["a_v1"] and not got[2], got)
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 sys.exit(summary())

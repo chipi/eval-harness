@@ -43,14 +43,28 @@ def reader_of(cfg: dict[str, Any]) -> str | None:
 
 
 def refuse_reader(dataset_id: str | None, reader: str | None, what: str, data: Path | None = None) -> None:
-    """Refuse `what` (not-allowed) when the dataset names its readers and `reader` is not one."""
+    """Refuse `what` (not-allowed) when the dataset's readers, its own met with those of every ancestor, do not name
+    `reader`; and when an ancestor's record is not there, for it cannot be told who may read it."""
     doc = _seal.record_of(dataset_id, data)
-    if _datasets.may_read(doc, reader):
+    if doc:
+        doc.setdefault("dataset_id", dataset_id)
+    readers, origins, missing = _datasets.lineage_readers(doc, data)
+    if reader is None or (readers is None and not missing):
         return
-    names = ", ".join(_datasets.readers_of(doc) or [])
+    if missing:
+        die(
+            f"{dataset_id} is made from {', '.join(missing)}, which is not in this project: who may read it cannot "
+            f"be told, so {what} is refused before anything is called or written",
+            "not-allowed",
+        )
+    if _datasets.may_read(doc, reader, data):
+        return
+    where = [o for o in origins if o != dataset_id]
     die(
-        f"{dataset_id} may be read only by {names}; {reader} is not one. {what} is refused before anything is called "
-        f"or written (who may read it: evh dataset set {dataset_id} --readers a_v1,b_*; readers decides who may call "
+        f"{dataset_id} may be read only by {', '.join(readers or [])}; {reader} is not one. {what} is refused before "
+        "anything is called or written"
+        + (f" (readers it has from {', '.join(where)})" if where else "")
+        + f" (who may read it: evh dataset set {dataset_id} --readers a_v1,b_*; readers decides who may call "
         "on a dataset, not who may see it)",
         "not-allowed",
     )

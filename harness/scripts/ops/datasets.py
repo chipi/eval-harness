@@ -1001,8 +1001,10 @@ def say_dataset(r: dict[str, Any]) -> str:
         lines.append(f"  fieldset     {rec['fieldset']}")
     if rec.get("sealed"):
         lines.append(f"  sealed       held out at {rec['sealed'].get('at', '?')}")
-    if rec.get("readers") is not None:
-        lines.append(f"  readers      read only by {', '.join(rec['readers'])}")
+    from evaluation_harness.model.datasets import readers_line  # noqa: PLC0415
+
+    if shown := readers_line(r["dataset"]):
+        lines.append(f"  readers      {shown}")
     p = r["lineage"]["parent"]
     if p:
         lines.append(

@@ -79,7 +79,7 @@ def _set_readers(doc: dict[str, Any], dataset_id: str, text: str, said: list[str
     new = _readers_named(text)
     for p in _datasets.parents_of(doc):
         f = DATASETS / f"{p}.json"
-        parent = _datasets.readers_of(read_json(f)) if _store.is_file(f) else None
+        parent = _datasets.effective_readers({**read_json(f), "dataset_id": p}) if _store.is_file(f) else None
         if not _datasets.narrows(new, parent):
             die(
                 f"{dataset_id} is made from {p}, which may be read only by {', '.join(parent or [])}: its readers "

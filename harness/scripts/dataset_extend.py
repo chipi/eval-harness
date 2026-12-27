@@ -121,7 +121,8 @@ def _readers_of_extension(
     """Who may read the next version (RFC-044 C): those V1 and every dataset a pick comes from admit; refused, before
     anything is copied, when no one is. Items come into a dataset only with the readers they had."""
     readers = _datasets.meet(
-        _datasets.readers_of(v1), *(_datasets.readers_of(load_dataset(p["from"])) for p in chosen)
+        _datasets.effective_readers(v1),
+        *(_datasets.effective_readers(load_dataset(p["from"])) for p in chosen),
     )
     if readers is not None and not readers:
         die(

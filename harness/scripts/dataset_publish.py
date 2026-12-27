@@ -37,12 +37,20 @@ def body(*, dataset_id: str, to: str, query: str) -> dict[str, Any]:
     record = read_json(f)
     if record.get("text") == "hidden":
         die(f"{dataset_id}: its text is hidden; a hidden dataset is never published", "not-public")
-    names = _datasets.readers_of(record)
-    if names is not None:
+    names, origins, missing = _datasets.lineage_readers({**record, "dataset_id": dataset_id})
+    if missing:
         die(
-            f"{dataset_id} may be read only by {', '.join(names)}: a dataset that names its readers is never "
-            "published (it would leave the machine for anyone). Clear them first: evh dataset set "
-            f"{dataset_id} --readers none",
+            f"{dataset_id} is made from {', '.join(missing)}, which is not in this project: who may read it cannot "
+            "be told, so it is not published",
+            "not-allowed",
+        )
+    if names is not None:
+        where = [o for o in origins if o != dataset_id]
+        die(
+            f"{dataset_id} may be read only by {', '.join(names)}"
+            + (f" (readers it has from {', '.join(where)})" if where else "")
+            + ": a dataset that names its readers is never published (it would leave the machine for anyone). "
+            f"Clear them first: evh dataset set {', '.join(where or [dataset_id])} --readers none",
             "not-allowed",
         )
     try:

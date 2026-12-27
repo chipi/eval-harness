@@ -263,8 +263,11 @@ A dataset made from another (a split's parts, `dataset create --from`, `dataset 
 `text`, and may narrow the readers, never widen them: `evh dataset set` refuses a list the parent's does not cover (a literal
 under a glob it matches, a `prefix*` glob under a shorter prefix; any other glob is refused as one it cannot show narrows). An
 extension gets the readers every source of its picks admits, and is refused when no system is in all of them. A `--force`
-re-create of a dataset keeps the readers it had. Readers set on a parent after its children were made do not reach them: set
-them there too. `readers` decides who may *call* on a dataset, not who may *see* it: that is `text: hidden` on public surfaces and
+re-create of a dataset keeps the readers it had. A dataset's readers are its own met with those of every
+ancestor (`derived_from`, `split.from`, `extended_from`), read when the check is made: readers set on a parent after its parts were
+split off close the parts too, and `evh dataset show` says where they come from ("read only by a_v1, b_* (from tk_v1)"). A dataset
+whose ancestor's record is not in the project is refused for every system (`not-allowed`, naming the missing parent), for who may read
+it cannot be told. `readers` decides who may *call* on a dataset, not who may *see* it: that is `text: hidden` on public surfaces and
 the seal's exposure register. It names systems, never a property such as "local", because the harness cannot know where a
 custom adapter sends an item; the adapter's own check stays.
 

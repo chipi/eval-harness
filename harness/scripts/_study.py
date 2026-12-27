@@ -555,10 +555,18 @@ def withheld(goal: str, sid: str) -> str | None:
     from evaluation_harness.model import datasets as _datasets  # noqa: PLC0415
 
     dataset = str(spec(goal, sid)["dataset"])
-    names = _datasets.readers_of(_seal.record_of(dataset))
+    names, origins, missing = _datasets.lineage_readers({**_seal.record_of(dataset), "dataset_id": dataset})
+    never = "the sampler is shown its items' ids and scores, never their text"
+    if missing:
+        return f"{dataset} is made from {', '.join(missing)}, which is not in this project: {never}"
     if names is None:
         return None
-    return f"{dataset} may be read only by {', '.join(names)}: the sampler is shown its items' ids and scores, never their text"
+    where = [o for o in origins if o != dataset]
+    return (
+        f"{dataset} may be read only by {', '.join(names)}"
+        + (f" (readers it has from {', '.join(where)})" if where else "")
+        + f": {never}"
+    )
 
 
 def why_withheld(state_: dict[str, Any]) -> dict[str, Any]:
