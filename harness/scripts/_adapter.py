@@ -454,9 +454,9 @@ def _on_disk(path: Path) -> Path:
         return path
     mine = _common.ROOT / ".build" / "items" / key
     data = _store.read_bytes(path)
-    if not mine.is_file() or mine.read_bytes() != data:
-        mine.parent.mkdir(parents=True, exist_ok=True)
-        mine.write_bytes(data)
+    if not _store.is_file(mine) or _store.read_bytes(mine) != data:
+        _store.mkdir(mine.parent, parents=True, exist_ok=True)
+        _store.write_bytes(mine, data)
     return mine
 
 

@@ -65,7 +65,9 @@ class Item:
 
     def read(self) -> bytes:
         """The item's bytes, as materialized."""
-        return Path(self.path).read_bytes()
+        from evaluation_harness import _store  # noqa: PLC0415
+
+        return _store.read_bytes(self.path)
 
 
 @dataclass
