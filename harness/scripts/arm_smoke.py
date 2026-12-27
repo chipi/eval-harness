@@ -513,7 +513,10 @@ def _smoke_item(
     except _common.CostCapExceeded:  # the provider layer's own count reached the cap
         return None
     except Exception as exc:  # noqa: BLE001  (a smoke reports a failure, it does not stop on it)
-        row.update(s=round(time.perf_counter() - t0, 2), error=f"{type(exc).__name__}: {_providers.redact(str(exc), secrets)}")
+        row.update(
+            s=round(time.perf_counter() - t0, 2),
+            error=f"{type(exc).__name__}: {_providers.redact(str(exc), secrets)}",
+        )
         if found := artifact_of(getattr(exc, "meta", None)):  # what the failed call left to open
             row["artifact"] = found
         return row

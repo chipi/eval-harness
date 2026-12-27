@@ -993,7 +993,7 @@ try:
     before = calls()
     r = evh("run", "create", "--system", "a_v1", "--dataset", "nul_v1")
     check(
-        "a record with `\"readers\": null` is a rule that cannot be read: refused, no call, even for a named system",
+        'a record with `"readers": null` is a rule that cannot be read: refused, no call, even for a named system',
         r.returncode != 0 and "not-allowed" in out(r) and calls() == before,
         (out(m)[-200:], out(r)[-300:], calls(), before),
     )

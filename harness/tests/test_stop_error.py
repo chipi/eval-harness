@@ -104,7 +104,7 @@ try:
     _runstore.write_text(
         proj,
         "systems/short_v1.yaml",
-        f"system_id: short_v1\nadapter: adapter.py\nparams:\n  mode: short\n  api_key_env: SHORT_API_KEY\n",
+        "system_id: short_v1\nadapter: adapter.py\nparams:\n  mode: short\n  api_key_env: SHORT_API_KEY\n",
     )
     r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
     r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")

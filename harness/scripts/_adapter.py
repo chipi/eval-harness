@@ -485,7 +485,9 @@ def item_maker(call_system: Any, dataset_id: str, mat: Path) -> Any:
 
     def make(record: dict[str, Any]) -> Any:
         path = _on_disk(
-            Path(mat) / (record.get("source_path") or record["item_id"]), record.get("source_sha256"), verified
+            Path(mat) / (record.get("source_path") or record["item_id"]),
+            record.get("source_sha256"),
+            verified,
         )
         return Item(
             item_id=record["item_id"],

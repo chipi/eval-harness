@@ -199,8 +199,8 @@ try:
     check("Item(...): read() is the file's bytes; its fields and its attributes cannot be assigned", ok)
     held = {"a": {"b": 1}, "c": [1]}
     nested = Item("i", "d", shot, "image/jpeg", held, ())
-    nested.fields["a"]["b"] = 2  # type: ignore[index]
-    nested.fields["c"].append(2)  # type: ignore[attr-defined]
+    nested.fields["a"]["b"] = 2
+    nested.fields["c"].append(2)
     check(
         "Item(...): an adapter that changes a nested value of `fields` changes its own copy, never what the harness holds",
         held == {"a": {"b": 1}, "c": [1]} and nested.fields["a"]["b"] == 2,
@@ -295,7 +295,7 @@ try:
     )
 
     # ── the copy an adapter opens, in the database's store: not compared byte for byte on every call ───────────
-    from evaluation_harness import _common, _store  # noqa: E402
+    from evaluation_harness import _common, _store
 
     mat = _common.MATERIALIZED / "tk_v1"
     rec = ds["items"][0]

@@ -241,7 +241,9 @@ try:
     # G: a model hook that answers differently only after the warm-up is refused before the first item
     (proj / "b.py").write_text(HOOKED, encoding="utf-8")
     _runstore.write_text(
-        proj, "systems/hook_v1.yaml", "system_id: hook_v1\nadapter: b.py\nparams:\n  provider: echo\n  n: 30\n"
+        proj,
+        "systems/hook_v1.yaml",
+        "system_id: hook_v1\nadapter: b.py\nparams:\n  provider: echo\n  n: 30\n",
     )
     r = evh("run", "create", "--system", "hook_v1", "--dataset", DS)
     base = next((x for x in all_runs() if x.startswith("hook_v1")), "")
@@ -287,7 +289,11 @@ try:
     R.write_run(dups[-1], {**rec, "as_new_arm": True})
     _store.close()
     ok, line = v8()
-    check("I: `as_new_arm` on a run that is not a repeat of another does not exempt it: V8 still fails", not ok, line)
+    check(
+        "I: `as_new_arm` on a run that is not a repeat of another does not exempt it: V8 still fails",
+        not ok,
+        line,
+    )
 finally:
     _store.close()
     shutil.rmtree(proj, ignore_errors=True)
