@@ -276,6 +276,15 @@ try:
     )
 
     # ── may_read: the one decision ───────────────────────────────────────────────────────────────────────────────
+    # A readers value that is not a list (a record edited by hand) is a rule that cannot be read: it closes the
+    # dataset, never opens it.
+    malformed = ("a_v1", 5, {"a_v1": True}, [None], ["a_v1", 3], "")
+    check(
+        "may_read: readers that are not a list of names (a string, a number, an object) admit no one, never anyone",
+        not any(_datasets.may_read({"readers": bad}, "a_v1") for bad in malformed)
+        and _datasets.may_read({"readers": None}, "a_v1"),
+        [_datasets.readers_of({"readers": bad}) for bad in malformed],
+    )
     d = {"readers": READERS}
     check(
         "may_read: an id, a glob, a judge by its name; no readers means anyone; a reader that calls nothing is allowed",
