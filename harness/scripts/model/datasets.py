@@ -157,11 +157,12 @@ def selection_only(dataset_id: str | None, data: Path | None = None) -> bool:
 
 def readers_of(record: dict[str, Any] | None) -> list[str] | None:
     """The systems and judges a dataset's record names as its readers (RFC-044 C), or None: any system may read it.
-    A value that is not a list of names (a record edited by hand) is a rule that cannot be read: [] (no one), never
-    None, so it closes the dataset rather than opening it."""
-    got = (record or {}).get("readers")
-    if got is None:
+    Only a record with no `readers` key is open. A value that is not a list of names, `null` included (a record edited by
+    hand), is a rule that cannot be read: [] (no one), never None, so it closes the dataset rather than opening it."""
+    rec = record or {}
+    if "readers" not in rec:
         return None
+    got = rec["readers"]
     if not isinstance(got, list) or not all(isinstance(x, str) and x.strip() for x in got):
         return []
     return list(got)

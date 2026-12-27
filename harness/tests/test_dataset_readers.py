@@ -278,11 +278,13 @@ try:
     # ── may_read: the one decision ───────────────────────────────────────────────────────────────────────────────
     # A readers value that is not a list (a record edited by hand) is a rule that cannot be read: it closes the
     # dataset, never opens it.
-    malformed = ("a_v1", 5, {"a_v1": True}, [None], ["a_v1", 3], "")
+    malformed = ("a_v1", 5, {"a_v1": True}, [None], ["a_v1", 3], "", None)
     check(
-        "may_read: readers that are not a list of names (a string, a number, an object) admit no one, never anyone",
+        "may_read: readers that are not a list of names (a string, a number, an object, null) admit no one, never anyone; "
+        "only a record with no `readers` key is open",
         not any(_datasets.may_read({"readers": bad}, "a_v1") for bad in malformed)
-        and _datasets.may_read({"readers": None}, "a_v1"),
+        and _datasets.may_read({}, "a_v1")
+        and _datasets.readers_of({}) is None,
         [_datasets.readers_of({"readers": bad}) for bad in malformed],
     )
     d = {"readers": READERS}
@@ -984,6 +986,16 @@ try:
         _datasets.readers_line("orph_v1")
         == "read only by a_v1 (set on orph_v1; its parent gone_v1 is not in this project)",
         _datasets.readers_line("orph_v1"),
+    )
+    nul = {**record("tk_v1"), "dataset_id": "nul_v1", "readers": None}
+    _runstore.write_text(proj, "datasets/nul_v1.json", json.dumps(nul, indent=2) + "\n")
+    m = evh("dataset", "materialize", "nul_v1")
+    before = calls()
+    r = evh("run", "create", "--system", "a_v1", "--dataset", "nul_v1")
+    check(
+        "a record with `\"readers\": null` is a rule that cannot be read: refused, no call, even for a named system",
+        r.returncode != 0 and "not-allowed" in out(r) and calls() == before,
+        (out(m)[-200:], out(r)[-300:], calls(), before),
     )
     cyc_a = {**doc, "dataset_id": "cyc_a", "derived_from": {**doc["derived_from"], "dataset_id": "cyc_b"}}
     cyc_b = {**doc, "dataset_id": "cyc_b", "derived_from": {**doc["derived_from"], "dataset_id": "cyc_a"}}
