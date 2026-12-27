@@ -4,7 +4,9 @@
   rush 0.9"): the eight gaps of [issue #79](https://github.com/chipi/eval-harness/issues/79), with three choices made
   the same day: a dataset names the systems that may read it (an allow-list, C); pictures through every view (B, "full
   media"); and a promotion refuses a dirty run only when a file the run read changed (H, "scope the refusal too", a
-  change to a gate). Reviewed by the advisor (Fable) on 2026-12-27; its changes are applied and listed under "Review".
+  change to a gate). Issue [#80](https://github.com/chipi/eval-harness/issues/80), from the same benchmark's second round,
+  added I and J (owner, 2026-12-27: a repeat that is not the same measurement is refused at launch; the adapter's
+  fingerprint stays the whole file, documented; a re-score checks every run before it writes any). Reviewed by the advisor (Fable) on 2026-12-27; its changes are applied and listed under "Review".
 - **Authors**: Marko Dragoljevic
 - **Related**: [RFC-019](RFC-019-datasets-from-production.md) (`text: hidden`), [RFC-042](RFC-042-what-a-learned-controller-needs.md)
   (`use: selection`), [ADR-0003](../adr/ADR-0003-item-fields-and-url-items.md) (an item is its bytes),
@@ -37,6 +39,8 @@ told nothing about the item it is given (A). A picture could not be an item with
 | F | A stopped run keeps the whole error, scrubbed where the dataset is hidden | 6 |
 | G | `arm smoke`: a hosted model's different answers are a note, not a failure | 7 |
 | H | Dirtiness: a run records which changed files it read; a promotion refuses only those | 8 |
+| I | A repeat that is not the same measurement as its `--of` run is refused before it spends | #80: 1, 3 |
+| J | A re-score checks every run before it writes any | #80: 2 |
 
 ## What is there now
 
@@ -206,6 +210,28 @@ stays. Every page that says a run is dirty says which: "dirty: N files it did no
 (promotion), on the owner's choice of 2026-12-27; an ADR records it when this RFC is accepted. Its limit is the
 undeclared read of a child process; INTEGRATION says so and says to declare it.
 
+### I. A repeat that is not the same measurement
+
+`evh run create --purpose repeat --of RUN` is refused before any call (`mismatch`) when it would not join RUN's arm, the
+test `same_measurement` already makes for the launch line (`model/runs.py`, `differences()`): the refusal names what
+differs, as that line does, and says how to run it as RUN was run. `--as-new-arm` runs it anyway, as its own arm under
+`repeats`, and V8 counts it as a deliberate second arm without an entry in `duplicate_ok`. Today it runs, spends, is
+read apart, and `evh check` then fails V8 (`validate_tree.py:1098-1181`), whose way out loosens a check. The goal page's
+second row for the same model (#80 point 3) then appears only when asked for.
+
+The adapter's fingerprint stays the whole adapter file (RFC-001: `score()` is in it, so its code is part of what a
+number means). INTEGRATION says what follows from that: code that neither shapes a request nor scores (reporting,
+plotting, helpers) belongs outside the adapter file, where an edit does not split an arm, and `fingerprint(params)` can
+declare `prompt_sha256` so a change to what reaches the model is named as such. A rule used at scoring is the scorer and
+splits the arm, as it should.
+
+### J. A re-score checks every run before it writes any
+
+`evh run rescore` computes every run's rows before it writes one. If any run would refuse (`would-overwrite`: it already
+holds a score under the same key with other rows, `rescore.py:542-575`), nothing is written and every refused run is
+listed with its cause. `--skip-refused` writes the others and lists what it skipped. Today it writes run by run in id
+order and stops at the first refusal (`rescore.py:658`), so the runs sorted before it are written and the rest are not.
+
 ## Non-Goals
 
 - Pictures through the bundled adapter's providers (an OpenAI-shaped `image_url` content part): a custom adapter does it
@@ -215,11 +241,13 @@ undeclared read of a child process; INTEGRATION says so and says to declare it.
 - Audio and video items: B's media types are pictures; other bytes are shown as bytes.
 - A "local" property of a system (C).
 - A silver interval on the goal page (E).
+- A narrower adapter fingerprint, separating request code from scoring code in one file (I): the owner kept
+  the whole file (2026-12-27).
 
 ## Build
 
 One batch, one PR, in this order: F and G (small, no design left); C (Recce's privacy rule, independent of A); A; B (it
-needs A); D and E; H last (a gate, with its own tests on both stores). Each part lands with the tests that show it, red
+needs A); D and E; I and J; H last (a gate, with its own tests on both stores). Each part lands with the tests that show it, red
 before it, and the docs it changes: INTEGRATION (A, B, F, H), RUNBOOK, CONCEPTS (B, C), UPGRADING and the 0.9.0 notes.
 Recce is asked to rerun its benchmark on the branch before the tag, with its pictures as byte items and its private set
 behind `readers`.
