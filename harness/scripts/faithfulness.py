@@ -25,6 +25,7 @@ from evaluation_harness import (
     _events,
     _faith,
     _outputs,
+    _providers,
     _replay,
 )
 from evaluation_harness._common import (
@@ -200,7 +201,8 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
                 once=True,
             )
     except (_run.SystematicFailure, _run.ServerUnreachable) as exc:
-        die(f"the replay stopped: {exc}; nothing was recorded", "failed")
+        said = _providers.redact(str(exc), _providers.secret_values(dict(call_cfg.get("params") or {})))
+        die(f"the replay stopped: {said}; nothing was recorded", "failed")
     finally:
         shutil.rmtree(live, ignore_errors=True)
     if result["capped_at"]:

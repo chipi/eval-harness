@@ -235,6 +235,21 @@ try:
         )
         text, _row = listed("r_config")
         check("run list says which file", "[dirty: it read settings.json]" in text, text)
+        pub = json.loads(evh("run", "list", "--json", EVH_PUBLIC="1").stdout)["result"]["runs"]
+        prow = next((x for x in pub if x["run_id"] == "r_config"), {})
+        check(
+            "a public server's run list gives the count of the changed files a run read, not their paths",
+            prow.get("dirt_read_count") == 1
+            and "dirt_read" not in prow
+            and "settings.json" not in json.dumps(pub)
+            and prow.get("dirt") == "dirty: it read 1 changed file",
+            prow,
+        )
+        check(
+            "... and the local list keeps the paths",
+            _row.get("dirt_read") == ["settings.json"] and "dirt_read_count" not in _row,
+            _row,
+        )
 
     @part
     def a_module_the_adapter_imports():

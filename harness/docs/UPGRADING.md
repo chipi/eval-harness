@@ -88,7 +88,7 @@ tree used to be refused whatever the file; a run made by 0.9.0 records `build.di
 audit hook) and is refused only when it is not empty. A run made before 0.9.0 has no `dirt_read` and is refused as before, so
 `--allow-dirty` stays for those; nothing is re-written. If your adapter runs another program that reads project files not named in its
 command, declare them (`READS = ["tools/", "config.yaml"]`, paths from the project's root): the harness does not see a child
-process's own reads. `evh run list --json` gains `dirt` and `dirt_read` on a dirty run, and `evh run compare --json` a `dirt` per
+process's own reads. `evh run list --json` gains `dirt` and `dirt_read` on a dirty run (a public server gives `dirt_read_count` instead, no paths), and `evh run compare --json` a `dirt` per
 dirty side. `evh label from-run` still refuses every dirty run.
 
 **Nothing changes until a dataset names `readers`** (RFC-044 C): a dataset with none is read by any system, as before. When you

@@ -726,6 +726,10 @@ _RUNS = {
                         "items": _STR,
                         "description": "a dirty run: the changed paths it read; null when that was not recorded (a run made before 0.9.0, or one the audit hook could not observe). Absent for a run that was not dirty",
                     },
+                    "dirt_read_count": {
+                        "type": ["integer", "null"],
+                        "description": "a public server's answer for a dirty run: how many changed files it read (null: not recorded), in place of `dirt_read`",
+                    },
                     "dirt": {"type": "string", "description": "a dirty run: which files, in a sentence"},
                     "directory": _STR,
                     "scores": shapes.keyed("its scores by metric", _SCORES_VALUE),
@@ -1605,12 +1609,17 @@ _RUN_COLUMNS = (
 
 
 def _dirt_of(build: dict[str, Any]) -> dict[str, Any]:
-    """Which files a dirty run read (RFC-044 H): `dirt_read` the paths (null: not recorded), `dirt` the sentence."""
-    from evaluation_harness import _reads  # noqa: PLC0415
+    """Which files a dirty run read (RFC-044 H): `dirt_read` the paths (null: not recorded), `dirt` the sentence. A public
+    server's answer names no path (a project's file names are its own): `dirt_read_count`, and a sentence of the count."""
+    from evaluation_harness import _reads, _visibility  # noqa: PLC0415
 
     if build.get("dirty") is not True:
         return {}
     read = build.get("dirt_read")
+    if _visibility.public():
+        n = len(read) if isinstance(read, list) else None
+        says = f"dirty: it read {n} changed file{'s' if n != 1 else ''}" if n else _reads.says(build)
+        return {"dirt_read_count": n, "dirt": says}
     return {"dirt_read": read if isinstance(read, list) else None, "dirt": _reads.says(build)}
 
 

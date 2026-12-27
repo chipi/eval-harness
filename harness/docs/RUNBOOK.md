@@ -796,7 +796,7 @@ evh run list
 
 A run is only attributable if it knows its build. `evh run list` marks runs from a
 dirty tree with `*` — their `build.ref` does not describe what actually ran — and a run whose tree was never checked
-(`EVAL_BUILD_REF` set, a run brought in by `evh run import`, or no build recorded) with `?`; `--json` gives `dirty: true | false | null`, null being unknown. A dirty run's line also says which files: `[dirty: 1 file it did not read]`, `[dirty: it read settings.json]` or `[dirty: what it read was not recorded]`; `--json` adds `dirt` (that sentence) and `dirt_read` (the paths; null when not recorded).
+(`EVAL_BUILD_REF` set, a run brought in by `evh run import`, or no build recorded) with `?`; `--json` gives `dirty: true | false | null`, null being unknown. A dirty run's line also says which files: `[dirty: 1 file it did not read]`, `[dirty: it read settings.json]` or `[dirty: what it read was not recorded]`; `--json` adds `dirt` (that sentence) and `dirt_read` (the paths; null when not recorded). A public server's answer names no path: `dirt_read_count` (how many changed files the run read; null when not recorded) and a `dirt` of "dirty: it read N changed files".
 A run re-scored in place or rewritten by a migration is dated by the time in its run id, not by its record's `created_at`.
 **Commit before you measure** — dataset, systems, references — so the runs you keep are
 clean the first time. Re-running an arm into `data/runs` after the fact leaves two

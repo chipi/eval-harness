@@ -424,7 +424,13 @@ class _Tally:
 
 
 def _score_reply(
-    row: dict[str, Any], res: Any, item: dict[str, Any], text: str, score: Any, ref_dir: Any
+    row: dict[str, Any],
+    res: Any,
+    item: dict[str, Any],
+    text: str,
+    score: Any,
+    ref_dir: Any,
+    secrets: list[str] | None = None,
 ) -> None:
     """Score one reply against its reference: `row` gains `scored`, and `score_error` when the scorer failed."""
     ref = None
@@ -439,7 +445,9 @@ def _score_reply(
         else:
             row["scored"] = bool(scored)
     except Exception as exc:  # noqa: BLE001
-        row.update(scored=False, score_error=f"{type(exc).__name__}: {exc}")
+        row.update(
+            scored=False, score_error=f"{type(exc).__name__}: {_providers.redact(str(exc), secrets or [])}"
+        )
 
 
 def _check_determinism(
@@ -493,6 +501,8 @@ def _smoke_item(
         mat / (item.get("source_path") or item["item_id"]), item["item_id"]
     )
     row: dict[str, Any] = {"item": item["item_id"]}
+    # the row goes into the model record, a committed file: a provider may quote the key it was sent in its error
+    secrets = _providers.secret_values(params)
     given = (item_of(item),) if item_of else ()  # the Item, for an adapter that takes it (RFC-044 A)
     if _spend.exhausted(params):  # the cap (EVAL_MAX_COST_USD, or the round's share): no further call
         return None
@@ -503,7 +513,7 @@ def _smoke_item(
     except _common.CostCapExceeded:  # the provider layer's own count reached the cap
         return None
     except Exception as exc:  # noqa: BLE001  (a smoke reports a failure, it does not stop on it)
-        row.update(s=round(time.perf_counter() - t0, 2), error=f"{type(exc).__name__}: {exc}")
+        row.update(s=round(time.perf_counter() - t0, 2), error=f"{type(exc).__name__}: {_providers.redact(str(exc), secrets)}")
         if found := artifact_of(getattr(exc, "meta", None)):  # what the failed call left to open
             row["artifact"] = found
         return row
@@ -514,7 +524,7 @@ def _smoke_item(
     row["cost_usd"] = getattr(res, "cost_usd", None)
     if found := artifact_of(getattr(res, "meta", None)):
         row["artifact"] = found
-    _score_reply(row, res, item, text, score, ref_dir)
+    _score_reply(row, res, item, text, score, ref_dir, secrets)
     item_calls = calls_of(res, wall)
     calls += item_calls
     row["calls"] = item_calls
