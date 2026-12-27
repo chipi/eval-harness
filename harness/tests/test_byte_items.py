@@ -64,7 +64,7 @@ JPEG = (
     + bytes(range(128, 160))
     + bytes.fromhex("ffd9")
 )
-LATIN1 = "caf\xe9 au lait".encode("latin-1")  # 0xe9 is not UTF-8: the first bad byte is at offset 3
+LATIN1 = "ab \xe9 cd".encode("latin-1")  # 0xe9 is not UTF-8: the first bad byte is at offset 3
 PICS = {"a.png": PNG, "b.jpg": JPEG, "c.png": PNG + b"\x01", "d.jpeg": JPEG + b"\x02"}
 
 #: An adapter that writes what it was given for each item: its text, its bytes and its media type.
