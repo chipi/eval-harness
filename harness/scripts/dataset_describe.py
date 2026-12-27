@@ -4,6 +4,7 @@ RFC-042 A).
     evh dataset set D --licence CC-BY-SA-4.0
     evh dataset set D --use selection       # for choosing, never evidence (evidence: take it off)
     evh dataset set D --readers a_v1,b_*    # only these systems may be called on it (RFC-044 C); none clears it
+    evh dataset set D --content bytes       # its items are pictures or other bytes, never decoded (RFC-044 B)
     evh dataset set D --description "200 news articles, four topics, stratified"
     evh dataset set D --licence none        # take the licence off
     evh dataset set --card-template > card.yaml          # the card's questions, to fill
@@ -17,6 +18,10 @@ RAI 1.0's property names (`dataUseCases`, `dataCollection`, `dataBiases`, …); 
 `--readers` names who may be called on the dataset's items (RFC-044 C): system ids or globs, and a judge as
 `judge:<scorer_id>/<judge_id>`; `none` (or an empty value) takes it off and any system may read it. A dataset made from
 another may narrow its parent's readers, never widen them. It decides who may call, not who may see the dataset.
+
+`--content text|bytes` says what the items are (RFC-044 B): `text` is refused while an item is not valid UTF-8 (the first
+one is named, with its offset); `bytes` never decodes them. It settles a dataset made before 0.9.0, which has none, and
+is not an identity change: the items and the version stay.
 """
 
 from __future__ import annotations
@@ -24,7 +29,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _card, _licences, _store
+from evaluation_harness import _card, _items, _licences, _store
 from evaluation_harness._common import DATASETS, dataset_id_ok, die, read_json, write_json
 from evaluation_harness.model import datasets as _datasets
 
@@ -98,6 +103,55 @@ def _set_readers(doc: dict[str, Any], dataset_id: str, text: str, said: list[str
         doc["readers"] = new
 
 
+def _set_use(doc: dict[str, Any], dataset_id: str, use: str, said: list[str]) -> str | None:
+    """Set the use (selection or evidence), add what changed to `said`; a note when the dataset stays selection only."""
+    was = doc.get("use") or "evidence"
+    if was != use:
+        said.append(f"use {was} -> {use}")
+        if use == "evidence":
+            doc.pop("use")
+        else:
+            doc["use"] = use
+    if use == "evidence" and (doc.get("split") or {}).get("part") == "validation":
+        return f"{dataset_id} stays selection only: it is the validation side of a split"
+    return None
+
+
+def _item_files(doc: dict[str, Any]) -> list[tuple[str, Path | None]]:
+    """(item id, the file that holds its bytes) for each item: its source file, else its materialized copy, None when
+    neither is on this machine."""
+    src, mat = _datasets.source_dir(doc), _datasets.materialized_dir(str(doc["dataset_id"]))
+    out: list[tuple[str, Path | None]] = []
+    for it in doc.get("items") or []:
+        rel = it.get("source_path") or it["item_id"]
+        out.append((str(it["item_id"]), next((f for f in (src / rel, mat / rel) if _store.is_file(f)), None)))
+    return out
+
+
+def _set_content(doc: dict[str, Any], dataset_id: str, value: str, said: list[str]) -> None:
+    """Set the content, refusing `text` while an item is not UTF-8 (or cannot be read to tell), and add what changed to
+    `said`."""
+    if value not in (_items.TEXT, _items.BYTES):
+        die(f"--content {value!r}: text or bytes", "bad-argument")
+    was = doc.get("content")
+    if value == _items.TEXT:
+        files = _item_files({**doc, "dataset_id": dataset_id})
+        gone = [i for i, f in files if f is None]
+        if gone:
+            die(
+                f"{dataset_id}: {len(gone)} item(s) are not on this machine (e.g. {gone[0]}), so whether they are UTF-8 "
+                f"cannot be told: evh dataset materialize {dataset_id} first",
+                "not-materialized",
+            )
+        for item_id, f in files:
+            if f is not None and (at := _items.bad_offset(_store.read_bytes(f))) is not None:
+                _items.refuse_not_text(dataset_id, item_id, at)
+    if was == value:
+        return
+    said.append(f"content {was or '(none)'} -> {value}")
+    doc["content"] = value
+
+
 def body(
     *,
     dataset_id: str | None,
@@ -107,14 +161,18 @@ def body(
     card: Path | None,
     card_template: bool,
     readers: str | None = None,
+    content: str | None = None,
 ) -> dict[str, Any]:
-    """Set or clear a dataset's licence or use, or set its description or card_doc."""
+    """Set or clear a dataset's licence or use, or set its description, card_doc, readers or content."""
     if card_template:
         return {"template": _card.template()}
     if not dataset_id:
         die("name the dataset: evh dataset set D", "bad-argument")
-    if licence is None and description is None and card is None and use is None and readers is None:
-        die("nothing to change: name --licence, --description, --use, --readers or --card", "bad-argument")
+    if all(x is None for x in (licence, description, card, use, readers, content)):
+        die(
+            "nothing to change: name --licence, --description, --use, --readers, --content or --card",
+            "bad-argument",
+        )
     card_doc = _read_card(card) if card is not None else None
     f = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(f):
@@ -126,19 +184,11 @@ def body(
     if description is not None and doc.get("description") != description:
         said.append("description changed")
         doc["description"] = description
-    note = None
-    if use is not None:
-        was = doc.get("use") or "evidence"
-        if was != use:
-            said.append(f"use {was} -> {use}")
-            if use == "evidence":
-                doc.pop("use")
-            else:
-                doc["use"] = use
-        if use == "evidence" and (doc.get("split") or {}).get("part") == "validation":
-            note = f"{dataset_id} stays selection only: it is the validation side of a split"
+    note = _set_use(doc, dataset_id, use, said) if use is not None else None
     if readers is not None:
         _set_readers(doc, dataset_id, readers, said)
+    if content is not None:
+        _set_content(doc, dataset_id, content, said)
     if card_doc is not None and doc.get("card") != card_doc:
         said.append(f"card: {len(card_doc)} of {len(_card.QUESTIONS)} questions answered")
         doc["card"] = card_doc

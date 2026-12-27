@@ -999,6 +999,12 @@ def say_dataset(r: dict[str, Any]) -> str:
         lines.append(f"  {rec['description']}")
     if rec.get("fieldset"):
         lines.append(f"  fieldset     {rec['fieldset']}")
+    lines.append(
+        f"  content      {rec['content']}"
+        if rec.get("content")
+        else f"  content      not said (made before 0.9.0: read as text, with the replacement character; "
+        f"evh dataset set {r['dataset']} --content text|bytes settles it)"
+    )
     if rec.get("sealed"):
         lines.append(f"  sealed       held out at {rec['sealed'].get('at', '?')}")
     from evaluation_harness.model.datasets import readers_line  # noqa: PLC0415

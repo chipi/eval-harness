@@ -59,7 +59,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Callable
 
-from evaluation_harness import _events, _outputs, _progress, _providers, _runs, _spend, _store
+from evaluation_harness import _events, _items, _outputs, _progress, _providers, _runs, _spend, _store
 from evaluation_harness._adapter import judge_view_of, judge_viewed
 from evaluation_harness._codeid import file_sha256
 from evaluation_harness._common import (
@@ -2020,19 +2020,31 @@ def _say_refused(sc: dict[str, Any], problems: list[str]) -> None:
     )
 
 
-def _articles(dataset_id: str, items: list[dict[str, Any]]) -> dict[str, str]:
-    """{item id: its materialized text}; refused when a file is missing."""
+def refuse_bytes_dataset(dataset_id: str, what: str) -> None:
+    """Refuse `what` (a judge's pass or its validation) on a dataset whose items are bytes (RFC-044 B): `not-allowed`,
+    naming the dataset, before anything is read or called."""
+    from evaluation_harness._common import load_dataset  # noqa: PLC0415
+
+    _items.refuse_judged(load_dataset(dataset_id), dataset_id, what)
+
+
+def _articles(ds: dict[str, Any]) -> dict[str, str]:
+    """{item id: its materialized text}, as the dataset's `content` says (a text dataset is refused an item that is not
+    UTF-8; one made before 0.9.0 says which items it replaced); refused when a file is missing."""
+    dataset_id = ds["dataset_id"]
     mat = MATERIALIZED / dataset_id
+    reader = _items.Reader(ds)
     articles = {}
-    for it in items:
-        f = mat / (it.get("source_path") or f"{it['item_id']}.txt")
+    for it in ds["items"]:
+        f = mat / (it.get("source_path") or it["item_id"])
         if not _store.is_file(f):
             die(
                 f"{f} is missing: materialize the dataset first "
                 f"({how(f'evh dataset materialize {dataset_id}', f'make dataset-materialize DATASET_ID={dataset_id}')})",
                 "not-materialized",
             )
-        articles[it["item_id"]] = _store.read_text(f, encoding="utf-8", errors="replace")
+        articles[it["item_id"]] = reader.text(f, it["item_id"])
+    reader.warn()
     return articles
 
 
@@ -2189,6 +2201,7 @@ def body(
             f"scorer {sc['scorer_id']} is for dataset {sc['dataset_id']!r}, not {dataset_id!r}",
             "mismatch",
         )
+    refuse_bytes_dataset(dataset_id, "judging it")
     if not no_calls:
         refuse_unread_by_judges(sc, dataset_id, "judging it")
     problems = validation_problems(sc)
@@ -2208,7 +2221,7 @@ def body(
     ds = read_json(ds_file)
     items = ds["items"]
     item_ids = [it["item_id"] for it in items]
-    articles = _articles(dataset_id, items)
+    articles = _articles(ds)
     arm_runs = _judged_arms(dataset_id, sc, match, arms)
     outputs = {a["system_id"]: read_outputs(a, item_ids) for a in arm_runs}
     base = prompt_text(sc)

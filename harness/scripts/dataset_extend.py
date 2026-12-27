@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness import _events, _store
+from evaluation_harness import _events, _items, _store
 from evaluation_harness._common import (
     DATASETS,
     SOURCES,
@@ -133,6 +133,20 @@ def _readers_of_extension(
     return readers
 
 
+def _content_of_extension(
+    dataset_id: str, v1: dict[str, Any], chosen: list[dict[str, Any]], items: list[dict], src: Any
+) -> str | None:
+    """What the next version's items are (RFC-044 B): bytes when V1 or any dataset a pick comes from is; else V1's, which
+    `_write` takes from its lineage. A text version is refused an added item that is not UTF-8 (a pick from a dataset
+    made before 0.9.0 may hold one)."""
+    kinds = {_items.content_of(v1), *(_items.content_of(load_dataset(p["from"])) for p in chosen)}
+    if _items.BYTES in kinds:
+        return _items.BYTES
+    if _items.content_of(v1) == _items.TEXT:
+        _items.Reader({"content": _items.TEXT, "dataset_id": dataset_id}).scan(items, src)
+    return None
+
+
 def body(
     *,
     dataset: str,
@@ -158,6 +172,7 @@ def body(
     if not added:
         die("no item to add: every chosen pick is already in V1", "not-enough")
     lineage = _lineage(dataset, dataset_id, items)
+    content = _content_of_extension(dataset_id, v1, chosen, items, src)
     _write(
         out,
         dataset_id,
@@ -176,6 +191,7 @@ def body(
         },
         licence=v1.get("licence"),
         source=v1.get("source") or {},
+        content=content,
     )
     append([{"action": "used", "item": a["item_id"], "from": a["from"], "into": dataset_id} for a in added])
     return {

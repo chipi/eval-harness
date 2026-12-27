@@ -24,7 +24,7 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _fields, _importers, _store
+from evaluation_harness import _fields, _importers, _items, _store
 from evaluation_harness._common import (
     CAPTURES,
     DATASETS,
@@ -262,6 +262,7 @@ def body(
             **({"tags": tags} if tags else {}),
             **({"text": "hidden"} if hide_text else {}),
         },
+        content=_items.TEXT,  # a capture's records are written as UTF-8 text files
     )
     return {
         "dataset_id": dataset_id,

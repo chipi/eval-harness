@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from evaluation_harness import _common, _models, _providers, _store
+from evaluation_harness import _common, _items, _models, _providers, _store
 from evaluation_harness._adapter import call_once, item_maker, load_adapter, score_wants_source
 from evaluation_harness._common import DATA, EXIT_PROBLEMS, die, load_dataset, now
 from evaluation_harness._record import non_number
@@ -304,6 +304,7 @@ def _load_arm(
     from evaluation_harness.run import _refuse_unmaterialized  # noqa: PLC0415
 
     mat = _refuse_unmaterialized(ds["dataset_id"])
+    _items.refuse_untaken(ds, call_system)  # a bytes dataset needs an adapter that takes the item (RFC-044 B)
     from evaluation_harness import _seal  # noqa: PLC0415
 
     _seal.refuse_if_sealed(cfg["dataset_id"], "a smoke test", cfg.get("system_id"))
@@ -483,12 +484,13 @@ def _smoke_item(
     calls: list[dict[str, Any]],
     lines: list[str],
     item_of: Any = None,
+    reader: Any = None,
 ) -> dict[str, Any] | None:
     """One item smoked: its row (its calls added to `calls`), or None when the cost cap leaves it uncalled."""
     from evaluation_harness import _spend  # noqa: PLC0415
 
-    text = _store.read_text(
-        mat / (item.get("source_path") or item["item_id"]), encoding="utf-8", errors="replace"
+    text = (reader or _items.Reader(None)).text(
+        mat / (item.get("source_path") or item["item_id"]), item["item_id"]
     )
     row: dict[str, Any] = {"item": item["item_id"]}
     given = (item_of(item),) if item_of else ()  # the Item, for an adapter that takes it (RFC-044 A)
@@ -609,6 +611,11 @@ def smoke(
     price without `allow_unpriced`. `say_smoke` prints it; `smoke_status` exits 6 when it flags something.
     """
     cfg, config, call_system, score, _aid, adapter_path, ds, mat = _load_arm(system, dataset, goal, round_)
+    reader = _items.Reader(
+        ds
+    )  # the items it will read: UTF-8 if the dataset is text, said if it is not and says nothing
+    reader.scan(ds["items"][:items], mat)
+    reader.warn()
     _reserve_round_share(cfg, _aid, allow_unpriced)
     params, rec, params_for_flags = _smoke_params(cfg, config, adapter_path)
 
@@ -636,6 +643,7 @@ def smoke(
             calls=calls,
             lines=lines,
             item_of=item_of,
+            reader=reader,
         )
         if row is None:
             capped = item["item_id"]

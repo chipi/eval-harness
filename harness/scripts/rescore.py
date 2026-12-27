@@ -31,7 +31,7 @@ import textwrap
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from evaluation_harness import _events, _outputs, _progress, _runs, _store
+from evaluation_harness import _events, _items, _outputs, _progress, _runs, _store
 from evaluation_harness._adapter import load_recorded_adapter, say_undeclared, score_wants_source
 from evaluation_harness._common import (
     DATA,
@@ -108,8 +108,12 @@ def _references_for(m: dict[str, Any], reference_id: str | None) -> tuple[Path |
     return scored_against_dir(recorded), m.get("reference_tier")
 
 
-def _source_text(old: dict[str, Any], item_id: str, mat: Path, item_source: dict[str, str]) -> str | None:
-    """The item's materialized source text, or None when no file of it is there."""
+def _source_text(
+    old: dict[str, Any], item_id: str, mat: Path, item_source: dict[str, str], reader: Any = None
+) -> str | None:
+    """The item's materialized source text as its dataset's `content` says ("" for bytes), or None when no file of it is
+    there."""
+    reader = reader or _items.Reader(None, "the dataset")
     source_text = None
     # `source_path` is the dataset's own name for the file; it only happens to
     # equal "<item_id>.txt" here. Ignoring it means source_text is silently None
@@ -118,7 +122,7 @@ def _source_text(old: dict[str, Any], item_id: str, mat: Path, item_source: dict
     rel = item_source.get(item_id) or old.get("source_path") or f"{item_id}.txt"
     for cand in (mat / rel, mat / f"{item_id}.txt", mat / item_id):
         if _store.is_file(cand):
-            source_text = _store.read_text(cand, encoding="utf-8", errors="replace")
+            source_text = reader.text(cand, item_id)
             break
     return source_text
 
@@ -133,6 +137,7 @@ def _rescore_row(
     wants_source: bool,
     extra_keys: set[str],
     unscorable: Any = None,
+    reader: Any = None,
 ) -> tuple[dict[str, Any], bool, bool]:
     """One stored prediction row, scored again from its stored output: (the new row, whether
     a reference was found for it, whether its cost was re-read from the bill)."""
@@ -149,7 +154,7 @@ def _rescore_row(
         if _store.is_file(rf):
             reference = _store.read_text(rf, encoding="utf-8", errors="replace")
             had_ref = True
-    source_text = _source_text(old, item_id, mat, item_source)
+    source_text = _source_text(old, item_id, mat, item_source, reader)
     if unscorable is not None and unscorable(item_id, output):
         scored: dict[
             str, Any
@@ -450,9 +455,20 @@ def _score_rows(
             return True
         return False
 
+    ds_file = DATASETS / f"{dataset_id_ok(m['dataset_id'])}.json"
+    reader = _items.Reader(read_json(ds_file) if _store.is_file(ds_file) else None, m["dataset_id"])
     for old in _runs.item_rows(d):
         row, had_ref, recost = _rescore_row(
-            old, d, ref_dir, mat, item_source, score, wants_source, extra_keys, unscorable if bound else None
+            old,
+            d,
+            ref_dir,
+            mat,
+            item_source,
+            score,
+            wants_source,
+            extra_keys,
+            unscorable if bound else None,
+            reader,
         )
         refs_found += had_ref
         recosted += recost
@@ -462,6 +478,7 @@ def _score_rows(
         dropped |= {k for k in old if k != "item_id" and not k.startswith("_") and k not in row}
         rows.append(row)
 
+    reader.warn()
     return rows, refs_found, recosted, dropped, not_scorable
 
 

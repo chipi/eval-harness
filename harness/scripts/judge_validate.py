@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _actor, _events, _spend, _store
+from evaluation_harness import _actor, _events, _items, _spend, _store
 from evaluation_harness import judge_score as js
 from evaluation_harness import judge_validation as jva
 from evaluation_harness._common import (
@@ -147,11 +147,14 @@ def rated_datasets(sc: dict[str, Any]) -> list[str]:
     for f in sorted(_store.glob(DATA / "datasets", "*.json")):
         try:
             ds = json.loads(_store.read_text(f, encoding="utf-8"))
+            if _items.is_bytes(
+                ds
+            ):  # a judge reads text: a dataset of pictures is not one it can be validated on
+                continue
             first = ds["items"][0]
-            text = _store.read_text(
-                MATERIALIZED / ds["dataset_id"] / (first.get("source_path") or f"{first['item_id']}.txt"),
-                encoding="utf-8",
-                errors="replace",
+            text = _items.Reader(ds).text(
+                MATERIALIZED / ds["dataset_id"] / (first.get("source_path") or first["item_id"]),
+                first["item_id"],
             )
             ref_dir, _tier = _reference_for(ds["dataset_id"])
             ref_file = ref_dir / f"{first['item_id']}.txt" if ref_dir is not None else None
@@ -160,7 +163,13 @@ def rated_datasets(sc: dict[str, Any]) -> list[str]:
                 if ref_file is not None and _store.is_file(ref_file)
                 else None
             )
-        except (OSError, ValueError, KeyError, IndexError):
+        except (
+            OSError,
+            ValueError,
+            KeyError,
+            IndexError,
+            SystemExit,
+        ):  # SystemExit: a refusal (an item not UTF-8)
             continue
         if not rated_problems(sc, {first["item_id"]: text}, {first["item_id"]: ref}):
             out.append(ds["dataset_id"])
@@ -245,15 +254,17 @@ def _load_rated(dataset_id: str) -> tuple[dict[str, str], dict[str, str | None]]
     ds = load_dataset(dataset_id)
     mat = MATERIALIZED / dataset_id
     items: dict[str, str] = {}
+    reader = _items.Reader(ds)
     for it in ds["items"]:
-        f = mat / (it.get("source_path") or f"{it['item_id']}.txt")
+        f = mat / (it.get("source_path") or it["item_id"])
         if not _store.is_file(f):
             die(
                 f"{f} is missing: materialize the dataset first "
                 f"({how(f'evh dataset materialize {dataset_id}', f'make dataset-materialize DATASET_ID={dataset_id}')})",
                 "not-materialized",
             )
-        items[it["item_id"]] = _store.read_text(f, encoding="utf-8", errors="replace")
+        items[it["item_id"]] = reader.text(f, it["item_id"])
+    reader.warn()
     ref_dir, _tier = _reference_for(dataset_id)
     refs: dict[str, str | None] = {}
     for iid in items:
@@ -755,6 +766,7 @@ def body(
             "invalid-file",
         )
     chosen = _chosen_judges(sc, sid_scorer, judges)
+    js.refuse_bytes_dataset(dataset_id_ok(dataset), "validating a judge on it")
     # Each judge to be called on the rated dataset's text must be one of its readers (RFC-044 C): before a system is
     # written or a call made, a dry run included.
     js.refuse_unread_by_judges(

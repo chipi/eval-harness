@@ -33,7 +33,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _artifact, _common, _events, _outputs, _progress, _providers, _spend, _store
+from evaluation_harness import (
+    _artifact,
+    _common,
+    _events,
+    _items,
+    _outputs,
+    _progress,
+    _providers,
+    _spend,
+    _store,
+)
 from evaluation_harness._adapter import (
     call_once,
     calls_per_item,
@@ -1244,6 +1254,10 @@ def one_pass(
     once and did not finish (a failed row, a start mark with no row) unless ``recall`` names them (RFC-038)."""
     mat = _refuse_unmaterialized(ds["dataset_id"])
     _refuse_drifted(ds, mat)
+    reader = _items.Reader(ds)
+    if recorded is None:
+        _items.refuse_untaken(ds, call_system)
+    reader.scan(ds["items"], mat)  # a text dataset's bad byte is refused here, before the first call
     params = dict(cfg.get("params") or {})
     params.setdefault("seed", idx)
     ref_dir, ref_tier = scored_against or _reference_for(ds["dataset_id"])
@@ -1323,8 +1337,7 @@ def one_pass(
             break
 
         rel = item.get("source_path") or item["item_id"]
-        src = mat / rel
-        source_text = _store.read_text(src, encoding="utf-8", errors="replace")
+        source_text = reader.text(mat / rel, item["item_id"])
 
         got = _item_result(st, plan, item, source_text, resumed=resumed, carried=carried)
         if got is None:
@@ -1363,6 +1376,7 @@ def one_pass(
         "failed_items": st.failed_items,
         "not_scorable": st.not_scorable,
         "recalled": list(held) if recall else [],
+        "items_replaced": len(reader.replaced),
     }
 
 
@@ -1503,8 +1517,10 @@ def _dry_sizes(
     (the adapter's declared number per item) and the share of the items a resume pays for."""
     items = ds["items"]
     mat = MATERIALIZED / ds["dataset_id"]
+    # Bytes are counted as bytes (`_item_bytes`, said apart) and are not tokens: only text is an input estimate.
+    reader = _items.Reader(ds)  # `_setup` has already refused or warned: this only counts
     item_chars = sum(
-        len(_store.read_text(mat / (i.get("source_path") or i["item_id"]), errors="replace"))
+        len(reader.text(mat / (i.get("source_path") or i["item_id"]), i["item_id"]))
         for i in items
         if _store.is_file(mat / (i.get("source_path") or i["item_id"]))
     )
@@ -1588,6 +1604,14 @@ def _say_dry_header(
     _events.say(
         f"  input       ~{est_in / 1000:.1f}k tokens/pass (from {chars / 1000:.0f}k chars: {counted})"
     )
+    if _items.is_bytes(ds):  # the items are never decoded: their size, said as bytes, is no token count
+        mat = MATERIALIZED / ds["dataset_id"]
+        n = sum(
+            len(_store.read_bytes(f))
+            for i in items
+            if _store.is_file(f := mat / (i.get("source_path") or i["item_id"]))
+        )
+        _events.say(f"  items       {n:,} bytes, read by the adapter from the item (not counted as tokens)")
     _events.say(f"  output      <= {est_out / 1000:.1f}k tokens/pass (max_tokens x items)")
     return provider, counted
 
@@ -2960,7 +2984,14 @@ def _setup(
         else None
     )
 
-    _refuse_unmaterialized(cfg["dataset_id"])
+    mat = _refuse_unmaterialized(cfg["dataset_id"])
+    # WHAT THE ITEMS ARE (RFC-044 B): bytes need an adapter that takes the item; text is UTF-8 or refused; a dataset made
+    # before 0.9.0 says which items it will read with the replacement character. Before anything is spent.
+    if recorded is None:
+        _items.refuse_untaken(ds, call_system)
+    reader = _items.Reader(ds)
+    reader.scan(ds["items"], mat)
+    reader.warn()
     return _Setup(
         cfg=cfg,
         config_path=config_path,
@@ -3329,6 +3360,7 @@ def _passes(
             failed_items=result.get("failed_items") or None,
             call_once=True if declared_once else None,
             recalled=result.get("recalled") or None,
+            items_replaced=result.get("items_replaced") or None,
             not_scorable=result.get("not_scorable") or None,
             history_confound=_confound(result["predictions"]),
             cost_coverage=_cost_coverage(result["predictions"]),

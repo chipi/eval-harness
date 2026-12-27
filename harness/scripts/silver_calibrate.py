@@ -41,13 +41,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _events, _outputs, _store
+from evaluation_harness import _events, _items, _outputs, _store
 from evaluation_harness._adapter import load_recorded_adapter, score_wants_source
 from evaluation_harness._common import (
+    DATASETS,
     MATERIALIZED,
     REFERENCES,
     adapter_search_dirs,
+    dataset_id_ok,
     die,
+    read_json,
 )
 from evaluation_harness._runs import runs_on, warn_on_ambiguous_runs
 from evaluation_harness.stats import spearman
@@ -300,10 +303,13 @@ def body(
         for f in _store.glob_str(str(REFERENCES / ref_id / "*.txt"))
     }
     mat = MATERIALIZED / dataset_id
+    ds_file = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
+    reader = _items.Reader(read_json(ds_file) if _store.is_file(ds_file) else None, dataset_id)
     sources = {
-        os.path.basename(f)[:-4]: _store.read_text(Path(f), encoding="utf-8", errors="replace")
+        os.path.basename(f)[:-4]: reader.text(Path(f), os.path.basename(f)[:-4])
         for f in _store.glob_str(str(mat / "*.txt"))
     }
+    reader.warn()
     items = sorted(trusted)
 
     rank_against = functools.partial(

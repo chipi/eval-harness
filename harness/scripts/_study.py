@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _common, _events, _ids, _store, stats
+from evaluation_harness import _common, _events, _ids, _items, _store, stats
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.model.entity import Problem
 from evaluation_harness.model.studies import (
@@ -608,7 +608,8 @@ def weakest(goal: str, sid: str, best_cid: str, n: int) -> list[dict[str, Any]]:
             v = row.get(metric)
             if isinstance(v, (int, float)):
                 scores.setdefault(row["item_id"], []).append(float(v))
-    items = {it["item_id"]: it for it in load_dataset(s["dataset"]).get("items") or []}
+    record = load_dataset(s["dataset"])
+    items = {it["item_id"]: it for it in record.get("items") or []}
     ranked = sorted(((sum(v) / len(v), i) for i, v in scores.items() if i in items), reverse=lower)[:n]
     out = []
     keep_text = withheld(goal, sid) is None
@@ -618,7 +619,7 @@ def weakest(goal: str, sid: str, best_cid: str, n: int) -> list[dict[str, Any]]:
             out.append({"item_id": iid, metric: score})
             continue
         path = MATERIALIZED / s["dataset"] / (it.get("source_path") or iid)
-        text = _store.read_text(path, encoding="utf-8", errors="replace") if _store.is_file(path) else ""
+        text = _items.text_of(path, record, iid) if _store.is_file(path) else ""
         out.append({"item_id": iid, "sha256": it.get("source_sha256"), metric: score, "text": text[:4000]})
     return out
 

@@ -45,6 +45,7 @@ from evaluation_harness import (
     _events,
     _fetch,
     _fields,
+    _items,
     _licences,
     _source,
     _sources,
@@ -494,6 +495,7 @@ def _write(
     extra: dict | None = None,
     licence: str | None = None,
     source: dict | None = None,
+    content: str | None = None,
 ) -> None:
     # A re-create that selects the SAME items keeps its original created_at. Without this
     # the documented first command, `make demo`, rewrites a tracked file on every run and
@@ -535,6 +537,8 @@ def _write(
         doc["derived_from"] = lineage
     parent = _parent_record(lineage)
     doc.update(_datasets.inherited(parent))
+    if content:  # what the command says the items are, over what the dataset it is made from says
+        doc["content"] = content
     doc.update(extra or {})  # optional keys another command records (made_from: dataset-from-capture)
     _carry_readers(doc, dataset_id, previous, parent)
     if doc.get("split"):
@@ -575,6 +579,23 @@ def _carry_readers(doc: dict[str, Any], dataset_id: str, previous: dict, parent:
             "not-allowed",
         )
     doc["readers"] = readers
+
+
+def _content_of_new(content: str | None, from_: str | None) -> str:
+    """What the items of a dataset being made are (RFC-044 B): what `--content` says, else what the dataset it is made
+    `--from` says (a version of pictures is pictures), else text."""
+    if content:
+        return content
+    parent = _parent_record({"dataset_id": from_}) if from_ else {}
+    return _items.content_of(parent) or _items.TEXT
+
+
+def _refuse_not_text(content: str, dataset_id: str, items: list, root: Path) -> None:
+    """A dataset of text is made only of UTF-8 (RFC-044 B): refused before anything is written, naming the first item
+    that is not and the offset of its first bad byte. An item with no file under `root` (a URL not fetched) is left to
+    the check that hashes it."""
+    if content == _items.TEXT:
+        _items.Reader({"content": content, "dataset_id": dataset_id}).scan(items, root)
 
 
 def _lineage_only(
@@ -792,6 +813,7 @@ def _create_from_source(
     from_: str | None,
     description: str,
     marked: dict,
+    content: str,
 ) -> dict[str, Any]:
     """A dataset made from a dataset source (--source)."""
     if manifest:
@@ -814,6 +836,7 @@ def _create_from_source(
     if said.get("licence") and not lic:
         die(f"--source {source}: {_licences.problem(said['licence'])}", "invalid-file")
     lineage = _lineage(from_, dataset_id, items) if from_ else None
+    _refuse_not_text(content, dataset_id, items, SOURCES / dataset_id)
     _write(
         out,
         dataset_id,
@@ -826,6 +849,7 @@ def _create_from_source(
         ({"card": said["card"]} if said.get("card") else {}) | marked or None,
         licence=lic,
         source=said["source"],
+        content=content,
     )
     return _made(
         dataset_id,
@@ -853,6 +877,7 @@ def _create_from_manifest(
     from_: str | None,
     marked: dict,
     canon: str | None,
+    content: str,
 ) -> dict[str, Any]:
     """A dataset made from a manifest (--manifest)."""
     items = _from_manifest(manifest, fset, root, tag)
@@ -860,6 +885,7 @@ def _create_from_manifest(
         _attach(items, fset, fields)
     desc = description or f"{len(items)} item(s) from {manifest.name}"
     lineage = _lineage(from_, dataset_id, items) if from_ else None
+    _refuse_not_text(content, dataset_id, items, root)
     _write(
         out,
         dataset_id,
@@ -877,6 +903,7 @@ def _create_from_manifest(
         lineage,
         marked or None,
         licence=canon,
+        content=content,
     )
     return _made(dataset_id, out, items, lineage)
 
@@ -943,6 +970,7 @@ def body(
     answer_set: str | None,
     update_fields: bool,
     lineage_only: bool,
+    content: str | None = None,
 ) -> dict[str, Any]:
     """Freeze a dataset from source items."""
     # The dataset's own folder (RUNBOOK §2, as `--help` says); a manifest's `source_path`s stay under data/sources.
@@ -980,6 +1008,7 @@ def body(
         return _update_fields(out, dataset_id, previous, fset, fields, fields_from_item)
 
     _refuse_frozen(out, dataset_id, force)
+    content = _content_of_new(content, from_)
 
     if source:
         return _create_from_source(
@@ -997,6 +1026,7 @@ def body(
             from_=from_,
             description=description,
             marked=marked,
+            content=content,
         )
 
     if manifest:
@@ -1013,6 +1043,7 @@ def body(
             from_=from_,
             marked=marked,
             canon=canon,
+            content=content,
         )
 
     if not _store.is_dir(root):
@@ -1035,6 +1066,7 @@ def body(
         _attach_from_items(items, fset, lambda it: _store.read_bytes(root / it["source_path"]))
 
     lineage = _lineage(from_, dataset_id, items) if from_ else None
+    _refuse_not_text(content, dataset_id, items, root)
     _write(
         out,
         dataset_id,
@@ -1049,6 +1081,7 @@ def body(
         lineage,
         marked or None,
         licence=canon,
+        content=content,
     )
     return _made(dataset_id, out, items, lineage)
 
