@@ -130,7 +130,7 @@ failed item's `error` in `failed_items` keeps 4,000 too (it kept 300 before 0.9.
 in (a content filter, a gateway's 400) can hold an item's text, so a release of a dataset marked `text: hidden` keeps only
 the type and status of `stopped` and the mark in place of each `error`. Before either is written, every credential value the
 run used (the values of the system's `key_file`, or of `EVH_KEY_FILE`, and the key the provider reads from the environment)
-is replaced by `[key]`; a value under 8 characters is not. A project adapter that reads its own key from somewhere else
+is replaced by `[key]`, at any length; the one exception is a key file's other variables (a port, a flag), which are left alone under 8 characters so a one-digit setting does not blank every digit of an error. A project adapter that reads its own key from somewhere else
 is not known to the harness: keep it out of what the adapter raises.
 
 **A dataset can say which systems may be called on it** (RFC-044 C): `readers: [a_v1, b_*]` on its record, set with `evh dataset

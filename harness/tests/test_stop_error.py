@@ -30,13 +30,17 @@ from evaluation_harness._check import check, summary  # noqa: E402
 from evaluation_harness._visibility import HIDDEN_WHAT  # noqa: E402
 
 KEY = "FAKE-KEY-NOT-A-REAL-KEY-0123456789abcdef"
+SHORT = "Zq7!xW"  # six characters: under the key file's floor, but a credential the system itself holds
 BIG = "Q" * 600
 proj = Path(tempfile.mkdtemp(prefix="evh-stop-"))
 env = dict(os.environ, EVAL_HOME=str(proj), EVAL_BUILD_REF="test-stop-error", EVAL_MAX_RETRIES="0")
+env["SHORT_API_KEY"] = SHORT
 for k in ("EVAL_DATA_DIR", "EVAL_MAX_COST_USD", "EVH_KEY_FILE"):
     env.pop(k, None)
 
 ADAPTER = f"""
+import os
+
 from evaluation_harness.adapter import Result
 
 KEY = {KEY!r}
@@ -53,6 +57,8 @@ def call_system(text, params):
     if params.get("mode") == "down":
         said = {{"error": {{"message": "{BIG} the key " + KEY + " was refused for: " + text[:40]}}}}
         raise Http("Error code: 503 - " + str(said), 503, said)
+    if params.get("mode") == "short" and "export" in text:
+        raise ValueError("{BIG} the key " + os.environ[params["api_key_env"]] + " was refused for: " + text[:40])
     if params.get("mode") == "bad" and "export" in text:
         raise ValueError("{BIG} parsed " + text[:40] + " with " + KEY)
     return Result(output=text[:40])
@@ -95,6 +101,11 @@ try:
             f"systems/{name}_v1.yaml",
             f"system_id: {name}_v1\nadapter: adapter.py\nparams:\n  mode: {name}\n  key_file: keys.env\n",
         )
+    _runstore.write_text(
+        proj,
+        "systems/short_v1.yaml",
+        f"system_id: short_v1\nadapter: adapter.py\nparams:\n  mode: short\n  api_key_env: SHORT_API_KEY\n",
+    )
     r = evh("dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets")
     r = r if r.returncode else evh("dataset", "materialize", "tickets_v1")
     check("setup: the tutorial dataset", r.returncode == 0, (r.stdout + r.stderr)[-300:])
@@ -163,6 +174,28 @@ try:
         "a failed item keeps its message to 4,000 characters, not 300, and the key is [key] in it",
         r.returncode == 0 and 300 < len(err) <= 4000 and BIG in err and "[key]" in err and KEY not in err,
         (r.returncode, len(err), (r.stdout + r.stderr)[-300:]),
+    )
+
+    r = evh("run", "create", "--system", "short_v1", "--dataset", "tickets_v1")
+    short = run_id("short_v1")
+    items = _runstore.read_json(proj, f"runs/{short}/run.json").get("failed_items") or []
+    err = str(items[0].get("error", "")) if items else ""
+    check(
+        "a six-character key the system names in `api_key_env` is [key] in a failed item's error, though under the key file's floor",
+        bool(short) and BIG in err and "[key]" in err and SHORT not in err,
+        (r.returncode, err[-160:], (r.stdout + r.stderr)[-300:]),
+    )
+    check(
+        "... and it is in no file the run wrote",
+        bool(short)
+        and not [
+            str(p.relative_to(proj))
+            for p in proj.rglob("*")
+            if p.is_file()
+            and p.name not in ("keys.env", "adapter.py", "short_v1.yaml")
+            and ".git" not in p.parts
+            and SHORT.encode() in p.read_bytes()
+        ],
     )
 
     git("init", "-q")
