@@ -1971,17 +1971,20 @@ def _refuse_differing_repeat(
     label_as: str,
     build: dict[str, Any],
     subset: tuple[int, int] | None,
+    warmed: bool = False,
 ) -> None:
-    """Refuse, before any call and before anything is written, a `--purpose repeat --of RUN` that would not join RUN's arm
-    (RFC-044 I): the repeat of a measurement that changed is another measurement, which `--as-new-arm` says it is."""
+    """Refuse, before any item call and before anything is written, a `--purpose repeat --of RUN` that would not join RUN's
+    arm (RFC-044 I): the repeat of a measurement that changed is another measurement, which `--as-new-arm` says it is.
+    `warmed`: the warm-up's call has been made (a model hook may answer only after it), the one thing spent."""
     reading = _repeat_reading(of, fingerprint, cfg, label_as, build)
     if reading["joins"]:
         return
+    spent = "Nothing was run but the warm-up" if warmed else "Nothing was run"
     die(
         f"--of {of}: this run is not the same measurement as {of} ({_differs_said(reading, subset)}), so it would not "
         f"join its arm. To repeat {of}, run it again as {of} was run (the same settings, adapter and data: restore "
         "what differs above). To measure the changed system as an arm of its own, read under `repeats`, add "
-        "--as-new-arm. Nothing was run",
+        f"--as-new-arm. {spent}",
         "mismatch",
     )
 
@@ -3117,6 +3120,9 @@ def _ready(
     )
     _events.say(f"  fingerprint {fingerprint['hash'][:12]}")
     repeat_says, repeat_joins = None, False
+    if purpose == "repeat" and of and not scratch and not as_new_arm:
+        # A model hook may answer only after the warm-up: the check before it saw another answer. Before the first item.
+        _refuse_differing_repeat(of, fingerprint, cfg, label_as, build, subset, warmed=True)
     if purpose == "repeat" and of and not scratch:
         repeat_says, repeat_joins = _repeat_line(
             of, fingerprint, cfg, label_as, rnd, subset, build, as_new_arm
@@ -3254,6 +3260,7 @@ def _passes(
     for i in range(repeat):
         this_run = _pass_ids(base_id, repeat)[i]
         run_dir = runs / this_run
+        pass_new_arm = bool(as_new_arm)
         _spend.add_run(this_run)
         # The output directory exists BEFORE the pass starts, so each item lands on disk
         # as it is produced and a crash leaves something to resume from.
@@ -3387,6 +3394,8 @@ def _passes(
             assert of is not None  # repeat_says is set only for a run that names the one it repeats
             reading = _repeat_reading(of, fingerprint, cfg, label_as, build, metrics["served"])
             repeat_says, repeat_joins = _says_repeat(of, reading, subset, as_new_arm), reading["joins"]
+            # It could not be refused before it spent: it is recorded as the second arm it is, so V8 does not fail it.
+            pass_new_arm = pass_new_arm or not reading["joins"]
         score_dir = _write_pass(
             this_run,
             metrics,
@@ -3395,7 +3404,7 @@ def _passes(
             prompt_versions=prompt_versions,
             purpose=purpose,
             of=of,
-            as_new_arm=bool(as_new_arm),
+            as_new_arm=pass_new_arm,
             ref_id=ref_id,
             label_as=label_as,
             scratch=scratch,

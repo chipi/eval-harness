@@ -31,9 +31,11 @@ until git sees the moves V9 reports them as missing evidence. A project pinned t
 way, from format 7.
 
 **A script that ran a repeat that differs from its original now needs `--as-new-arm`** (RFC-044 I): `evh run create --purpose repeat --of RUN`
-is refused (`mismatch`, exit 1) before any call and before anything is written when it would not join RUN's arm (a changed setting,
+is refused (`mismatch`, exit 1) before any item call and before anything is written when it would not join RUN's arm (a changed setting,
 adapter code, data or deployment, a declared build, or a RUN that is itself read under `repeats`), naming what differs; a
-`--dry-run` refuses the same way. Add `--as-new-arm` to run it as an arm of its own under `repeats`, as 0.8.3 did: the run records
+`--dry-run` refuses the same way. The check is made before the warm-up and again after it (a model hook may answer only once
+it has run), so a refusal after it has spent the warm-up's one call and nothing else. What served the calls (the models and providers
+in each call's `_meta`) is known only after them: a repeat served by another model than RUN's runs, and is recorded `as_new_arm: true` so V8 does not fail it. Add `--as-new-arm` to run it as an arm of its own under `repeats`, as 0.8.3 did: the run records
 `as_new_arm: true` and `evh check` (V8) counts it as a deliberate second arm, so a `duplicate_ok` entry made for it can go. A repeat
 of the same measurement, or one that differs only in the harness build, joins as before. `--as-new-arm` without `--purpose repeat`
 is `bad-argument`.

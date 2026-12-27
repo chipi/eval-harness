@@ -1120,8 +1120,9 @@ def v8_no_duplicate_system_ids() -> None:
     (their record's `repeat_index`) and the repeats joined to the run they repeat (`--purpose repeat --of`, with the
     same fingerprint hash), as `model.runs.set_of` says. What a run is called says nothing, and two `--repeat`
     invocations are two sets: runs that carry one `repeat_index` twice are not a set. A run recorded `as_new_arm`
-    (`--purpose repeat --of RUN --as-new-arm`, RFC-044 I) is a second arm chosen at its launch, counted by no one's
-    `duplicate_ok`.
+    (`--purpose repeat --of RUN --as-new-arm`, RFC-044 I, or a repeat found afterwards to have been served by another
+    model) is a second arm, counted by no one's `duplicate_ok`: only a repeat that names the run it repeats is exempt,
+    the mark on any other run is not.
     """
     #: The arms whose runs back a report. A throwaway pass (`evh run create --scratch`) is outside the data.
     # The `linux` arm was omitted when it was added, so the sixth committed arm was the one place a duplicate
@@ -1138,7 +1139,7 @@ def v8_no_duplicate_system_ids() -> None:
         groups: dict = {}
         for sd, m in by_arm.get(arm, []):
             key = (m.get("dataset_id"), m.get("system_id"))
-            if m.get("as_new_arm"):
+            if m.get("as_new_arm") and m.get("purpose") == "repeat" and m.get("of"):
                 continue  # a repeat run on purpose as an arm of its own (RFC-044 I): a deliberate second arm
             if key[1] and all(_mr.run_of(sd) != _mr.run_of(x) for x, _m in groups.setdefault(key, [])):
                 groups[key].append((sd, m))

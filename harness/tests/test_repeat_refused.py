@@ -59,6 +59,18 @@ def score(output, reference):
 
 PRIMARY_METRIC = "words"
 """
+# A model hook that answers differently only once the warm-up has run, and a model that serves the calls: both switched
+# by files the test writes, so the first run (made before the switch) and the repeat (after it) differ in nothing else.
+HOOKED = (
+    ADAPTER.replace("def warmup(params):\n", "def warmup(params):\n    global WARM\n    WARM = True\n")
+    .replace("meta={}", 'meta={"response_model": "m2" if (HERE / "serve_switch").exists() else "m1"}')
+    .replace(
+        "HERE = Path(__file__).resolve().parent\n",
+        "HERE = Path(__file__).resolve().parent\nWARM = False\n\n\n"
+        "def fingerprint(params):\n"
+        '    return {"id": "m2" if (WARM and (HERE / "hook_switch").exists()) else "m1"}\n',
+    )
+)
 EDITED = ADAPTER.replace('"words": float(len(output.split()))', '"words": float(len(output))')
 
 
@@ -225,6 +237,57 @@ try:
         r.returncode == 0 and "joined" in out(r) and "harness build" in out(r),
         out(r)[-500:],
     )
+
+    # G: a model hook that answers differently only after the warm-up is refused before the first item
+    (proj / "b.py").write_text(HOOKED, encoding="utf-8")
+    _runstore.write_text(
+        proj, "systems/hook_v1.yaml", "system_id: hook_v1\nadapter: b.py\nparams:\n  provider: echo\n  n: 30\n"
+    )
+    r = evh("run", "create", "--system", "hook_v1", "--dataset", DS)
+    base = next((x for x in all_runs() if x.startswith("hook_v1")), "")
+    check("G: setup: a run of the hooked system", r.returncode == 0 and bool(base), out(r)[-300:])
+    (proj / "hook_switch").write_text("on", encoding="utf-8")
+    LOG.unlink()
+    before = all_runs()
+    r = evh("run", "create", "--system", "hook_v1", "--dataset", DS, "--purpose", "repeat", "--of", base)
+    text = " ".join(out(r).split())
+    said = LOG.read_text(encoding="utf-8").split() if LOG.exists() else []
+    check(
+        "G: a repeat whose hook answers differently only after the warm-up is refused (mismatch) before its first item call",
+        r.returncode != 0 and "mismatch" in text and "call" not in said and all_runs() == before,
+        (r.returncode, said, text[-400:]),
+    )
+    check(
+        "G: the refusal names what differs and says only the warm-up was called",
+        "m1 then" in text and "m2 now" in text and "Nothing was run but the warm-up" in text,
+        text[-500:],
+    )
+
+    # H: a repeat served by another model, known only after its calls, is recorded as a deliberate second arm
+    (proj / "hook_switch").unlink()
+    (proj / "serve_switch").write_text("on", encoding="utf-8")
+    r = evh("run", "create", "--system", "hook_v1", "--dataset", DS, "--purpose", "repeat", "--of", base)
+    now = [x for x in all_runs() if x not in before]
+    rec = R.run(now[0]) if now else None
+    check(
+        "H: a repeat served by another model runs (it could not be known before), and is recorded `as_new_arm` so V8 passes",
+        r.returncode == 0 and rec is not None and rec.get("as_new_arm") is True and v8()[0],
+        (r.returncode, rec and rec.get("as_new_arm"), out(r)[-300:], v8()[1]),
+    )
+
+    # I: the mark exempts only a repeat that names the run it repeats: a plain second run carrying it is still a duplicate
+    system("dup_v1", n=30)
+    evh("run", "create", "--system", "dup_v1", "--dataset", DS)
+    r = evh("run", "create", "--system", "dup_v1", "--dataset", DS)
+    dups = [x for x in all_runs() if x.startswith("dup_v1")]
+    check("I: setup: two plain runs of one system", len(dups) == 2, (r.returncode, dups, out(r)[-300:]))
+    ok, line = v8()
+    check("I: V8 fails on the two plain runs", not ok, line)
+    rec = R.run(dups[-1]) or {}
+    R.write_run(dups[-1], {**rec, "as_new_arm": True})
+    _store.close()
+    ok, line = v8()
+    check("I: `as_new_arm` on a run that is not a repeat of another does not exempt it: V8 still fails", not ok, line)
 finally:
     _store.close()
     shutil.rmtree(proj, ignore_errors=True)
