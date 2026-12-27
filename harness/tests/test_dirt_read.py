@@ -444,11 +444,11 @@ try:
     def the_matching():
         from evaluation_harness import _reads  # noqa: PLC0415
 
-        lines = [" M a.py", "?? newdir/", "R  old.py -> new.py", '?? "caf\\303\\251.txt"']
+        lines = [" M a.py", "?? newdir/", "R  old.py -> new.py", '?? "n\\303\\251e.txt"']
         got = [p for p, _e in _reads._paths_of(lines)]
         check(
             "the changed paths of git's lines: a rename names both, an untracked folder keeps its slash, an escaped name is flagged",
-            got == ["a.py", "newdir/", "old.py", "new.py", "caf\\303\\251.txt"]
+            got == ["a.py", "newdir/", "old.py", "new.py", "n\\303\\251e.txt"]
             and [e for _p, e in _reads._paths_of(lines)][-1] is True,
             got,
         )
