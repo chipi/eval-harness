@@ -2368,9 +2368,15 @@ evh model list                                       # what is onboarded, vetted
    per item reports them as `meta["calls"]` (the triage example does). It prints each reply (its first 300
    characters; `--replies` for all), so you read what the model wrote, and what the smoke spent, saying whether
    that is the provider's bill or the system's price table; `--json` gives the same as values. SMOKE CHECK
-   lists what to revisit. SMOKE PASS exits 0 and SMOKE CHECK exits 6 ([Exit codes](#exit-codes)). A flag is not a failure: a hosted model at
-   temperature 0 can answer item 1 differently twice (`determinism: ... repeats will vary`) and the smoke exits 6, so a
-   shell chain `evh arm smoke ... && evh run create ...` stops there; run them as separate commands.
+   lists what to revisit. SMOKE PASS exits 0 and SMOKE CHECK exits 6 ([Exit codes](#exit-codes)). A flag is not a failure,
+   so a shell chain `evh arm smoke ... && evh run create ...` stops at any flag; run them as separate commands when you
+   want to read it first. Item 1 answered differently twice is a note, not a flag, where repeats are expected to vary: a
+   hosted deployment (the deployment's backend is `hosted` or it has a `provider_id`, or the system's provider is a
+   bundled one at a non-local address), or a `temperature` above 0 in the system. The smoke prints `note: determinism: ...
+   repeats will vary` after its verdict, keeps it in `notes` (the answer, the deployment's check, an onboarding made
+   through the arm) and exits 0. A local model at temperature 0, or with no `temperature` set (unknown counts as
+   local), that answers differently keeps the flag and exits 6: that is a bug worth stopping on, or a property to
+   accept (`determinism`).
 3. **Choose the settings on purpose.**
    - *Reasoning*: off (`reasoning_effort: none`) unless the task needs it; some models only offer low,
      medium or high. Left to the default, one model reasons at length and the next not at all, and a

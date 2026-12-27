@@ -30,6 +30,10 @@ check`** (`git add -A data`; migrate ends by saying so): the step moves files (a
 until git sees the moves V9 reports them as missing evidence. A project pinned to an untagged 0.9 commit migrates the same
 way, from format 7.
 
+**A script that relied on `evh arm smoke` exiting 6 for `determinism` on a hosted model, or at a temperature above 0,
+now sees exit 0:** the smoke prints it as `note: determinism: ...` and lists it in `notes` (its `--json`), not in `flags`. A
+local model at temperature 0 (or with none set) keeps the flag and exit 6.
+
 **A script that reads `--json` changes:** every `--json` answer is the operation's own typed result, so a script that read
 `result.values.X` or `result.blocks` reads `result.X` (the release notes, "Changed", list every reply's shape).
 

@@ -86,6 +86,32 @@ def route_of(deployment: dict[str, Any] | None) -> list[str]:
     return [str(x) for x in routing] if isinstance(routing, list) else []
 
 
+def hosted_by(params: dict[str, Any], deployment: dict[str, Any] | None) -> bool:
+    """Whether the arm's calls leave this machine, as the record or the params say: the deployment is the hosted
+    backend or has a provider id, or the system's provider is a bundled one whose base address is not local
+    (`_providers.keyless`: localhost, 127.x, ::1, Ollama's port). A provider with no base to read (litellm with
+    none set), a custom adapter and a deployment that says nothing are local: unknown keeps the flag."""
+    dep = deployment or {}
+    if dep.get("backend") == "hosted" or dep.get("provider_id"):
+        return True
+    if params.get("provider") not in _providers.SPECS:
+        return False
+    try:
+        base = _providers.route(params, "arm").base_url
+    except ValueError:
+        return False
+    return not _providers.keyless(base) if base else params["provider"] != "litellm"
+
+
+def variation_note(params: dict[str, Any]) -> str | None:
+    """Why item 1's two outputs may differ without a bug (the parenthesis of the determinism note), or None.
+    A temperature that is not set is not above 0: on a local model it is unknown, and unknown keeps the flag."""
+    temperature = params.get("temperature")
+    if isinstance(temperature, (int, float)) and not isinstance(temperature, bool) and temperature > 0:
+        return f"temperature {temperature:g}"
+    return "hosted deployment" if params.get("_hosted") else None
+
+
 def _llm_flags(calls: list[dict[str, Any]], params: dict[str, Any], limit: float | None) -> list[str]:
     """The LLM layer's flags over the arm's calls: reasoning, slow, long, cut-off and unanswered."""
     out = []
@@ -148,7 +174,7 @@ def flags_for(items: list[dict[str, Any]], calls: list[dict[str, Any]], params: 
         out.append(
             f"valid output: the scorer could not read {len(unscored)} output(s) ({unscored[0].get('score_error', '')[:80]})"
         )
-    if items and items[0].get("deterministic") is False:
+    if items and items[0].get("deterministic") is False and not variation_note(params):
         out.append("determinism: item 1 twice gave different outputs (repeats will vary)")
     if not params.get("_build_pinned", True):
         out.append(
@@ -164,6 +190,14 @@ def flags_for(items: list[dict[str, Any]], calls: list[dict[str, Any]], params: 
     if calls:
         out.extend(_llm_flags(calls, params, limit))
     return out
+
+
+def notes_for(items: list[dict[str, Any]], params: dict[str, Any]) -> list[str]:
+    """What the smoke saw that is not a flag: item 1's outputs differed where variation is expected (RFC-044 G)."""
+    why = variation_note(params)
+    if items and items[0].get("deterministic") is False and why:
+        return [f"determinism: item 1 twice gave different outputs; repeats will vary ({why})"]
+    return []
 
 
 def bill_of(res: Any) -> float | None:
@@ -316,6 +350,7 @@ def _smoke_params(
         "_build_pinned": (not rec)
         or any(d.get("digest") or d.get("revision") or d.get("file_hash") for d in deployments),
         "_route": route_of(named),
+        "_hosted": hosted_by(params, named or (deployments[0] if len(deployments) == 1 else None)),
     }
     return params, rec, params_for_flags
 
@@ -607,6 +642,7 @@ def smoke(
     if capped:
         _cap_lines(lines, flags, capped, params, len(smoked))
     status = "pass" if not flags else "check"
+    notes = notes_for(smoked, params_for_flags)
     spent, billed = tally.spent, tally.billed
     basis = "none" if spent <= 0 else "bill" if billed >= spent else "price" if billed <= 0 else "mixed"
     cost = {
@@ -617,6 +653,7 @@ def smoke(
     }
     lines.append("SMOKE PASS" if not flags else "SMOKE CHECK")
     lines.extend(f"  - {f}" for f in flags)
+    lines.extend(f"  note: {n}" for n in notes)
     acc = _accepted_rows(accepted, rec, cfg)
     lines.extend(f"  accepted: {a['flag']} ({a['why']})" for a in acc)
     if rec is not None and not no_record:
@@ -632,6 +669,7 @@ def smoke(
                 "calls": calls,
                 "projection": proj,
                 "settings": shown,
+                **({"notes": notes} if notes else {}),
                 **cost,
             },
         }
@@ -645,6 +683,7 @@ def smoke(
     return {
         "status": status,
         "flags": flags,
+        "notes": notes,
         **cost,
         "projection": proj,
         "items": smoked,

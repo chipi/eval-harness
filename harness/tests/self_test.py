@@ -972,6 +972,10 @@ def test_example_scorer_suites_pass() -> None:
             "a stopped run's record keeps the whole error (type, message, an HTTP error's status and body, 4,000 characters) with the run's keys [key]; the STOPPED line stays short and names `evh run show`; a failed item keeps 4,000; a hidden dataset's release carries neither (RFC-044 F)",
         ),
         (
+            "test_smoke_determinism.py",
+            "arm smoke (RFC-044 G): determinism is a note, exit 0, when the deployment is hosted or the temperature is above 0; a local temperature-0 model keeps the flag and exit 6; the note reaches notes, the deployment's check and the onboarding through an arm",
+        ),
+        (
             "test_cost_cap_empty.py",
             "EVAL_MAX_COST_USD set to nothing is refused (not-configured), never read as no cap; unset is no cap; other variables read blank as unset",
         ),
