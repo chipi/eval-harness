@@ -482,6 +482,17 @@ try:
         r.returncode != 0 and "invalid-file" in out(r) and "content" not in record("mixed_v1"),
         out(r)[-300:],
     )
+    r = evh("dataset", "pick", "mixed_v1", "--item", "bad", "--for", "words_v1")
+    r = evh("dataset", "extend", "words_v1", "--as", "words_bad", "--picks") if r.returncode == 0 else r
+    check(
+        "extend a text dataset with a pick that is not UTF-8: refused `invalid-file`, and nothing is left behind (no "
+        "record, no source folder)",
+        r.returncode != 0
+        and "invalid-file" in out(r)
+        and not _runstore.exists(proj, "datasets/words_bad.json")
+        and not (proj / "data" / "sources" / "words_bad").exists(),
+        (out(r)[-300:], (proj / "data" / "sources" / "words_bad").exists()),
+    )
     forget()
     r = evh("run", "create", "--system", "two_v1", "--dataset", "mixed_v1")
     runs = [n for n in _runstore.listdir(proj, "runs") if n.startswith("two_v1_")]

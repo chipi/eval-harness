@@ -166,13 +166,18 @@ def body(
     chosen = _chosen_picks(dataset, picks, pick)
     readers = _readers_of_extension(dataset_id, v1, chosen)
     v1_items = {it["item_id"]: it for it in v1.get("items") or []}
+    # `src` is empty or absent (checked above): this command's own. A refusal past here leaves nothing behind.
     _store.mkdir(src, parents=True, exist_ok=True)
-    items = _copy_v1(v1, dataset, src)
-    added, hidden = _add_picked(v1, dataset, chosen, v1_items, src, items)
-    if not added:
-        die("no item to add: every chosen pick is already in V1", "not-enough")
-    lineage = _lineage(dataset, dataset_id, items)
-    content = _content_of_extension(dataset_id, v1, chosen, items, src)
+    try:
+        items = _copy_v1(v1, dataset, src)
+        added, hidden = _add_picked(v1, dataset, chosen, v1_items, src, items)
+        if not added:
+            die("no item to add: every chosen pick is already in V1", "not-enough")
+        lineage = _lineage(dataset, dataset_id, items)
+        content = _content_of_extension(dataset_id, v1, chosen, items, src)
+    except SystemExit:
+        _store.rmtree(src, ignore_errors=True)
+        raise
     _write(
         out,
         dataset_id,
