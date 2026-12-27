@@ -13,6 +13,10 @@ still answer). Its step, m0008, writes every record in the current shape: `confi
 reference whose promoter was not recorded is promoted by NAME. Data from before 0.8.0 is refused: 0.9.0 dropped the seven
 steps that brought it forward, so run `evh migrate` with 0.8.3 first. No run is re-scored.
 
+A server that reads your repository as it pulls it (a catalog or MCP server on its own checkout, with the harness at your pin)
+reads the data at every commit it pulls: 0.9.0 refuses format 7 (`old-format`), and 0.8.3 refuses format 8 (`mismatch`).
+Commit the pin's move and the migrated data together, in one commit, so that no commit it pulls has one without the other.
+
 `evh migrate` can stop, with nothing written (`not-materialized`), on a reference whose texts are kept out of the project
 (`redistributed: false`), are not on this machine, and whose hashed authorship the step rewrites: before migrating, put each
 text back as `<item_id>.txt` in the reference's folder, as its manifest's `source` says. m0008 also removes the job records
@@ -42,7 +46,10 @@ read its pointer. Look in:
 - the harness's skills that `evh skills` copied into the project: run `evh skills` again after upgrading. It brings the
   copies you did not change up to date and names the ones you changed, which keep the old names until you edit them or
   pass `--force`;
-- anything that runs `evh` for you (a serving container's command, a cron line).
+- anything that runs `evh` for you (a serving container's command, a cron line). A script that serves either release picks
+  the commands by what the installed harness accepts, not by `evh --version`: commits on main between 0.8.3 and the tag
+  already print `0.9.0` and take the old names. Try the old name: `catalog-serve --help` (after `evh`) exits 0 on those and on 0.8.x,
+  and 2 on 0.9.0 (`evh catalog serve --help` exits 0 on both, as the old build reads `serve` as an argument).
 
 The first five items, the tenth and the last four before "No action needed" can stop a run that worked before; the fourth and
 fifth, the four after them and the last two can move a result (a run read in one place before is read in another, or a round's
