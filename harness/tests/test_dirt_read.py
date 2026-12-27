@@ -74,6 +74,10 @@ def call_system(text, params):
         subprocess.run([sys.executable, str(ROOT / "tools" / "child.py")], check=True)
     elif mode == "declared":
         subprocess.run([sys.executable, "-c", "pass"], check=True)
+    elif mode == "dot":
+        subprocess.run([sys.executable, "-c", "pass", "."], check=True, cwd=ROOT)
+    elif mode == "subdir":
+        subprocess.run([sys.executable, "-c", "pass", "tools"], check=True, cwd=ROOT)
     if os.environ.get("STOP_AT") and text.split()[-1] == os.environ["STOP_AT"]:
         raise KeyboardInterrupt
     return Result(output=text, tokens_in=3, tokens_out=3, cost_usd=0.0)
@@ -90,7 +94,7 @@ FILES = {
     "tools/declared.txt": "data a child would read\n",
     ".gitignore": "data/project.sqlite*\n__pycache__/\n.build/\n.cache/\n",
 }
-SYSTEMS = ("plain", "config", "module", "child", "declared")
+SYSTEMS = ("plain", "config", "module", "child", "declared", "dot", "subdir")
 
 
 def evh(*args, **more):
@@ -347,6 +351,30 @@ try:
         p = promote("r_config", "--allow-dirty")
         check(
             "--allow-dirty still promotes a run that read a changed file", p.returncode == 0, said(p)[-500:]
+        )
+
+    @part
+    def a_process_given_the_project_itself():
+        reset()
+        write("report.py", "print('report')\n")
+        r = run("r_dot", "dot")
+        bld = build_of("r_dot")
+        check(
+            "a child process given `.` (the project itself) does not mark every changed file read: `dirt_read` is empty",
+            r.returncode == 0 and bld.get("dirty") is True and bld.get("dirt_read") == [],
+            (said(r)[-300:], bld),
+        )
+        p = promote("r_dot")
+        check("... and its promotion goes through", p.returncode == 0, said(p)[-400:])
+        reset()
+        write("tools/child.py", "print('child, changed')\n")
+        write("report.py", "print('report')\n")
+        r = run("r_subdir", "subdir")
+        bld = build_of("r_subdir")
+        check(
+            "a child process given a subdirectory still reads what is changed under it (and only that)",
+            r.returncode == 0 and bld.get("dirt_read") == ["tools/child.py"],
+            (said(r)[-300:], bld),
         )
 
     # -- 8: a resume adds its reads ---------------------------------------------------------------------------------------

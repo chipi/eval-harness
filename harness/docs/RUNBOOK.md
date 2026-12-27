@@ -1366,7 +1366,10 @@ changed. A dirty run whose `dirt_read` is empty promotes without `--allow-dirty`
 `dirt_read` is not empty is refused, naming those paths ("dirty: it read settings.json"). A run made before 0.9.0, a run the audit
 hook could not observe, a resume of a run that recorded none, and a changed path whose name is quoted with escapes (a non-ASCII
 name) record no `dirt_read` and are refused as every dirty run was; `evh run list` says "what it read was not recorded". A resume
-adds its reads to the stopped run's; a re-score carries its parent's and adds its own. A child process's undeclared read is not seen
+adds its reads to the stopped run's (and a run that was dirty when it stopped stays dirty when resumed after the edit was committed);
+a re-score carries its parent's and adds its own: of one command, the reads of the whole command (every run it re-scores, and
+every module any of them imported), so a run re-scored beside others may list a changed file only a neighbour read: a superset,
+which can refuse a promotion and never allow one. A child process's undeclared read is not seen
 (INTEGRATION, "What a promotion reads"). `evh label from-run` is not changed: it refuses every dirty run, and names which. It is also refused (`not-allowed`) for an arm the goal's axis limits rule out (RFC-042), the reason naming the axis and its limit: the same decision the goal page makes, or with `--round` the round's, whose `limit: baseline` is the round's baseline. `--override-guard` promotes it anyway; the baseline records `guard_override` beside the reason.
 
 **A baseline is a goal's, in versions** (RFC-027). It lives at `data/baselines/<goal>/<dataset>/<n>.json`: the

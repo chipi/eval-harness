@@ -505,7 +505,7 @@ READS = ["tools/prompts/", "config/judge.yaml"]
 
 An adapter that declares nothing, and runs a program that reads a changed file by a path it was not given, is promoted as a
 run that read nothing changed. A path is matched loosely against the command's arguments (the word, the part after `=`), which
-catches most programs that take their input as a path. When the harness could not observe a run at all, or the run predates
+catches most programs that take their input as a path. An argument that is the project itself (`.`, its own path) is not matched: it names no file, and read as a directory it would put every changed file down as read. A subdirectory (`tools`) still counts for every changed file under it; declare in `READS` what a program reads in the project's top folder. When the harness could not observe a run at all, or the run predates
 the field, the run records that and a dirty one is refused as before; `--allow-dirty` stays for the rest. Code that neither
 shapes a request nor scores belongs in its own files, where editing it leaves your arm and your promotion alone.
 

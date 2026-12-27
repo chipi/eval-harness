@@ -189,12 +189,16 @@ def _read_paths(top: str, root: str) -> tuple[set[str], set[str]]:
     for raw in [*_opened.copy(), *mods]:
         for p in _absolute(raw, bases):
             keep(files, p)
+    # An argument that is the project itself (`.`, its path) names no file: left in, it would put every changed file read.
+    # A subdirectory still counts for what is under it.
+    whole = {os.path.normpath(x) for x in (*tops, root, os.path.realpath(root))}
     given: set[str] = set()
     for event, args in list(_spawned):
         toks, cwd = _tokens(event, args)
         for t in toks:
             for p in _absolute(t, (cwd, *bases) if cwd else bases):
-                keep(given, p)
+                if p not in whole and os.path.realpath(p) not in whole:
+                    keep(given, p)
     return files, given
 
 
@@ -289,7 +293,9 @@ def _why_not(build: dict[str, Any], prior: dict[str, Any] | None, resumed: bool)
 
 def settle_derived(build: dict[str, Any] | None) -> dict[str, Any] | None:
     """A re-score's build: its parent's, with what this process read (its scorer and what it imports) added. A parent
-    that recorded no `dirt_read` stays without one."""
+    that recorded no `dirt_read` stays without one. What the process read is one record for the whole command, and a
+    module any run's adapter imported stays imported: one run of several re-scored together carries a superset, the
+    changed files all of them read (it can refuse a promotion, never allow one)."""
     if not isinstance(build, dict) or build.get("dirty") is not True or "dirt_read" not in build:
         return build
     out = dict(build)
