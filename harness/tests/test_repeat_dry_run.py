@@ -120,13 +120,23 @@ try:
 
     system("fleet_v1", n=20)
     r = evh(*base, "--dry-run")
+    check(
+        "A: a dry run of a repeat that is not the same measurement refuses as the run does (RFC-044 I), without it",
+        r.returncode != 0 and "mismatch" in out(r) and "--as-new-arm" in out(r),
+        out(r)[-400:],
+    )
+    base_new = (
+        *base,
+        "--as-new-arm",
+    )  # the rest of this file reads what a differing repeat says: it is run as an arm of its own
+    r = evh(*base_new, "--dry-run")
     dry = says(r)
     check(
         "A: a dry run of a repeat that is not says it is read under `repeats`, and why",
         r.returncode == 0 and "not the same measurement" in dry and "read under `repeats`" in dry,
         out(r)[-600:],
     )
-    r = evh(*base)
+    r = evh(*base_new)
     check("A: the real run says the same line (one source)", says(r) == dry, (says(r), dry))
 
     # B: what differs is named, with its value then and now; what does not differ is not listed
@@ -151,7 +161,7 @@ try:
         .get("adapter", {})
         .get("sha256", "")
     )
-    r = evh(*base, "--dry-run")
+    r = evh(*base_new, "--dry-run")
     dry = says(r)
     check(
         "B: a changed adapter is named with its code hash then and now, abbreviated, and says it is not the file's "
@@ -165,7 +175,7 @@ try:
     )
     (proj / "a.py").write_text(ADAPTER, encoding="utf-8")
     system("fleet_v1", n=30, machine="box-b")
-    r = evh(*base, "--dry-run")
+    r = evh(*base_new, "--dry-run")
     dry = says(r)
     check(
         "B: a changed deployment field is named under deployment with its value now (the fleet's fleet_commit case)",
@@ -181,7 +191,7 @@ try:
     items = proj / "three.txt"
     ds_items = sorted(p.stem for p in (proj / "tutorial" / "tickets").glob("*.txt"))[:2]
     items.write_text("\n".join(ds_items) + "\n", encoding="utf-8")
-    r = evh(*base, "--items", str(items), "--dry-run")
+    r = evh(*base_new, "--items", str(items), "--dry-run")
     dry = says(r)
     check(
         "D: a subset repeat of a whole-dataset run is read under `repeats`: the data differs, and the line says why",
@@ -230,6 +240,7 @@ try:
         "repeat",
         "--of",
         s0,
+        "--as-new-arm",
         "--dry-run",
     )
     dry = says(r)

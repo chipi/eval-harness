@@ -284,6 +284,20 @@ so a rebuilt cache is a new scorer and `evh run rescore` writes it beside the ol
 that leaves the project and a value that is not a list are refused (`invalid-file`). An adapter that declares nothing keeps the
 hash of its file alone: the harness cannot see a file the code reads, so one left undeclared can change under the same scorer.
 
+**What splits an arm, and how to keep an edit from splitting it.** The adapter's fingerprint is the whole adapter file, by what
+its code does (comments and docstrings are left out: a reworded comment changes nothing): `score()` is in it, so its code is part of
+what a number means (RFC-001). Any edit to the file's code therefore gives the runs after it another adapter hash, and a
+`--purpose repeat --of RUN` made after it is refused as not the same measurement (`evh run create` names "adapter code hash …
+then, … now"; `--as-new-arm` runs it as an arm of its own). Code that neither shapes a request nor scores (a report, a plot, a
+helper for your own use) belongs in a module beside the adapter, outside the adapter file, where an edit does not split an arm.
+A rule applied at scoring is the scorer, and splits the arm, as it should.
+A change to what reaches the model is named as such when `fingerprint(params)` declares it. Beside the model's identity it may
+return `prompt_sha256` and `system_prompt_sha256` (a hash of the prompt text and of the system prompt the adapter sends), and
+`temperature`, `reasoning`, `reasoning_effort` and `max_tokens`: the harness records these as the run's settings, under
+`settings.declared`, so a changed prompt moves the settings' hash and a repeat's refusal says `settings.declared.prompt_sha256
+<then> then, <now> now`, instead of naming only an adapter hash. Any other key the hook returns is kept as the deployment's
+(`deployment.declared`), and moves the deployment's hash.
+
 **A metric of the whole run**, which no mean of per-item scores can be (precision and recall over the pairs a
 grouping makes, a calibration error, a coverage of distinct answers): define `score_run(items)` beside `score()`.
 It is called once, after every item is scored, with each item's `item_id`, `output`, `reference` (or None) and

@@ -1928,7 +1928,42 @@ def _repeat_reading(
     return _model_runs.repeat_reading(of, mine, label_as)
 
 
-def _says_repeat(of: str, reading: dict[str, Any], subset: tuple[int, int] | None = None) -> tuple[str, str]:
+def _differs_said(reading: dict[str, Any], subset: tuple[int, int] | None) -> str:
+    """What keeps a repeat from joining the run it repeats, as its line and its refusal say it."""
+    what = "; ".join(reading["differs"]) or ", ".join(reading["why"])
+    if subset and "data" in reading["why"]:
+        what += (
+            f"; --items is a subset ({subset[0]} of {subset[1]} items), other data than a run of the whole dataset: a "
+            "repeat joins only a run of the same items"
+        )
+    return what
+
+
+def _refuse_differing_repeat(
+    of: str,
+    fingerprint: dict[str, Any],
+    cfg: dict[str, Any],
+    label_as: str,
+    build: dict[str, Any],
+    subset: tuple[int, int] | None,
+) -> None:
+    """Refuse, before any call and before anything is written, a `--purpose repeat --of RUN` that would not join RUN's arm
+    (RFC-044 I): the repeat of a measurement that changed is another measurement, which `--as-new-arm` says it is."""
+    reading = _repeat_reading(of, fingerprint, cfg, label_as, build)
+    if reading["joins"]:
+        return
+    die(
+        f"--of {of}: this run is not the same measurement as {of} ({_differs_said(reading, subset)}), so it would not "
+        f"join its arm. To repeat {of}, run it again as {of} was run (the same settings, adapter and data: restore "
+        "what differs above). To measure the changed system as an arm of its own, read under `repeats`, add "
+        "--as-new-arm. Nothing was run",
+        "mismatch",
+    )
+
+
+def _says_repeat(
+    of: str, reading: dict[str, Any], subset: tuple[int, int] | None = None, as_new_arm: bool = False
+) -> tuple[str, str]:
     """What a `--purpose repeat --of <run>` run tells, before its first call (a dry run too) and again as its last line:
     whether it will be read in the arm of the run it repeats (the same measurement taken again), or under `repeats` as
     another one, and what differs, each field with its value then and now (RFC-041 F2). `subset` is (the items `--items`
@@ -1946,19 +1981,14 @@ def _says_repeat(of: str, reading: dict[str, Any], subset: tuple[int, int] | Non
             ),
             f"  repeat of {of}: joined {arm}{build}",
         )
-    what = "; ".join(reading["differs"]) or ", ".join(reading["why"])
-    why_items = (
-        f"; --items is a subset ({subset[0]} of {subset[1]} items), other data than a run of the whole dataset: a "
-        "repeat joins only a run of the same items"
-        if subset and "data" in reading["why"]
-        else ""
-    )
+    what = _differs_said(reading, subset)
+    chosen = " (--as-new-arm)" if as_new_arm else ""
     return (
         (
-            f"  repeat of {of}: not the same measurement ({what}{why_items}), so this run is read under `repeats` "
-            f"({arm}), a separate arm, and is not averaged with {of}; to join its arm, run it again as {of} was run"
+            f"  repeat of {of}: not the same measurement ({what}), so this run is read under `repeats` "
+            f"({arm}){chosen}, a separate arm, and is not averaged with {of}; to join its arm, run it again as {of} was run"
         ),
-        f"  repeat of {of}: read under `repeats` ({arm}), not in {of}'s arm: {what}",
+        f"  repeat of {of}: read under `repeats` ({arm}){chosen}, not in {of}'s arm: {what}",
     )
 
 
@@ -1970,13 +2000,14 @@ def _repeat_line(
     rnd: dict[str, Any] | None,
     subset: tuple[int, int] | None,
     build: dict[str, Any],
+    as_new_arm: bool = False,
 ) -> tuple[tuple[str, str], bool]:
     """(the two lines `_says_repeat` tells, whether the run joins RUN's arm) for a `--purpose repeat --of RUN` run, as a
     run and its dry run both say it."""
     reading = _repeat_reading(of, fingerprint, cfg, label_as, build)
     if reading["joins"] and rnd is not None:
         _refuse_repeat_of_retired(rnd, cfg["system_id"], reading["label"], of)
-    return _says_repeat(of, reading, subset), reading["joins"]
+    return _says_repeat(of, reading, subset, as_new_arm), reading["joins"]
 
 
 def _refuse_repeat_of_retired(rnd: dict[str, Any], system_id: str, label: str, of: str) -> None:
@@ -2310,8 +2341,15 @@ def _refuse_purpose(
     repeat: int,
     resume: str | None,
     labels: str | None,
+    as_new_arm: bool = False,
 ) -> None:
     """Refuses a --purpose and --of that do not go together, and a repeat beside a run."""
+    if as_new_arm and purpose != "repeat":
+        die(
+            "--as-new-arm says a --purpose repeat run is read as an arm of its own, though it differs from the run it "
+            f"repeats; this run's purpose is {purpose}",
+            "bad-argument",
+        )
     if of and not _model_runs.run(of):
         die(f"--of {of}: no run of that id in {runs}", "not-found")
     if of and purpose != "run":
@@ -2388,6 +2426,7 @@ def _dry_run_of(
     scratch: Any,
     resume: Any,
     recall_failed: Any,
+    as_new_arm: Any = False,
 ) -> dict[str, Any]:
     """What `--dry-run` answers: the projection, with what a resume would call and what a repeat would be read as."""
     calls_only, note = None, None
@@ -2422,7 +2461,9 @@ def _dry_run_of(
             resolved,
             s.plan,
         )
-        says, _joins = _repeat_line(of, fp, s.cfg, s.label_as, s.rnd, s.subset, s.build)
+        says, joins = _repeat_line(of, fp, s.cfg, s.label_as, s.rnd, s.subset, s.build, as_new_arm)
+        if not joins and not as_new_arm:
+            _refuse_differing_repeat(of, fp, s.cfg, s.label_as, s.build, s.subset)
     return _dry_run(
         s.ds,
         s.cfg,
@@ -2609,6 +2650,7 @@ def _write_pass(
     ref_id: str | None,
     label_as: str,
     scratch: bool,
+    as_new_arm: bool = False,
 ) -> Path:
     """Writes the finished run, its score and its rows; gives the score's folder."""
     # The pass (run.json: what ran, on what, how) and the score it made (scores/<scorer>@<reference>/), its rows
@@ -2626,6 +2668,7 @@ def _write_pass(
             "purpose": purpose,
             "machine": _model_runs.machine_of(metrics.get("fingerprint")),
             **({"of": of} if of else {}),
+            **({"as_new_arm": True} if as_new_arm else {}),
         },
         scratch=scratch,
     )
@@ -2821,6 +2864,7 @@ def _setup(
     resume: Any,
     recall_failed: Any,
     unfaithful: Any,
+    as_new_arm: Any = False,
 ) -> _Setup:
     """What a run is, settled before anything is spent: the arm, its adapter and dataset, what it is scored against,
     and every refusal that needs no call. The run's facts, for the phases after."""
@@ -2893,6 +2937,7 @@ def _setup(
         repeat=repeat,
         resume=resume,
         labels=labels,
+        as_new_arm=as_new_arm,
     )
     coverage = _coverage_of(ds, cfg, ref_dir, ref_tier)
     no_reference = _say_scored_against(
@@ -2956,6 +3001,7 @@ def _ready(
     run_id: Any,
     resume: Any,
     allow_unpriced: Any,
+    as_new_arm: Any = False,
 ) -> _Ready:
     """What is done once before the first pass: the price refused or allowed, the prompts, the warm-up, the fingerprint,
     the resume's source, the hypothesis and the run's id. What the passes need of it."""
@@ -3019,6 +3065,13 @@ def _ready(
         die(f"{cfg['system_id']}: {problem}; nothing was run", "invalid-file")
     if plan is not None:
         _replay.environment()
+    if purpose == "repeat" and of and not scratch and not as_new_arm:
+        # RFC-044 I: before the warm-up's call, which is paid too, and before anything is written. The fingerprint is
+        # worked out once more below, after the warm-up, as it always was: a model hook may answer only then.
+        early = _fingerprint_of(
+            cfg, ds, ref_id, ref_tier, adapter_id, adapter_path, model_fingerprint, resolved, plan
+        )
+        _refuse_differing_repeat(of, early, cfg, label_as, build, subset)
     warmup_ms = _warm_up(warmup, cfg, call_cfg, adapter_path)
 
     fingerprint = _fingerprint_of(
@@ -3027,7 +3080,9 @@ def _ready(
     _events.say(f"  fingerprint {fingerprint['hash'][:12]}")
     repeat_says, repeat_joins = None, False
     if purpose == "repeat" and of and not scratch:
-        repeat_says, repeat_joins = _repeat_line(of, fingerprint, cfg, label_as, rnd, subset, build)
+        repeat_says, repeat_joins = _repeat_line(
+            of, fingerprint, cfg, label_as, rnd, subset, build, as_new_arm
+        )
         _events.say(repeat_says[0])
     prompt_versions = {} if scratch else _prompt_versions(adapter_path, adapter_id, cfg, fingerprint)
     _warn_dirty_tree(fingerprint)
@@ -3074,6 +3129,7 @@ def _passes(
     of: Any,
     scratch: Any,
     recall_failed: Any,
+    as_new_arm: Any = False,
 ) -> _Passes:
     """Each pass of the run, written as it ends: its record, its round, its line; stopped at the cap. What the closing
     lines read: the runs made and written, whether one was capped, and how a repeat is read."""
@@ -3149,6 +3205,8 @@ def _passes(
         r.hypothesis,
         r.base_id,
     )
+    # Recorded only where it made a difference: a repeat that joins RUN's arm anyway chose nothing.
+    as_new_arm = bool(as_new_arm) and not repeat_joins
     made: list[Path] = []
     written: list[dict[str, Any]] = []
     capped = False
@@ -3174,6 +3232,7 @@ def _passes(
             "build": build,  # a crashed run still says which build made it (V3)
             "fingerprint": fingerprint,  # and what it was asked with, which a resume is held to
             **({"of": of} if of else {}),
+            **({"as_new_arm": True} if as_new_arm else {}),
             **({"call_once": True} if declared_once else {}),
         }
         _model_runs.write_run(this_run, identity, scratch=scratch)
@@ -3281,7 +3340,7 @@ def _passes(
             # repeats is not that run's measurement, whatever the settings said before its first call.
             assert of is not None  # repeat_says is set only for a run that names the one it repeats
             reading = _repeat_reading(of, fingerprint, cfg, label_as, build, metrics["served"])
-            repeat_says, repeat_joins = _says_repeat(of, reading, subset), reading["joins"]
+            repeat_says, repeat_joins = _says_repeat(of, reading, subset, as_new_arm), reading["joins"]
         score_dir = _write_pass(
             this_run,
             metrics,
@@ -3290,6 +3349,7 @@ def _passes(
             prompt_versions=prompt_versions,
             purpose=purpose,
             of=of,
+            as_new_arm=bool(as_new_arm),
             ref_id=ref_id,
             label_as=label_as,
             scratch=scratch,
@@ -3374,6 +3434,7 @@ def body(
     recall_failed: bool,
     unfaithful: bool,
     allow_unpriced: bool,
+    as_new_arm: bool = False,
 ) -> dict[str, Any]:
     """Run a system on a dataset."""
     _line_buffer_output()
@@ -3393,6 +3454,7 @@ def body(
         resume=resume,
         recall_failed=recall_failed,
         unfaithful=unfaithful,
+        as_new_arm=as_new_arm,
     )
     if dry_run:
         return _dry_run_of(
@@ -3403,6 +3465,7 @@ def body(
             scratch=scratch,
             resume=resume,
             recall_failed=recall_failed,
+            as_new_arm=as_new_arm,
         )
     r = _ready(
         s,
@@ -3413,6 +3476,7 @@ def body(
         run_id=run_id,
         resume=resume,
         allow_unpriced=allow_unpriced,
+        as_new_arm=as_new_arm,
     )
     c = _passes(
         s,
@@ -3424,6 +3488,7 @@ def body(
         of=of,
         scratch=scratch,
         recall_failed=recall_failed,
+        as_new_arm=as_new_arm,
     )
     return _finish(s, c, repeat=repeat, scratch=scratch)
 

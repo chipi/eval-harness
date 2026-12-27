@@ -871,7 +871,13 @@ read under a label of its own so it never shares a row with the measurement it c
   build both runs declared, `EVAL_BUILD_REF` or `--build-ref`, is the same; and, when both record what served their
   calls, so are the models and providers, [§16](#16-set-up-a-model-before-you-test-it)), and
   the arm then averages them per item. A repeat that differs in one of those, whose original is gone, or whose original
-  is itself read under `repeats` is read under `repeats`, with the reason. A repeat of a repeat follows `--of` to the
+  is itself read under `repeats` is refused (`mismatch`) before its warm-up, any call and any write (a `--dry-run` too),
+  naming what differs, each field with its value then and now, and how to run it as RUN was run (RFC-044 I). `--as-new-arm`
+  runs it anyway, as an arm of its own under `repeats`: the run records `as_new_arm: true`, and `evh check` (V8) counts it as a
+  deliberate second arm, with no `duplicate_ok` entry. `--as-new-arm` without `--purpose repeat` is `bad-argument`; on a
+  repeat that would join RUN's arm anyway it records nothing. Only the harness's own build may differ and still join (the
+  line says "the harness build differs"). What served the calls is known only after them, so a repeat served by another model
+  or provider than RUN's is still read under `repeats` once it has run. A repeat of a repeat follows `--of` to the
   first run. `--repeat N` instead writes N runs `<id>_r1` .. `_rN`, each recording its `repeat_index` (the id makes no
   set: `foo_r1` and `foo_r2` made by hand are two plain runs), read under the plain label. A closed round's numbers
   never change: a repeat that joins after it closed is listed in its "since then". A `retime` or `pair` run is read

@@ -1325,6 +1325,10 @@ def test_example_scorer_suites_pass() -> None:
             "evh run create --purpose repeat --dry-run says where the repeat is read, and what differs with its value then and now; a dry run refuses an unmaterialized dataset; --items is a subset",
         ),
         (
+            "test_repeat_refused.py",
+            "a repeat that is not the same measurement is refused before any call (mismatch), naming what differs; --as-new-arm runs it as an arm of its own and V8 counts it as deliberate; a same-measurement or harness-only repeat joins",
+        ),
+        (
             "test_store_matrix_shard.py",
             "the store matrix's --shard I/N is a split: every test file in exactly one part, the parts balanced, the same every time",
         ),

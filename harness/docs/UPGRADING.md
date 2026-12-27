@@ -30,6 +30,14 @@ check`** (`git add -A data`; migrate ends by saying so): the step moves files (a
 until git sees the moves V9 reports them as missing evidence. A project pinned to an untagged 0.9 commit migrates the same
 way, from format 7.
 
+**A script that ran a repeat that differs from its original now needs `--as-new-arm`** (RFC-044 I): `evh run create --purpose repeat --of RUN`
+is refused (`mismatch`, exit 1) before any call and before anything is written when it would not join RUN's arm (a changed setting,
+adapter code, data or deployment, a declared build, or a RUN that is itself read under `repeats`), naming what differs; a
+`--dry-run` refuses the same way. Add `--as-new-arm` to run it as an arm of its own under `repeats`, as 0.8.3 did: the run records
+`as_new_arm: true` and `evh check` (V8) counts it as a deliberate second arm, so a `duplicate_ok` entry made for it can go. A repeat
+of the same measurement, or one that differs only in the harness build, joins as before. `--as-new-arm` without `--purpose repeat`
+is `bad-argument`.
+
 **A script that relied on `evh arm smoke` exiting 6 for `determinism` on a hosted model, or at a temperature above 0,
 now sees exit 0:** the smoke prints it as `note: determinism: ...` and lists it in `notes` (its `--json`), not in `flags`. A
 local model at temperature 0 (or with none set) keeps the flag and exit 6.

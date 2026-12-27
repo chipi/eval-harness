@@ -1119,7 +1119,9 @@ def v8_no_duplicate_system_ids() -> None:
     A repeat set is one arm measured N times, averaged on purpose, and not ambiguous: the runs `--repeat N` made
     (their record's `repeat_index`) and the repeats joined to the run they repeat (`--purpose repeat --of`, with the
     same fingerprint hash), as `model.runs.set_of` says. What a run is called says nothing, and two `--repeat`
-    invocations are two sets: runs that carry one `repeat_index` twice are not a set.
+    invocations are two sets: runs that carry one `repeat_index` twice are not a set. A run recorded `as_new_arm`
+    (`--purpose repeat --of RUN --as-new-arm`, RFC-044 I) is a second arm chosen at its launch, counted by no one's
+    `duplicate_ok`.
     """
     #: The arms whose runs back a report. A throwaway pass (`evh run create --scratch`) is outside the data.
     # The `linux` arm was omitted when it was added, so the sixth committed arm was the one place a duplicate
@@ -1136,6 +1138,8 @@ def v8_no_duplicate_system_ids() -> None:
         groups: dict = {}
         for sd, m in by_arm.get(arm, []):
             key = (m.get("dataset_id"), m.get("system_id"))
+            if m.get("as_new_arm"):
+                continue  # a repeat run on purpose as an arm of its own (RFC-044 I): a deliberate second arm
             if key[1] and all(_mr.run_of(sd) != _mr.run_of(x) for x, _m in groups.setdefault(key, [])):
                 groups[key].append((sd, m))
         for (ds, cid), found in sorted(groups.items()):

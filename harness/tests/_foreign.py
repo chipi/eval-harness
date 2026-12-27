@@ -253,7 +253,7 @@ def fleet(proj: Path, env: dict[str, str]) -> dict[str, Any]:
     y_changed = "arm_y_v1_20261110T130000Z"
     changed = b.evh(
         "run", "create", y_changed, "--system", y, "--dataset", FLEET_DS, "--goal", "triage_a", "--purpose", "repeat",
-        "--of", y_first,
+        "--of", y_first, "--as-new-arm",
     )  # fmt: skip
     _fleet_system(b, "arm_y", 1)
 
