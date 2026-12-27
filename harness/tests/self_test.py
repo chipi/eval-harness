@@ -964,6 +964,10 @@ def test_example_scorer_suites_pass() -> None:
             "one decision (RFC-042 B): a goal's axis limits rule round-evidence, round-close --promote and run-promote as the goal page; --override-guard is recorded; limit baseline reads the round's baseline in a round",
         ),
         (
+            "test_dirt_read.py",
+            "a promotion refuses a dirty run only when it read a changed file (RFC-044 H, ADR-0038): `build.dirt_read` observed by an audit hook, READS declared by the adapter, a resume adds its reads, a re-score carries its parent's, a run without the field is refused as before",
+        ),
+        (
             "test_guard_reasons.py",
             "run-promote reads the limits of the arm the goal page reads (a re-score's in place of the measured arm) and refuses a run whose limits cannot be read, never taking it as within them",
         ),

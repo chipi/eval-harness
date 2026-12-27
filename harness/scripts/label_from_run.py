@@ -19,7 +19,7 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _outputs, _runs, _store
+from evaluation_harness import _outputs, _reads, _runs, _store
 from evaluation_harness._common import die, load_dataset, read_json, tree_state
 from evaluation_harness._label_sets import set_dir, write_set
 from evaluation_harness._record import empty_at_cap_note
@@ -131,7 +131,8 @@ def _from_run(
         )
     if build.get("dirty") and not allow_dirty:
         die(
-            f"REFUSED: run {run_id} was produced by a dirty tree; build.ref={str(build.get('ref', '?'))[:12]}\n"
+            f"REFUSED: run {run_id} was produced by a dirty tree ({_reads.says(build)}); "
+            f"build.ref={str(build.get('ref', '?'))[:12]}\n"
             "  does not describe what ran. Commit, run the arm again, and use that run\n"
             "  (--allow-dirty overrides).",
             "not-allowed",

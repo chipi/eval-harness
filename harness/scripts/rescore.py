@@ -31,7 +31,7 @@ import textwrap
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from evaluation_harness import _events, _items, _outputs, _progress, _runs, _store
+from evaluation_harness import _events, _items, _outputs, _progress, _reads, _runs, _store
 from evaluation_harness._adapter import load_recorded_adapter, say_undeclared, score_wants_source
 from evaluation_harness._common import (
     DATA,
@@ -700,9 +700,10 @@ def rescore_one(
     the same rows, is the same measurement: nothing is written ("already scored"); with other rows it is refused.
     A `preview` writes the run and the score, read as the plain arm, into the scratch root (the caller's to point
     somewhere throwaway) and nothing into the project."""
-    plan = _plan_one(
-        d, m, reference_id=reference_id, adapters={} if adapters is None else adapters, faith=faith
-    )
+    with _reads.recording():
+        plan = _plan_one(
+            d, m, reference_id=reference_id, adapters={} if adapters is None else adapters, faith=faith
+        )
     if plan is None:
         return None
     if preview:
@@ -762,13 +763,14 @@ def rescore_all(
     adapters: dict[str, Any] = {}
     ordered = sorted(todo, key=lambda t: (t[1]["run_id"], t[0].name))
     plans: list[_Plan] = []
-    for k, (d, m) in enumerate(ordered):
-        _progress.step(k, len(ordered))
-        plan = _plan_one(
-            d, m, reference_id=reference_id, adapters=adapters, faith=(faith or {}).get(m["run_id"])
-        )
-        if plan is not None:
-            plans.append(plan)
+    with _reads.recording():
+        for k, (d, m) in enumerate(ordered):
+            _progress.step(k, len(ordered))
+            plan = _plan_one(
+                d, m, reference_id=reference_id, adapters=adapters, faith=(faith or {}).get(m["run_id"])
+            )
+            if plan is not None:
+                plans.append(plan)
     refused = [
         (p, cause)
         for p in plans

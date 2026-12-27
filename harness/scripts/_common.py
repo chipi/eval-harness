@@ -658,7 +658,7 @@ def build_info() -> dict[str, Any]:
     ref = git("rev-parse", "HEAD")
     # The same rule as the instrument's flag: untracked run output is not code, so a
     # previous run's directory no longer marks the next run dirty. One rule, one place.
-    from evaluation_harness._fingerprint import tree_dirt  # noqa: PLC0415
+    from evaluation_harness._fingerprint import _git, tree_dirt  # noqa: PLC0415
 
     dirt = tree_dirt(project_root(), _paths()["DATA"])
     return {
@@ -666,6 +666,13 @@ def build_info() -> dict[str, Any]:
         # None when git could not say (a timeout, no repository): not False, which claims a clean tree
         "dirty": bool(dirt) if dirt is not None else None,
         "source": "git",
+        # Private to the run in progress (RFC-044 H): what was changed when it started, for `_reads.settle` to match
+        # against what the run read. Never written; `_reads.public` takes it off.
+        **(
+            {"dirt": {"top": _git(project_root(), "rev-parse", "--show-toplevel"), "lines": dirt}}
+            if dirt
+            else {}
+        ),
     }
 
 

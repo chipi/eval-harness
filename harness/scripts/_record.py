@@ -227,6 +227,12 @@ def derived_record(
     record["actor"] = (
         actor()
     )  # who derived it, not who ran the source (that stays in the source's own record)
+    if isinstance(record.get("build"), dict):
+        # The source's `dirt_read` and what this derivation read (RFC-044 H): a derivation that records no reads (a judge,
+        # a sheet import) leaves a dirty source's record unobserved, and a promotion refuses it as it did.
+        from evaluation_harness import _reads  # noqa: PLC0415
+
+        record["build"] = _reads.settle_derived(record["build"])
     return record
 
 

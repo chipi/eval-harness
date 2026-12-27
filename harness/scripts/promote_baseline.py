@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from evaluation_harness import _baselines, _common, _events, _store
+from evaluation_harness import _baselines, _common, _events, _reads, _store
 from evaluation_harness._common import (
     BOOKKEEPING_PREFIXES,
     RUNS,
@@ -265,12 +265,16 @@ def _checked_build(m: dict, run: str, allow_unknown_build: bool, allow_dirty: bo
             "not-allowed",
         )
     if build.get("dirty") and not allow_dirty:
-        die(
-            f"REFUSED — run {run} was produced by a DIRTY tree.\n"
-            f"  build.ref={build.get('ref', '?')[:12]} does not describe what actually ran.\n"
-            "  Commit, re-run, and promote that — or --allow-dirty and say why in --reason.",
-            "not-allowed",
-        )
+        # RFC-044 H, ADR-0038: only a changed file the run READ makes its ref untrue. A run that records nothing of what
+        # it read (one made before 0.9.0, or one the audit hook could not observe) is refused as every dirty run was.
+        if not _reads.allows(build):
+            die(
+                f"REFUSED — run {run} was produced by a DIRTY tree ({_reads.says(build)}).\n"
+                f"  build.ref={build.get('ref', '?')[:12]} does not describe what actually ran.\n"
+                "  Commit, re-run, and promote that — or --allow-dirty and say why in --reason.",
+                "not-allowed",
+            )
+        _events.say(f"  run {run}: {_reads.says(build)}; promoted without --allow-dirty")
     return build
 
 

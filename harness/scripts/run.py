@@ -41,6 +41,7 @@ from evaluation_harness import (
     _outputs,
     _progress,
     _providers,
+    _reads,
     _spend,
     _store,
 )
@@ -2206,6 +2207,12 @@ def _resume_source(
     return resume_dir, prior_rows
 
 
+def _prior_build(resume_dir: Path) -> dict[str, Any]:
+    """The build the run being resumed recorded: its first score's record when it finished, else its run.json."""
+    first = _model_runs.first_score(resume_dir)
+    return ((_model_runs.record(first) if first else _model_runs.run(resume_dir)) or {}).get("build") or {}
+
+
 def _pass_ids(base: str, repeat: int) -> list[str]:
     """The run ids of a command's passes: its own, or with `--repeat N` one for each."""
     return [base] if repeat == 1 else [f"{base}_r{i + 1}" for i in range(repeat)]
@@ -3238,6 +3245,8 @@ def _passes(
     )
     # Recorded only where it made a difference: a repeat that joins RUN's arm anyway chose nothing.
     as_new_arm = bool(as_new_arm) and not repeat_joins
+    resumed = resume_dir is not None
+    prior_build = _prior_build(resume_dir) if resume_dir is not None else None
     made: list[Path] = []
     written: list[dict[str, Any]] = []
     capped = False
@@ -3260,7 +3269,7 @@ def _passes(
             "started_at": now(),
             "run_id": this_run,
             "purpose": purpose,
-            "build": build,  # a crashed run still says which build made it (V3)
+            "build": _reads.public(build),  # a crashed run still says which build made it (V3)
             "fingerprint": fingerprint,  # and what it was asked with, which a resume is held to
             **({"of": of} if of else {}),
             **({"as_new_arm": True} if as_new_arm else {}),
@@ -3298,7 +3307,11 @@ def _passes(
                 exc,
                 stop_params,
             )
-            _record_stopped(this_run, identity, exc, stop_params, scratch)
+            stopped_identity = {
+                **identity,
+                "build": _reads.settle(build, prior=prior_build, resumed=resumed, adapter_path=adapter_path),
+            }
+            _record_stopped(this_run, stopped_identity, exc, stop_params, scratch)
             if isinstance(exc, SystematicFailure):
                 die(str(exc), "failed")
             if isinstance(exc, ServerUnreachable):
@@ -3310,7 +3323,8 @@ def _passes(
             run_id=this_run,
             dataset_id=cfg["dataset_id"],
             system_id=cfg["system_id"],
-            build=build,
+            # What the pass read of the changed files (RFC-044 H), with what the run it resumes read
+            build=_reads.settle(build, prior=prior_build, resumed=resumed, adapter_path=adapter_path),
             scores=result["scores"],
             n_items=len(result["predictions"]),
             # The metrics score_run() computed over the whole run: one number each, no per-item values to test.
@@ -3470,6 +3484,51 @@ def body(
 ) -> dict[str, Any]:
     """Run a system on a dataset."""
     _line_buffer_output()
+    with (
+        _reads.recording()
+    ):  # what the run reads is observed from here, the adapter's import included (RFC-044 H)
+        return _body(
+            system=system,
+            dataset=dataset,
+            goal=goal,
+            round_=round_,
+            labels=labels,
+            repeat=repeat,
+            purpose=purpose,
+            of=of,
+            scratch=scratch,
+            run_id=run_id,
+            items=items,
+            dry_run=dry_run,
+            resume=resume,
+            recall_failed=recall_failed,
+            unfaithful=unfaithful,
+            allow_unpriced=allow_unpriced,
+            as_new_arm=as_new_arm,
+        )
+
+
+def _body(
+    *,
+    system: str,
+    dataset: str,
+    goal: str | None,
+    round_: str | None,
+    labels: str | None,
+    repeat: int,
+    purpose: str,
+    of: str | None,
+    scratch: bool,
+    run_id: str | None,
+    items: Path | None,
+    dry_run: bool,
+    resume: str | None,
+    recall_failed: bool,
+    unfaithful: bool,
+    allow_unpriced: bool,
+    as_new_arm: bool = False,
+) -> dict[str, Any]:
+    """`body`, while the reads are recorded."""
     s = _setup(
         system=system,
         dataset=dataset,

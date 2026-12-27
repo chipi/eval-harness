@@ -24,7 +24,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _store
+from evaluation_harness import _reads, _store
 from evaluation_harness._adapter import recorded_metric_kinds
 from evaluation_harness._common import (
     RUNS,
@@ -323,6 +323,17 @@ def compare(baseline: str, candidate: str, noise: float | None = None) -> dict[s
         "candidate_build": b["build"]["ref"],
         "same_build": a["build"]["ref"] == b["build"]["ref"],
         "dirty_build": True if True in states else (None if None in states else False),
+        **(
+            {
+                "dirt": {
+                    side: _reads.says(r["build"])
+                    for side, r in (("baseline", a), ("candidate", b))
+                    if r["build"].get("dirty") is True
+                }
+            }
+            if True in states
+            else {}
+        ),
         "fingerprint": fingerprint_delta(a, b),
         "metrics": [
             {"metric": k, "baseline": av, "candidate": bv, "delta": d, "verdict": verdict}
@@ -348,6 +359,7 @@ def say(r: dict[str, Any]) -> str:
         ]
     if r["dirty_build"] is True:
         lines += ["", "  NOTE: a build was DIRTY — its ref does not identify what ran."]
+        lines += [f"    {side}: {text}" for side, text in (r.get("dirt") or {}).items()]
     elif r["dirty_build"] is None:
         lines += [
             "",

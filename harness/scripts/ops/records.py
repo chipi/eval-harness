@@ -247,6 +247,11 @@ _RUN_COMPARE = {
             "type": ["boolean", "null"],
             "description": "a build was dirty; null: git could not say",
         },
+        "dirt": {
+            "type": "object",
+            "description": "for each side whose build was dirty, which files: the ones it read, or how many it did not (RFC-044 H)",
+            "additionalProperties": _STR,
+        },
         "fingerprint": {
             "type": "object",
             "description": "what moved between the runs' fingerprints",
@@ -716,6 +721,12 @@ _RUNS = {
                     "created_at": _NSTR,
                     "build_ref": {"type": ["string", "null"], "description": "the harness build it ran on"},
                     "dirty": {"type": ["boolean", "null"], "description": "whether that build had changes"},
+                    "dirt_read": {
+                        "type": ["array", "null"],
+                        "items": _STR,
+                        "description": "a dirty run: the changed paths it read; null when that was not recorded (a run made before 0.9.0, or one the audit hook could not observe). Absent for a run that was not dirty",
+                    },
+                    "dirt": {"type": "string", "description": "a dirty run: which files, in a sentence"},
                     "directory": _STR,
                     "scores": shapes.keyed("its scores by metric", _SCORES_VALUE),
                     "coverage": shapes.keyed(
@@ -1593,6 +1604,16 @@ _RUN_COLUMNS = (
 )
 
 
+def _dirt_of(build: dict[str, Any]) -> dict[str, Any]:
+    """Which files a dirty run read (RFC-044 H): `dirt_read` the paths (null: not recorded), `dirt` the sentence."""
+    from evaluation_harness import _reads  # noqa: PLC0415
+
+    if build.get("dirty") is not True:
+        return {}
+    read = build.get("dirt_read")
+    return {"dirt_read": read if isinstance(read, list) else None, "dirt": _reads.says(build)}
+
+
 def runs_list(label: str | None = None) -> dict[str, Any]:
     """The runs read under `label` (the plain runs by default), each with its build and its scores; the labels present."""
     from evaluation_harness._common import BOOKKEEPING_PREFIXES, data_rel  # noqa: PLC0415
@@ -1619,6 +1640,7 @@ def runs_list(label: str | None = None) -> dict[str, Any]:
                 "created_at": m.get("created_at"),
                 "build_ref": (m.get("build") or {}).get("ref"),
                 "dirty": (m.get("build") or {}).get("dirty"),
+                **_dirt_of(m.get("build") or {}),
                 "directory": data_rel(model_runs.run_of(d)),
                 "scores": {
                     k: v for k, v in sorted(m["scores"].items()) if not k.startswith(BOOKKEEPING_PREFIXES)
@@ -1760,7 +1782,10 @@ def say_runs_list(r: dict[str, Any]) -> str:
             for k, v in m["scores"].items()
         )
         dirty = "?" if m["dirty"] is None else "*" if m["dirty"] else " "
-        out.append(f"{m['run_id']:44} {m['dataset_id']:18} {(m['build_ref'] or '?')[:12]}{dirty} {scores}")
+        out.append(
+            f"{m['run_id']:44} {m['dataset_id']:18} {(m['build_ref'] or '?')[:12]}{dirty} {scores}"
+            + (f"  [{m['dirt']}]" if m.get("dirt") else "")
+        )
     if any(m["dirty"] for m in r["runs"]):
         out.append("\n  * = produced by a dirty tree; its build ref does not describe what ran")
     if any(m["dirty"] is None for m in r["runs"]):

@@ -177,10 +177,10 @@ def filter_dirt(status: str, data_rel: str | None) -> list:
     return dirt
 
 
-def tree_dirt(root: Path, data_dir: Path | None = None) -> list | None:
-    """The lines that make `root`'s git tree dirty, or None when git cannot say. Untracked
-    run output under `data_dir` (the project's data root, `EVAL_DATA_DIR`; default
-    `<root>/data`) does not count."""
+def tree_dirt_detail(root: Path, data_dir: Path | None = None) -> tuple[list, str | None] | None:
+    """The lines that make `root`'s git tree dirty and the git top-level they are relative to (None when git cannot
+    name it), or None when git cannot say. Untracked run output under `data_dir` (the project's data root,
+    `EVAL_DATA_DIR`; default `<root>/data`) does not count."""
     status = _git(root, "status", "--porcelain", strip=False)
     if status is None:
         return None
@@ -193,7 +193,15 @@ def tree_dirt(root: Path, data_dir: Path | None = None) -> list | None:
         )
     except ValueError:
         data_rel = None
-    return filter_dirt(status, data_rel)
+    return filter_dirt(status, data_rel), top
+
+
+def tree_dirt(root: Path, data_dir: Path | None = None) -> list | None:
+    """The lines that make `root`'s git tree dirty, or None when git cannot say. Untracked
+    run output under `data_dir` (the project's data root, `EVAL_DATA_DIR`; default
+    `<root>/data`) does not count."""
+    found = tree_dirt_detail(root, data_dir)
+    return found[0] if found is not None else None
 
 
 #: The commands that write a run, or what a run is scored against (a reference, a label set), and the
