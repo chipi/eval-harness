@@ -197,6 +197,15 @@ try:
     except AttributeError:
         pass
     check("Item(...): read() is the file's bytes; its fields and its attributes cannot be assigned", ok)
+    held = {"a": {"b": 1}, "c": [1]}
+    nested = Item("i", "d", shot, "image/jpeg", held, ())
+    nested.fields["a"]["b"] = 2  # type: ignore[index]
+    nested.fields["c"].append(2)  # type: ignore[attr-defined]
+    check(
+        "Item(...): an adapter that changes a nested value of `fields` changes its own copy, never what the harness holds",
+        held == {"a": {"b": 1}, "c": [1]} and nested.fields["a"]["b"] == 2,
+        held,
+    )
 
     # ── the project ──────────────────────────────────────────────────────────────────────────────────────────────
     _runstore.write_text(proj, _format.NAME, f"format: {_format.FORMAT}\n")

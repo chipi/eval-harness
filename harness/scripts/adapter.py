@@ -24,6 +24,7 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
+import copy
 import random
 import time
 from collections.abc import Mapping
@@ -60,7 +61,8 @@ class Item:
     tags: tuple[str, ...]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "fields", MappingProxyType(dict(self.fields)))
+        # a copy all the way down: a nested value an adapter changes is not the one the harness holds
+        object.__setattr__(self, "fields", MappingProxyType(copy.deepcopy(dict(self.fields))))
         object.__setattr__(self, "tags", tuple(self.tags))
 
     def read(self) -> bytes:
