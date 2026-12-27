@@ -1225,6 +1225,10 @@ def say_reference(r: dict[str, Any]) -> str:
         lines.append(f"  label set    {r['label_set']}")
     if src:
         lines.append(f"  from         {src.get('kind')}" + (f", {src['by']}" if src.get("by") else ""))
+        if src.get("made_by"):
+            from evaluation_harness._label_sets import made_by_words  # noqa: PLC0415
+
+            lines[-1] += f"; {made_by_words(str(src.get('kind')), str(src['made_by']))}"
     for k in ("reason", "caveat", "promoted_by", "created_at", "source"):
         if rec.get(k):
             lines.append(f"  {k.replace('_', ' '):<12} {rec[k]}")

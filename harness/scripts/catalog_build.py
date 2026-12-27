@@ -406,6 +406,10 @@ def promoted_from_html(r: dict, up: str = "", arm: str = "") -> str:
     if kind == "model" and src.get("system_id"):
         named = arm or f"<code>{e(src['system_id'])}</code>"
         out += f" <small>the arm: {named}</small>"
+    if src.get("made_by"):
+        from evaluation_harness._label_sets import made_by_words  # noqa: PLC0415
+
+        out += f" <small>{e(made_by_words(kind, str(src['made_by'])))}</small>"
     return out
 
 

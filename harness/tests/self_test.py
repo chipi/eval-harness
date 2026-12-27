@@ -1072,6 +1072,14 @@ def test_example_scorer_suites_pass() -> None:
             "label sets: from a run, a sheet and its import, a capture's outcomes; never edited; they follow the item; V19",
         ),
         (
+            "test_label_construction.py",
+            "labels known by construction: label import --kind dataset|rule --made-by, the refusals, promoted with it, shown",
+        ),
+        (
+            "test_bootstrap_silver.py",
+            "stats bootstrap --reference silver/NAME: labelled, --json names it, gold by default, the refusals, free text refused",
+        ),
+        (
             "test_dataset_version.py",
             "a dataset's version MAJOR.MINOR from its lineage: 1.10 after 1.9, splits 1.0, V22, evh migrate",
         ),

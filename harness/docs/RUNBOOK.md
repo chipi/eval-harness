@@ -26,6 +26,7 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | freeze | `evh dataset create … --source-dir … [--licence ID]` |
 | materialize | `evh dataset materialize …` |
 | a person's labels | `evh label sheet … --out sheet.csv` · `evh label import … … --sheet sheet.csv --by …` (or a folder of `<item_id>.txt`) |
+| labels a script made (a planted defect's, known by construction) | `evh label import … … --sheet planted.csv --by … --kind dataset --made-by "scripts/plant.py @ 3f9a1c2"` (`--kind rule` for a mapping over recorded outcomes) |
 | a reference (labels you promote) | `evh reference promote … --labels … --tier gold\|silver --reason "…" --by …` |
 | cost before spending | `evh run create --system … --dataset … --dry-run` |
 | measure (+ own noise) | `evh run create --system … --dataset … [--goal G] --repeat 3` |
@@ -127,7 +128,7 @@ How it is measured and what the numbers say.
 | why items flipped: each run's whole output beside the reference, many items at once | `evh comparison items --runs A,B [--disagree] [--where F:V] [--max-chars N] --json` ([§14](#14-browse-the-catalog-and-the-inspector)) |
 | how many items | `evh stats rank-stability …` |
 | pilot-slice-free result | `evh stats holdout … --exclude-dataset …` |
-| corpus-level intervals | `evh stats bootstrap … --a A --against B [--metric M]` |
+| corpus-level intervals | `evh stats bootstrap … --a A --against B [--metric M] [--reference silver/NAME]` |
 | a result with and without a set of items | `evh stats pair … --items FILE` (only the ids in the file, one per line; the rest is a second file, or `--exclude-dataset D` when the set is a dataset) · `evh comparison show --runs A,B --where F:V` (the items with that field value; a boolean or choice field marking the set) |
 | is the replay faithful to production | `evh faithfulness measure --system REPLAY --dataset … --production RUN` · `evh faithfulness show …` · `evh faithfulness name … --item … --cause "…"` |
 
@@ -610,6 +611,13 @@ it as a person's set and promote it with `--tier gold`. The sheet is CSV that Ex
 the mark Excel needs); save it back as CSV, `,` or `;` both read. `--choices file,dismiss,escalate` writes the
 allowed answers into the label column's header, and the import refuses any other, naming its rows. Gold always wins over silver for new runs. Runs made before the gold set existed are re-scored against it for $0:
 `evh run rescore --dataset my_v1 --reference gold/my_v1`.
+
+Labels a script generated are imported as such: a defect planted in an item gives its label by construction, so
+`evh label import D planted_v1 --sheet planted.csv --by <you> --kind dataset --made-by "scripts/plant.py @ 3f9a1c2"`
+records the set's source as `dataset` with `made_by` (the generator, a script and its commit) beside `by` (who imported it);
+`--kind rule` is the same for a mapping over recorded outcomes. Both kinds need `--made-by`, and `--made-by` is refused
+without one of them. The set is promoted as any is, at the tier you choose, and the reference, `evh reference show` and the
+catalog say "known by construction (made by …)".
 
 Gold that a script builds (a dataset's own labels, fetched from where it is published) is promoted where the
 script puts it, its manifest recording the promotion as `evh reference promote` does: whose labels they are, how they
@@ -1230,7 +1238,7 @@ into a *finding* is a separate verb: these are the tools behind the numbers in `
 | `evh stats pair … --cluster FIELD` | items that share a value of FIELD count as one: one sign per cluster (and `--margin` by clusters). With `--round`, the goal's `cluster:` is the default |
 | `evh stats holdout … --exclude-dataset …` | does the result survive on the items the pilot slice never contained |
 | `evh stats rank-stability …` | how many items before the ordering stops moving — measured, not assumed from a power table: two disjoint halves of 10, 20, 50 and 100 items where the dataset has them, plus halves of 5 and of half the dataset, so 20 items give a line (5, 10), not one point; "saturated" is read from halves of 10 up, where ties mean something |
-| `evh stats bootstrap … --a … --against …` | a percentile interval for a corpus-level metric that has no per-item value |
+| `evh stats bootstrap … --a … --against …` | a percentile interval for a corpus-level metric that has no per-item value, against the dataset's gold; `--reference silver/NAME` reads that reference instead and says "against silver/NAME: ranks arms against each other, not correctness" (its `--json` names `reference` and `tier`). With no gold and no `--reference` the refusal names the references there are. A silver interval describes; it is never shown on a goal page ([ADR-0037](../../docs/adr/ADR-0037-a-silver-interval-describes-never-decides.md)) |
 | `evh run rescore --dataset …` | recompute every score from stored outputs under the current scorer — or, with `--reference gold/…`, against a reference set that arrived later. **$0, no API calls** |
 | `evh run cost` | what each arm actually cost, from the provider's bill (`_meta.usage.cost` in its predictions) against the cost the run recorded; runs with no bill there are listed apart (§4); then what judging cost, per scorer, judging set and judge, from the verdicts' own cost; then what the arm smokes cost, one line per smoke a deployment keeps a check of (a smoke that was not recorded is in no report) |
 | `evh reference calibrate …` | does a model-authored reference rank arms the way the trusted one does |

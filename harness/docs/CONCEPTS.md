@@ -123,7 +123,9 @@ labels you **promote**, on purpose, with a reason, at the tier you choose then:
 
 No rule ties the tier to the source: a person's labelling can be poor, and is then simply never
 promoted. The reference records its source beside its tier, and every view names both: a tier
-pill for a reference, a source chip for a label set. Arms can be scored against a label set without
+pill for a reference, a source chip for a label set. A set a script generated (a planted defect's label)
+has source `dataset` or `rule` and the generator in `made_by`; its views say "known by construction (made by …)".
+It is no new tier. Arms can be scored against a label set without
 promoting it, so evaluating new data never makes a reference.
 
 Silver is a legitimate starting point: it lets you **rank arms against each

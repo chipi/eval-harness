@@ -147,6 +147,7 @@ nav:
           - "ADR-0034: A judge sees an output as its reader does (accepted)": adr/ADR-0034-a-judge-sees-the-output-as-its-reader-does.md
           - "ADR-0035: A graded pairwise verdict, and both orders counted (accepted)": adr/ADR-0035-a-graded-pairwise-verdict-and-both-orders.md
           - "ADR-0036: An arm tested against a chosen leader is corrected for every pair (accepted)": adr/ADR-0036-a-chosen-leader-is-corrected-for-every-pair.md
+          - "ADR-0037: An interval against silver describes; it never decides (accepted)": adr/ADR-0037-a-silver-interval-describes-never-decides.md
   - The evals:
       - Reproduce it: REPRODUCE.md
       - Protocol: PROTOCOL.md

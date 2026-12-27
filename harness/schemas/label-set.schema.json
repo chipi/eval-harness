@@ -11,7 +11,7 @@
       "type": "object",
       "description": "Who or what gave the labels: a person (`by`), a model (the system and run), a rule over a capture, or the dataset's own answers (`provider`, `column`, `revision`: read from the source at create).",
       "required": ["kind"],
-      "properties": {"kind": {"enum": ["person", "model", "rule", "dataset"]}}
+      "properties": {"kind": {"enum": ["person", "model", "rule", "dataset"]}, "made_by": {"type": "string", "description": "A rule's or a dataset's generator: the script and its commit (RFC-044 D); `by` stays who imported it."}}
     },
     "created_at": {"type": "string"},
     "guideline": {"type": ["object", "null"], "description": "The guideline the labellers followed: its path and sha256."},

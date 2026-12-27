@@ -42,6 +42,11 @@ local model at temperature 0 (or with none set) keeps the flag and exit 6.
 `message`, and for an HTTP error `status` and `body`; `evh run show RUN --json` answers it). A failed item's `error` in
 `failed_items` is kept to 4,000 characters, not 300, so a script that cut or matched it at 300 reads the longer text.
 
+**`evh stats bootstrap --json` gains `reference` and `tier`** (RFC-044 E): a script that reads its answer sees two more keys, `gold/<dataset>` and
+`gold` unless `--reference` names another. `evh label import` takes `--kind person|rule|dataset` (default `person`, as before) and,
+for `rule` and `dataset`, a required `--made-by`; a script that imported a generator's labels as a person's can import them again
+as a new set with its kind (a set is never edited). Nothing else changes.
+
 **Nothing changes until a dataset names `readers`** (RFC-044 C): a dataset with none is read by any system, as before. When you
 set them (`evh dataset set D --readers a_v1,b_*`), any other system is refused (`not-allowed`) before any call on `evh run create`
 (and a sweep's arms, a study's trials and the API's and MCP's jobs), `evh arm smoke`, `evh model onboard --system`, `evh faithfulness

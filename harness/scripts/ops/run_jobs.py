@@ -268,7 +268,7 @@ _SCORE_PREVIEW = {
 #: A paired bootstrap of one arm against a family: a row per opponent, with its interval, p and Holm verdict.
 _BOOTSTRAP = {
     "type": "object",
-    "required": ["a", "against", "metric", "draws", "seed", "cluster", "alpha", "rows"],
+    "required": ["a", "against", "metric", "draws", "seed", "cluster", "alpha", "reference", "tier", "rows"],
     "properties": {
         "a": {"type": "string", "description": "the arm tested"},
         "against": {"type": "string", "description": "the family it is tested against"},
@@ -277,6 +277,14 @@ _BOOTSTRAP = {
         "seed": {"type": "integer"},
         "cluster": {"type": ["string", "null"], "description": "the field items are resampled together by"},
         "alpha": {"type": "number"},
+        "reference": {
+            "type": "string",
+            "description": "what the interval is against, <tier>/<name>: gold/<dataset> unless --reference named another",
+        },
+        "tier": {
+            "enum": ["gold", "silver"],
+            "description": "its tier; against silver the interval ranks arms against each other, not correctness",
+        },
         "rows": {
             "type": "array",
             "description": "one per opponent, lowest p first",
@@ -619,6 +627,7 @@ OPS = (
            "exclude_dataset": {"type": "string", "description": "drop items this dataset also contains"},
            "items": {"type": "string", "format": "path", "description": "file of item_ids; restrict to exactly these"},
            "cluster": {"type": "string", "x-metavar": "FIELD", "description": "an item field whose items are not independent: resample whole clusters (values of it), not items"},
+           "reference": {"type": "string", "x-metavar": "TIER/NAME", "description": "the reference the interval is against, e.g. silver/my_rule (default: gold/<dataset>). Against silver it ranks arms against each other, not correctness: the interval describes, it never decides (ADR-0037)"},
        }),
     Op("stats-holdout", "work", "tune on a pilot slice, confirm on the rest",
        "POST", "/datasets/{dataset}/holdout", "evaluation_harness.holdout_significance:body",
