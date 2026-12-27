@@ -1,6 +1,6 @@
 # RFC-044: Items an adapter can trust: pictures, who may read a dataset, and what a run says when it stops
 
-- **Status**: Proposed. Scope accepted by the owner (2026-12-27: "let's plan all of this for 0.9"; "the goal is not to
+- **Status**: Accepted by the owner, 2026-12-27 ("yes"), after the review below; not built. Scope accepted by the owner (2026-12-27: "let's plan all of this for 0.9"; "the goal is not to
   rush 0.9"): the eight gaps of [issue #79](https://github.com/chipi/eval-harness/issues/79), with three choices made
   the same day: a dataset names the systems that may read it (an allow-list, C); pictures through every view (B, "full
   media"); and a promotion refuses a dirty run only when a file the run read changed (H, "scope the refusal too", a
@@ -170,7 +170,8 @@ accepted.
 
 ### F. A stopped run keeps the whole error
 
-The STOPPED line stays short and ends "(the whole error: evh run show RUN)". The run's record gains `stopped`: the error's
+INTEGRATION's "a 429 or 5xx status" is corrected to the codes the harness retries (429, 500, 502, 503, 504;
+`_retry.py:49`). The STOPPED line stays short and ends "(the whole error: evh run show RUN)". The run's record gains `stopped`: the error's
 type and message, and for an HTTP error from the bundled provider layer its status and response body, up to 4,000
 characters. A failed item's message is kept to 4,000, not 300. Before either is written, the values of the credentials
 the run used are replaced with `[key]`; and a provider may quote the request in an error (a content filter, a gateway's
