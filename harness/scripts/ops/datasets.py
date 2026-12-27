@@ -1001,6 +1001,8 @@ def say_dataset(r: dict[str, Any]) -> str:
         lines.append(f"  fieldset     {rec['fieldset']}")
     if rec.get("sealed"):
         lines.append(f"  sealed       held out at {rec['sealed'].get('at', '?')}")
+    if rec.get("readers") is not None:
+        lines.append(f"  readers      read only by {', '.join(rec['readers'])}")
     p = r["lineage"]["parent"]
     if p:
         lines.append(

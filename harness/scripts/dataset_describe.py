@@ -3,6 +3,7 @@ RFC-042 A).
 
     evh dataset set D --licence CC-BY-SA-4.0
     evh dataset set D --use selection       # for choosing, never evidence (evidence: take it off)
+    evh dataset set D --readers a_v1,b_*    # only these systems may be called on it (RFC-044 C); none clears it
     evh dataset set D --description "200 news articles, four topics, stratified"
     evh dataset set D --licence none        # take the licence off
     evh dataset set --card-template > card.yaml          # the card's questions, to fill
@@ -12,6 +13,10 @@ The items, their hashes, the id and the version stay: a dataset described differ
 run measured on it changes and no version is spent (E3). `evh dataset licences` lists the ids; `unknown` when the source
 states none, `LicenseRef-<name>` for a licence of its own. The card answers the datasheet questions under Croissant
 RAI 1.0's property names (`dataUseCases`, `dataCollection`, `dataBiases`, …); an empty answer is left out.
+
+`--readers` names who may be called on the dataset's items (RFC-044 C): system ids or globs, and a judge as
+`judge:<scorer_id>/<judge_id>`; `none` (or an empty value) takes it off and any system may read it. A dataset made from
+another may narrow its parent's readers, never widen them. It decides who may call, not who may see the dataset.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ from typing import Any
 
 from evaluation_harness import _card, _licences, _store
 from evaluation_harness._common import DATASETS, dataset_id_ok, die, read_json, write_json
+from evaluation_harness.model import datasets as _datasets
 
 
 def _read_card(path: Path) -> dict:
@@ -57,6 +63,41 @@ def _set_licence(doc: dict[str, Any], licence: str, said: list[str]) -> None:
             doc["licence"] = lic
 
 
+def _readers_named(text: str) -> list[str] | None:
+    """The readers a `--readers` value names; None for `none` or an empty value (any system may read it)."""
+    if text.strip().lower() in ("", "none"):
+        return None
+    names = [x.strip() for x in text.split(",") if x.strip()]
+    bad = [x for x in names if any(c.isspace() for c in x)]
+    if not names or bad:
+        die(f"--readers {text!r}: system ids or globs, comma-separated (a_v1,b_*)", "bad-argument")
+    return list(dict.fromkeys(names))
+
+
+def _set_readers(doc: dict[str, Any], dataset_id: str, text: str, said: list[str]) -> None:
+    """Set or clear the readers, refusing what would widen the dataset it is made from, and add what changed to `said`."""
+    new = _readers_named(text)
+    for p in _datasets.parents_of(doc):
+        f = DATASETS / f"{p}.json"
+        parent = _datasets.readers_of(read_json(f)) if _store.is_file(f) else None
+        if not _datasets.narrows(new, parent):
+            die(
+                f"{dataset_id} is made from {p}, which may be read only by {', '.join(parent or [])}: its readers "
+                "may narrow that, not widen it",
+                "not-allowed",
+            )
+    was = _datasets.readers_of(doc)
+    if was == new:
+        return
+    said.append(
+        f"readers {', '.join(was) if was is not None else '(any system)'} -> {', '.join(new) if new is not None else '(any system)'}"
+    )
+    if new is None:
+        doc.pop("readers")
+    else:
+        doc["readers"] = new
+
+
 def body(
     *,
     dataset_id: str | None,
@@ -65,14 +106,15 @@ def body(
     use: str | None,
     card: Path | None,
     card_template: bool,
+    readers: str | None = None,
 ) -> dict[str, Any]:
     """Set or clear a dataset's licence or use, or set its description or card_doc."""
     if card_template:
         return {"template": _card.template()}
     if not dataset_id:
         die("name the dataset: evh dataset set D", "bad-argument")
-    if licence is None and description is None and card is None and use is None:
-        die("nothing to change: name --licence, --description, --use or --card", "bad-argument")
+    if licence is None and description is None and card is None and use is None and readers is None:
+        die("nothing to change: name --licence, --description, --use, --readers or --card", "bad-argument")
     card_doc = _read_card(card) if card is not None else None
     f = DATASETS / f"{dataset_id_ok(dataset_id)}.json"
     if not _store.is_file(f):
@@ -95,6 +137,8 @@ def body(
                 doc["use"] = use
         if use == "evidence" and (doc.get("split") or {}).get("part") == "validation":
             note = f"{dataset_id} stays selection only: it is the validation side of a split"
+    if readers is not None:
+        _set_readers(doc, dataset_id, readers, said)
     if card_doc is not None and doc.get("card") != card_doc:
         said.append(f"card: {len(card_doc)} of {len(_card.QUESTIONS)} questions answered")
         doc["card"] = card_doc

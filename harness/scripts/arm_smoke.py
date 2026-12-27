@@ -295,6 +295,9 @@ def _load_arm(
         cfg = _models.resolve(cfg, DATA)
     except ValueError as exc:
         die(f"{config}: {exc}", "invalid-file")
+    from evaluation_harness import _readers  # noqa: PLC0415
+
+    _readers.refuse_reader(cfg["dataset_id"], _readers.reader_of(cfg), "a smoke test")
     _providers.check_key_file(dict(cfg.get("params") or {}), str(cfg["system_id"]))
     call_system, score, _aid, adapter_path, *_ = load_adapter(cfg.get("adapter"), config)
     ds = load_dataset(cfg["dataset_id"])

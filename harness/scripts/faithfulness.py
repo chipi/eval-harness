@@ -151,6 +151,10 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
         cfg = _models.resolve(cfg, DATA)
     except ValueError as exc:
         die(f"{config}: {exc}", "invalid-file")
+    from evaluation_harness import _readers  # noqa: PLC0415
+
+    # before the replay unpacks any commit or the dry run plans: who may read the dataset (RFC-044 C)
+    _readers.refuse_reader(cfg["dataset_id"], _readers.reader_of(cfg), "a faithfulness replay")
     if not _replay.is_replay(cfg):
         die(f"{system} is not a replay system (it has no replay:)", "invalid-file")
     call_system, score, adapter_id, adapter_path, warmup, _hook = load_adapter(cfg.get("adapter"), config)

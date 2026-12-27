@@ -179,12 +179,14 @@ def ask_body(
         die(f"study {goal}/{sid} ended: {why}. {end['summary']}", "not-allowed")
     open_ask = st["open_ask"]
     state = _study.sampler_state(goal, sid)
-    shown = [{"item_id": x["item_id"], "sha256": x.get("sha256")} for x in state["weakest_items"]]
+    shown = _study.shown_of(goal, sid, state)
     if open_ask and _age(open_ask) < timeout:
         ask_id = open_ask["ask_id"]
     else:
         ask_id = _study.new_ask_id()
-        _study.append(goal, sid, {"event": "ask", "ask_id": ask_id, "shown": shown})
+        _study.append(
+            goal, sid, {"event": "ask", "ask_id": ask_id, "shown": shown, **_study.why_withheld(state)}
+        )
     return {"ask_id": ask_id, "state": state}
 
 

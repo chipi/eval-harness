@@ -2835,6 +2835,11 @@ def _setup(
         cfg = _models.resolve(cfg, DATA)
     except ValueError as exc:
         die(f"{config_path}: {exc}", "invalid-file")
+    # WHO MAY READ THE DATASET (RFC-044 C): refused before the adapter is loaded, a round's budget reserved or a call made.
+    # A sweep's arms, a study's trials and the API's and MCP's jobs are this command, so they come here too.
+    from evaluation_harness import _readers  # noqa: PLC0415
+
+    _readers.refuse_reader(cfg["dataset_id"], _readers.reader_of(cfg), "a run")
     call_system, score, adapter_id, adapter_path, warmup, model_fingerprint = load_adapter(
         cfg.get("adapter"), Path(config_path)
     )

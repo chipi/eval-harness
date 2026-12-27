@@ -533,7 +533,10 @@ def _write(
         doc["fields_sha256"] = _fields.digest(items)
     if lineage:
         doc["derived_from"] = lineage
+    parent = _parent_record(lineage)
+    doc.update(_datasets.inherited(parent))
     doc.update(extra or {})  # optional keys another command records (made_from: dataset-from-capture)
+    _carry_readers(doc, dataset_id, previous, parent)
     if doc.get("split"):
         doc["split"] = {**doc["split"], "from_version": parent_version(doc["split"]["from"])}
     doc["version"] = _dataset_version.expected(doc, parent_version)
@@ -543,6 +546,31 @@ def _write(
     doc["actor"] = previous["actor"] if unchanged and previous.get("actor") else actor()
     doc["items"] = items
     write_json(out, doc)
+
+
+def _parent_record(lineage: dict | None) -> dict:
+    """The record of the dataset a new version is made from, or {}."""
+    path = DATASETS / f"{lineage['dataset_id']}.json" if lineage else None
+    return read_json(path) if path and _store.is_file(path) else {}
+
+
+def _carry_readers(doc: dict[str, Any], dataset_id: str, previous: dict, parent: dict) -> None:
+    """A dataset made from another may narrow its readers, never widen them (RFC-044 C): what `doc` names, what the
+    dataset it replaces named and what its parent names, whichever of them admit the fewest. The parent's `text` and
+    `content` it already took (`inherited`); a hidden parent hides what is made from it."""
+    readers = _datasets.meet(
+        _datasets.readers_of(doc), _datasets.readers_of(previous), _datasets.readers_of(parent)
+    )
+    if readers is None:
+        doc.pop("readers", None)
+        return
+    if not readers:
+        die(
+            f"{dataset_id}: the datasets it is made from may be read by no system in common: its readers "
+            "would be none (evh dataset set shows each one's)",
+            "not-allowed",
+        )
+    doc["readers"] = readers
 
 
 def _lineage_only(

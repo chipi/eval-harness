@@ -9,7 +9,8 @@ DATASET:ITEM when two datasets hold that id), whatever its target. Each picked i
 was picked (its sha256 is checked), and V2 records where every added item came from (`extended_from`: V1, and per
 item its dataset, capture and note), with the lineage dataset-create --from records. The picks used leave the
 waiting list. V2 keeps V1's field set, tags and selection-only mark (a picked item keeps its fields only when its dataset has the same
-field set), and its text is hidden when V1's or any picked item's is. Nothing is promoted: an item's labels follow
+field set), and its text is hidden when V1's or any picked item's is. Its `readers` are those V1 and every dataset a pick
+comes from admit (RFC-044 C); with none in common it is refused. Nothing is promoted: an item's labels follow
 it by its sha256; promote the ones you choose (evh reference promote).
 """
 
@@ -114,6 +115,23 @@ def _add_picked(
     return added, hidden
 
 
+def _readers_of_extension(
+    dataset_id: str, v1: dict[str, Any], chosen: list[dict[str, Any]]
+) -> list[str] | None:
+    """Who may read the next version (RFC-044 C): those V1 and every dataset a pick comes from admit; refused, before
+    anything is copied, when no one is. Items come into a dataset only with the readers they had."""
+    readers = _datasets.meet(
+        _datasets.readers_of(v1), *(_datasets.readers_of(load_dataset(p["from"])) for p in chosen)
+    )
+    if readers is not None and not readers:
+        die(
+            f"{dataset_id}: {v1['dataset_id']} and the datasets the picks come from may be read by no system in "
+            "common: the extension's readers would be none",
+            "not-allowed",
+        )
+    return readers
+
+
 def body(
     *,
     dataset: str,
@@ -131,6 +149,7 @@ def body(
     if _store.exists(src) and any(_store.iterdir(src)):
         die(f"{src} exists and is not empty", "would-overwrite")
     chosen = _chosen_picks(dataset, picks, pick)
+    readers = _readers_of_extension(dataset_id, v1, chosen)
     v1_items = {it["item_id"]: it for it in v1.get("items") or []}
     _store.mkdir(src, parents=True, exist_ok=True)
     items = _copy_v1(v1, dataset, src)
@@ -151,6 +170,7 @@ def body(
             "extended_from": {"dataset": dataset, "picks": added},
             **({"tags": v1["tags"]} if v1.get("tags") else {}),
             **({"text": "hidden"} if hidden else {}),
+            **({"readers": readers} if readers is not None else {}),
             **({"use": "selection"} if _datasets.selection_only(dataset) else {}),
         },
         licence=v1.get("licence"),

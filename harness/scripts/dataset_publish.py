@@ -7,6 +7,7 @@ The items must be materialized here (their bytes are what is written, each check
 dataset whose text is hidden is refused: publishing is the one thing hidden text never allows. The source writes the
 items, the record and the card in one commit, reads them back, and the record keeps where it went (`published`:
 provider, repo, revision, url, private, when, each file's sha256); no new version, the items are the same.
+A dataset that names its `readers` is refused too (RFC-044 C): publishing would hand it to anyone.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from evaluation_harness._common import (
     read_json,
     write_json,
 )
+from evaluation_harness.model import datasets as _datasets
 
 
 def body(*, dataset_id: str, to: str, query: str) -> dict[str, Any]:
@@ -35,6 +37,14 @@ def body(*, dataset_id: str, to: str, query: str) -> dict[str, Any]:
     record = read_json(f)
     if record.get("text") == "hidden":
         die(f"{dataset_id}: its text is hidden; a hidden dataset is never published", "not-public")
+    names = _datasets.readers_of(record)
+    if names is not None:
+        die(
+            f"{dataset_id} may be read only by {', '.join(names)}: a dataset that names its readers is never "
+            "published (it would leave the machine for anyone). Clear them first: evh dataset set "
+            f"{dataset_id} --readers none",
+            "not-allowed",
+        )
     try:
         query_doc = json.loads(query)
     except ValueError as e:

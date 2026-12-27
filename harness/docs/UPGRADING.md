@@ -42,6 +42,16 @@ local model at temperature 0 (or with none set) keeps the flag and exit 6.
 `message`, and for an HTTP error `status` and `body`; `evh run show RUN --json` answers it). A failed item's `error` in
 `failed_items` is kept to 4,000 characters, not 300, so a script that cut or matched it at 300 reads the longer text.
 
+**Nothing changes until a dataset names `readers`** (RFC-044 C): a dataset with none is read by any system, as before. When you
+set them (`evh dataset set D --readers a_v1,b_*`), any other system is refused (`not-allowed`) before any call on `evh run create`
+(and a sweep's arms, a study's trials and the API's and MCP's jobs), `evh arm smoke`, `evh model onboard --system`, `evh faithfulness
+measure`, `evh scorer judge` and `evh scorer validate` (a judge is `judge:<scorer_id>/<judge_id>`), and `evh dataset publish` is
+refused; a study's sampler is sent ids and scores and no text. A study's trials are the systems `<study>-t1`, `<study>-t2`, …: name
+`<study>-t*` too, or its trials are refused. `evh dataset split` now keeps a parent's `text: hidden` on both parts (it dropped it
+before), and a new version made `--from` a hidden dataset, or a dataset that names its readers, is hidden and read by the same: a
+script that made one and expected its text shown sets `text` by hand. A dataset made from another may narrow the readers, never
+widen them. Readers set on a parent after its children were made do not reach the children.
+
 **Your own docs, scripts and skills name the old commands** too, and each is a one-off sweep. An old name exits 2 and
 names its replacement, so a missed one fails loudly, not wrongly. Find the hyphenated names, 139 of the 157, with
 `grep -rnIP 'evh (?!self-test)[a-z]+-[a-z]|--[a-z]+-id\b' --exclude-dir={.git,.venv,.build,data} .` (every 0.9 command's

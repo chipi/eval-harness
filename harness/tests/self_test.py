@@ -972,6 +972,10 @@ def test_example_scorer_suites_pass() -> None:
             "a stopped run's record keeps the whole error (type, message, an HTTP error's status and body, 4,000 characters) with the run's keys [key]; the STOPPED line stays short and names `evh run show`; a failed item keeps 4,000; a hidden dataset's release carries neither (RFC-044 F)",
         ),
         (
+            "test_dataset_readers.py",
+            "a dataset's `readers` (RFC-044 C): refused not-allowed before any call or write by run create (a sweep's arms, a study's trials), arm smoke and model onboard --system, a faithfulness replay, scorer judge and validate for each judge, publish; a study's sampler gets ids and scores, never text; rescore not refused; a split, create --from, --force and extend keep them and text and cannot widen them",
+        ),
+        (
             "test_smoke_determinism.py",
             "arm smoke (RFC-044 G): determinism is a note, exit 0, when the deployment is hosted or the temperature is above 0; a local temperature-0 model keeps the flag and exit 6; the note reaches notes, the deployment's check and the onboarding through an arm",
         ),

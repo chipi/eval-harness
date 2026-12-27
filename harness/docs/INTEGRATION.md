@@ -81,6 +81,13 @@ run used (the values of the system's `key_file`, or of `EVH_KEY_FILE`, and the k
 is replaced by `[key]`; a value under 8 characters is not. A project adapter that reads its own key from somewhere else
 is not known to the harness: keep it out of what the adapter raises.
 
+**A dataset can say which systems may be called on it** (RFC-044 C): `readers: [a_v1, b_*]` on its record, set with `evh dataset
+set D --readers a_v1,b_*`. The harness refuses any other system (and any judge not named `judge:<scorer_id>/<judge_id>`) before
+your `call_system` runs. That is a rule about *which system*, by name: the harness cannot know where an adapter sends an item (a
+local model, a hosted one, a pipeline that calls one), so **your adapter's own check stays**: if an item must never leave the
+machine, `call_system` must refuse to send it, whatever the dataset's readers say. `readers` names who may call, never a
+property such as "local", and it does not say who may see the dataset (`text: hidden` and the seal do).
+
 That is the integration. Everything else — freezing the dataset, hashing it,
 recording which build ran, timing the call, aggregating, refusing bad
 comparisons — is generic and already written. The harness times every call (`latency_ms`)

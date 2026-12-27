@@ -54,6 +54,17 @@ A dataset can be marked for choosing, not for evidence: `use: selection` on its 
 selection`), or it is the validation side of a split. Its runs pick a checkpoint, a prompt or a setting; the views
 that compare datasets leave them out, a goal never recommends from them and no run on one is promoted.
 
+A dataset can say who may be *called* on it: `readers: [a_v1, b_*]` on its record (`evh dataset set D --readers a_v1,b_*`),
+systems by id or glob and judges as `judge:<scorer_id>/<judge_id>`. A rule with one hole is worse than none, so the harness
+checks it on every route by which an item's content reaches a model or leaves the machine, before any call and before anything
+is written: `evh run create` and so a sweep's arms, a study's trials and the API's and MCP's jobs; `evh arm smoke`; a
+faithfulness replay; `evh scorer judge` and `evh scorer validate`, for each judge; `evh dataset publish`; and a study's sampler,
+which is sent item ids and scores and never text. What makes no call (a re-score, a label from a run, silver calibration) is not
+refused. A dataset made from it (a split, a new version, an extension) keeps its readers and its `text: hidden`, and may narrow
+the readers, never widen them. `readers` decides who may call on a dataset, not who may see it (that is `text: hidden` on public
+surfaces and the seal's exposure register); it names systems, never "local", because the harness cannot know where a custom
+adapter sends an item, and an adapter's own check stays.
+
 When data genuinely changes, that is a new version — `my_corpus_v2` — never an
 edit in place. The new version names the one it came from (`--from my_corpus_v1`) and records
 the items it adds, removes and changes, so "what changed between v1 and v2?" has an answer

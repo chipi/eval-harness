@@ -16,6 +16,7 @@ The picks are one log for the project, data/picks.jsonl.
 
 from __future__ import annotations
 
+import fnmatch
 from pathlib import Path
 from typing import Any
 
@@ -152,6 +153,86 @@ def selection_only(dataset_id: str | None, data: Path | None = None) -> bool:
         return False
     rec = _common.read_json(f)
     return rec.get("use") == "selection" or (rec.get("split") or {}).get("part") == "validation"
+
+
+def readers_of(record: dict[str, Any] | None) -> list[str] | None:
+    """The systems and judges a dataset's record names as its readers (RFC-044 C), or None: any system may read it."""
+    got = (record or {}).get("readers")
+    return [str(x) for x in got] if isinstance(got, list) else None
+
+
+def may_read(record: dict[str, Any] | None, reader: str | None) -> bool:
+    """Whether `reader` (a system id, or `judge:<scorer_id>/<judge_id>`) may have a dataset's items called on it: its
+    record names no readers, or one of them (an id or a glob) matches. A reader that is None calls nothing."""
+    readers = readers_of(record)
+    return readers is None or reader is None or any(fnmatch.fnmatchcase(reader, p) for p in readers)
+
+
+def _is_glob(pattern: str) -> bool:
+    return any(c in pattern for c in "*?[")
+
+
+def covers(parent: str, child: str) -> bool:
+    """Whether every name `child` (an id or a glob) matches is one `parent` matches. Decided only where it is sure:
+    a literal by matching it, a glob by being the same or by lying under a parent of the form `prefix*`."""
+    if child == parent:
+        return True
+    if not _is_glob(child):
+        return fnmatch.fnmatchcase(child, parent)
+    if parent.endswith("*") and not _is_glob(parent[:-1]):
+        fixed = child[: min(i for i, c in enumerate(child) if c in "*?[")]
+        return fixed.startswith(parent[:-1])
+    return False
+
+
+def narrows(child: list[str] | None, parent: list[str] | None) -> bool:
+    """Whether `child` readers admit no one `parent`'s do not. A parent that names none admits anyone; a child that
+    names none admits anyone, so it narrows only a parent that names none."""
+    if parent is None:
+        return True
+    return child is not None and all(any(covers(p, c) for p in parent) for c in child)
+
+
+def meet(*lists: list[str] | None) -> list[str] | None:
+    """The readers a dataset made from several datasets may have: those every one of them admits (None: all of them
+    admit anyone). Empty: no one."""
+    named = [x for x in lists if x is not None]
+    if not named:
+        return None
+    out = named[0]
+    for nxt in named[1:]:
+        both = [x for x in out if any(covers(y, x) for y in nxt)]
+        both += [y for y in nxt if y not in both and any(covers(x, y) for x in out)]
+        out = both
+    return list(dict.fromkeys(out))
+
+
+#: What a dataset made from another keeps of it: who may read it, whether its text is hidden, what its items are.
+INHERITED = ("readers", "text", "content")
+
+
+def inherited(parent: dict[str, Any] | None) -> dict[str, Any]:
+    """The keys of INHERITED that the parent's record holds (`content` may not exist yet)."""
+    return {k: parent[k] for k in INHERITED if parent and k in parent}
+
+
+def parents_of(record: dict[str, Any]) -> list[str]:
+    """The datasets a record says it was made from: its lineage, the side of a split it is, the version it extends."""
+    got = [
+        (record.get("derived_from") or {}).get("dataset_id"),
+        (record.get("split") or {}).get("from"),
+        (record.get("extended_from") or {}).get("dataset"),
+    ]
+    return list(dict.fromkeys(str(x) for x in got if x))
+
+
+def readers_line(dataset_id: str | None, data: Path | None = None) -> str:
+    """ "read only by a_v1, b_*" for a dataset that names its readers, else ""."""
+    if not dataset_id:
+        return ""
+    f = record_file(dataset_id, data)
+    names = readers_of(_common.read_json(f)) if _store.is_file(f) else None
+    return f"read only by {', '.join(names)}" if names is not None else ""
 
 
 def source_dir(record: dict[str, Any], data: Path | None = None) -> Path:

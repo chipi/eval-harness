@@ -1997,6 +1997,18 @@ def _line_buffered() -> None:
             stream.reconfigure(line_buffering=True)
 
 
+def refuse_unread_by_judges(
+    sc: dict[str, Any], dataset_id: str, what: str, judges: Sequence[str] | None = None
+) -> None:
+    """Refuse `what` when the dataset names its readers and one of the scorer's judges (or `judges`, by id) is not one
+    (RFC-044 C): before any judge is called and before anything is written, a dry run included."""
+    from evaluation_harness import _readers  # noqa: PLC0415
+
+    for j in sc["judges"]:
+        if judges is None or j["id"] in judges:
+            _readers.refuse_reader(dataset_id, _readers.judge_name(sc["scorer_id"], j["id"]), what)
+
+
 def _say_refused(sc: dict[str, Any], problems: list[str]) -> None:
     """Why the scorer's judge is refused as not validated, on stderr."""
     print(f"REFUSED: judge scorer {sc['scorer_id']} is not validated:", file=sys.stderr)
@@ -2177,6 +2189,8 @@ def body(
             f"scorer {sc['scorer_id']} is for dataset {sc['dataset_id']!r}, not {dataset_id!r}",
             "mismatch",
         )
+    if not no_calls:
+        refuse_unread_by_judges(sc, dataset_id, "judging it")
     problems = validation_problems(sc)
     validated = not problems
     if problems and not unvalidated:

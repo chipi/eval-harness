@@ -754,8 +754,13 @@ def body(
             "dimension in the prompt, with the object's shape.",
             "invalid-file",
         )
-    dataset_id, items, refs = _rated_for(sc, sid_scorer, mode, dataset)
     chosen = _chosen_judges(sc, sid_scorer, judges)
+    # Each judge to be called on the rated dataset's text must be one of its readers (RFC-044 C): before a system is
+    # written or a call made, a dry run included.
+    js.refuse_unread_by_judges(
+        sc, dataset_id_ok(dataset), "validating a judge on it", [j["id"] for j in chosen]
+    )
+    dataset_id, items, refs = _rated_for(sc, sid_scorer, mode, dataset)
     if fill:
         _check_fill(sc, sid_scorer, chosen, reason=reason, dry_run=dry_run, replace=replace)
     if floor_run:

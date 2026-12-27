@@ -1923,7 +1923,12 @@ def render_dataset(A: Adapter, ds: str, v: dict, out: Path, nav: list) -> None:
         + f"{v['items']} {e(A.item_word)}s · {len(arms)} arms. Headline: each arm's own "
         "primary metric, mean over its items; arms with different primary metrics are "
         "not ranked against each other."
-        + (f" {e(read_line)}." if (read_line := _exposure.line(ds, getattr(A, "data_dir", None))) else ""),
+        + (f" {e(read_line)}." if (read_line := _exposure.line(ds, getattr(A, "data_dir", None))) else "")
+        + (
+            f" This dataset is {e(readers_line)} (who may call on it, not who may see it)."
+            if (readers_line := model_datasets.readers_line(ds, getattr(A, "data_dir", None)))
+            else ""
+        ),
         btn,
     )
     body += block(
