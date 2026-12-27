@@ -64,7 +64,8 @@ with tempfile.TemporaryDirectory() as tmp:
         )
         (data / "datasets").mkdir()
         (data / "datasets" / "ds.json").write_text(
-            json.dumps({"dataset_id": "ds", "items": [{"item_id": "itemA"}]}), encoding="utf-8"
+            json.dumps({"dataset_id": "ds", "items": [{"item_id": "itemA", "source_path": "itemA.txt"}]}),
+            encoding="utf-8",
         )
         (data / "materialized" / "ds").mkdir(parents=True)
         (data / "materialized" / "ds" / "itemA.txt").write_text("An article about itemA.", encoding="utf-8")
