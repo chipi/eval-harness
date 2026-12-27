@@ -248,7 +248,8 @@ for a licence of its own. A split side and an extended version keep their parent
 refuses an item that is not valid UTF-8 (`invalid-file`: the item and the offset of its first bad byte; the same refusal at
 `evh run create`, `evh arm smoke` and every other read of a text dataset's items). `--content bytes` makes a dataset of pictures
 or other files: the harness never decodes them, `text` and `score`'s `source_text` are `""`, and the adapter must take the item
-(`call_system(text, params, item)`: INTEGRATION). A run of a bytes dataset with a two-argument adapter is refused before any
+(`call_system(text, params, item)`: INTEGRATION; in the database store each item is copied to `.build/items/` and stays there, gitignored and never
+released, a hidden dataset's items included). A run of a bytes dataset with a two-argument adapter is refused before any
 call (`not-allowed`), `evh run create --dry-run` counts the items' bytes, and `evh scorer judge` and `evh scorer validate` refuse
 it (`not-allowed`, naming the dataset). A new version made `--from` it, a split and an extension keep its `content`; `evh dataset
 set D --content text|bytes` changes it without a new version (`text` is refused while an item is not UTF-8; the command says

@@ -445,18 +445,32 @@ def media_type_of(path: Path) -> str:
     return _MEDIA.get(suffix) or mimetypes.guess_type(f"x{suffix}")[0] or "text/plain"
 
 
-def _on_disk(path: Path) -> Path:
+def _on_disk(path: Path, sha256: str | None = None, verified: set[str] | None = None) -> Path:
     """The file an adapter can open. In the files store the materialized item itself. In the database's store the
-    item is a row, not a file: its bytes are written once to `.build/items/` (outside data/, and rewritten when they
-    differ) and that is the path, so an adapter that opens its item finds it in either store."""
+    item is a row, not a file: its bytes are copied to `.build/items/` (outside data/; the copy stays there, gitignored
+    and never released) and that is the path, so an adapter that opens its item finds it in either store. The copy is
+    known good by its size (the row's, asked of the database without reading it) and the item record's `source_sha256`,
+    hashed once for each `verified` set (a pass); the row is read, and the copy written, only when they differ."""
     key = _store.rel(path)
     if key is None:
         return path
     mine = _common.ROOT / ".build" / "items" / key
-    data = _store.read_bytes(path)
-    if not _store.is_file(mine) or _store.read_bytes(mine) != data:
+    if verified is not None and key in verified:
+        return mine
+    good = False
+    if _store.is_file(mine):
+        if sha256:
+            good = (
+                _store.stat(mine).st_size == _store.stat(path).st_size
+                and hashlib.sha256(_store.read_bytes(mine)).hexdigest() == sha256
+            )
+        else:  # a record that names no hash: the bytes themselves
+            good = _store.read_bytes(mine) == _store.read_bytes(path)
+    if not good:
         _store.mkdir(mine.parent, parents=True, exist_ok=True)
-        _store.write_bytes(mine, data)
+        _store.write_bytes(mine, _store.read_bytes(path))
+    if verified is not None:
+        verified.add(key)
     return mine
 
 
@@ -467,8 +481,12 @@ def item_maker(call_system: Any, dataset_id: str, mat: Path) -> Any:
         return None
     from evaluation_harness.adapter import Item  # noqa: PLC0415
 
+    verified: set[str] = set()  # one pass's items, each checked once
+
     def make(record: dict[str, Any]) -> Any:
-        path = _on_disk(Path(mat) / (record.get("source_path") or record["item_id"]))
+        path = _on_disk(
+            Path(mat) / (record.get("source_path") or record["item_id"]), record.get("source_sha256"), verified
+        )
         return Item(
             item_id=record["item_id"],
             dataset_id=dataset_id,

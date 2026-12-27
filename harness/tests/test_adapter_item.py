@@ -285,6 +285,60 @@ try:
         (out(r)[-300:], len(seen("two"))),
     )
 
+    # ── the copy an adapter opens, in the database's store: not compared byte for byte on every call ───────────
+    from evaluation_harness import _common, _store  # noqa: E402
+
+    mat = _common.MATERIALIZED / "tk_v1"
+    rec = ds["items"][0]
+    blob = mat / (rec.get("source_path") or rec["item_id"])
+    reads: list[str] = []
+    real_read = _store.read_bytes
+
+    def counting(p):
+        if Path(p) == blob:
+            reads.append("blob")
+        return real_read(p)
+
+    def maker():
+        return _adapter.item_maker(lambda t, p, i: None, "tk_v1", mat)
+
+    sql = _runstore.sqlite()
+    shutil.rmtree(proj / ".build" / "items", ignore_errors=True)  # the copies the runs above made
+    _store.read_bytes = counting
+    try:
+        make = maker()
+        item = make(rec)
+        n_first = len(reads)
+        original = item.read()
+        base = len(reads)  # (in the files store the item is the blob itself, and reading it is a read)
+        make(rec)
+        n_cached = len(reads) - base  # the same pass again: verified once
+        maker()(rec)
+        n_next = len(reads) - base  # the next pass: the copy hashed, the blob not read
+        n_same_size = n_size = 0
+        healed = healed_size = True
+        if sql:
+            copy = Path(item.path)
+            copy.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))  # same size, one byte changed
+            before = len(reads)
+            maker()(rec)
+            n_same_size, healed = len(reads) - before, copy.read_bytes() == original
+            copy.write_bytes(original[:-3])  # another size
+            before = len(reads)
+            maker()(rec)
+            n_size, healed_size = len(reads) - before, copy.read_bytes() == original
+    finally:
+        _store.read_bytes = real_read
+    check(
+        "the item's copy (database store): the blob is read once to write it, never again while the copy's size and the "
+        "record's `source_sha256` match; a copy changed in place, or cut short, is written again from the blob",
+        (n_first, n_cached, n_next) == ((1, 0, 0) if sql else (0, 0, 0))
+        and (n_same_size, n_size) == ((1, 1) if sql else (0, 0))
+        and healed
+        and healed_size,
+        (sql, n_first, n_cached, n_next, n_same_size, n_size, healed, healed_size),
+    )
+
     # ── a faithfulness replay: the replay example, its adapter taking the item ───────────────────────────────────
     forget()
     mine = proj / "examples" / "replay-filing"

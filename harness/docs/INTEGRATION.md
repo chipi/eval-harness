@@ -110,8 +110,9 @@ strictly: an item that is not valid UTF-8 is refused (`invalid-file`, naming the
 
 "Read-only" is a promise the harness checks, not a lock: `fields` and the `Item` refuse assignment, but `path` is a file you
 could open for writing. Nothing stops that, and `evh check` (V4) re-hashes every materialized item and fails on one that changed.
-In the database store the harness writes the item's bytes to `.build/items/` and gives you that path, so a file you change there is
-never read back as the item.
+In the database store the harness copies the item's bytes to `.build/items/` and gives you that path, so a file you change there is
+never read back as the item (the copy is checked against the item's `source_sha256` and written again when it differs). The copies stay
+there: the folder is gitignored and never released, and a hidden dataset's items are copied there too, in clear, on the machine that ran.
 
 A call that failed (the provider could not be reached, a transport error) is reported by raising:
 let the exception out of `call_system`, or wrap it keeping its text: `raise RuntimeError(f"provider call failed: {exc}")
