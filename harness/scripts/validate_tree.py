@@ -1139,7 +1139,7 @@ def v8_no_duplicate_system_ids() -> None:
         groups: dict = {}
         for sd, m in by_arm.get(arm, []):
             key = (m.get("dataset_id"), m.get("system_id"))
-            if m.get("as_new_arm") and m.get("purpose") == "repeat" and m.get("of"):
+            if m.get("as_new_arm") and _mr._is_repeat(m):
                 continue  # a repeat run on purpose as an arm of its own (RFC-044 I): a deliberate second arm
             if key[1] and all(_mr.run_of(sd) != _mr.run_of(x) for x, _m in groups.setdefault(key, [])):
                 groups[key].append((sd, m))
