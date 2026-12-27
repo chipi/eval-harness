@@ -38,6 +38,12 @@ adapter code, data or deployment, a declared build, or a RUN that is itself read
 of the same measurement, or one that differs only in the harness build, joins as before. `--as-new-arm` without `--purpose repeat`
 is `bad-argument`.
 
+**`evh run rescore` writes all or none** (RFC-044 J): it works out every run's rows before it writes any. In 0.8.3 a run that
+already held a score under the same key with other rows (`would-overwrite`) stopped the command where it stood, with the runs
+sorted before it written and the rest not. Now nothing is written and the one refusal names every refused run with its cause. A script that
+relied on the partial write adds `--skip-refused`, which writes the others, lists what it skipped (`skipped` in `--json`) and
+exits 5 (`EXIT_PARTLY`) when it skipped any; 0 when it skipped none. `evh round open --scoring` re-scores the carried arms the same way: all or none, with no `--skip-refused`.
+
 **A script that relied on `evh arm smoke` exiting 6 for `determinism` on a hosted model, or at a temperature above 0,
 now sees exit 0:** the smoke prints it as `note: determinism: ...` and lists it in `notes` (its `--json`), not in `flags`. A
 local model at temperature 0 (or with none set) keeps the flag and exit 6.

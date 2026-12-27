@@ -474,7 +474,7 @@ ALLOWED: dict[tuple[str, str, str], str] = {
     (
         "F1/declared-directions-read",
         "rescore.py",
-        "rescore_one",
+        "_plan_one",
     ): "copies the run's recorded declaration onto the new score (a writer)",
     (
         "F1/metric-name-compared",

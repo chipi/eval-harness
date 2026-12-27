@@ -1329,6 +1329,10 @@ def test_example_scorer_suites_pass() -> None:
             "a repeat that is not the same measurement is refused before any call (mismatch), naming what differs; --as-new-arm runs it as an arm of its own and V8 counts it as deliberate; a same-measurement or harness-only repeat joins",
         ),
         (
+            "test_rescore_atomic.py",
+            "evh run rescore works out every run before it writes any: one refused run (first or last) stops all, naming every refused run; --skip-refused writes the others and exits 5; a round's re-score the same",
+        ),
+        (
             "test_store_matrix_shard.py",
             "the store matrix's --shard I/N is a split: every test file in exactly one part, the parts balanced, the same every time",
         ),

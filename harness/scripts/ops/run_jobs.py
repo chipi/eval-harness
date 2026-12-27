@@ -455,12 +455,28 @@ _SMOKE = {
 #: run-rescore's answer: what it wrote, what the goals read of it, and what it says beside.
 _RESCORE = {
     "type": "object",
-    "required": ["rescored", "labels", "recorded", "cut_off", "closing"],
+    "required": ["rescored", "skipped", "labels", "recorded", "cut_off", "closing"],
     "properties": {
         "rescored": {
             "type": "array",
             "items": {"type": "string"},
             "description": "the score directories written, or the ones already held and not written again",
+        },
+        "skipped": {
+            "type": "array",
+            "description": "with --skip-refused: the runs left out because they already hold a score under the same key with other rows (would-overwrite); empty otherwise. The command then exits 5",
+            "items": {
+                "type": "object",
+                "required": ["run_id", "key", "cause"],
+                "properties": {
+                    "run_id": {"type": "string"},
+                    "key": {"type": "string", "description": "the score's key, <scorer>@<reference>"},
+                    "cause": {
+                        "type": "string",
+                        "description": "why the held score's rows differ from this re-score's",
+                    },
+                },
+            },
         },
         "labels": {
             "type": "array",
@@ -543,6 +559,7 @@ OPS = (
        }),
     Op("run-rescore", "work", "re-score stored outputs, a round's or a dataset's, for $0",
        "POST", "/runs/rescore", "evaluation_harness.rescore:body", "evaluation_harness.rescore:say_rescore",
+       status="evaluation_harness.rescore:rescore_status",
        locks=(), locks_fn="evaluation_harness.ops.locks:rescore_locks", required=(), output=_RESCORE, inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose runs to re-score (or --goal and --round)"},
            "match": {"type": "string", "description": "only runs whose system_id contains this substring"},
@@ -553,6 +570,7 @@ OPS = (
            "round": {"type": "string", "description": "the round whose arms (its own and those it carried) to re-score"},
            "why": {"type": "string", "default": "", "description": "with --round: why the scoring changed, recorded on the round"},
            "unfaithful": {"type": "boolean", "description": "re-score a replay (RFC-030) whose faithfulness record does not agree with production, as a person (an agent is refused); the record says so"},
+           "skip_refused": {"type": "boolean", "description": "when some runs already hold a score under the same key with other rows (would-overwrite), write the others and list these as skipped, exit 5 (without it nothing is written for any run, and every refused run is named, RFC-044 J)"},
        }),
     Op("arm-smoke", "work", "smoke an arm on a few items before its full run: checks, projection, flags",
        "POST", "/systems/{system}/smoke", "evaluation_harness.arm_smoke:smoke",

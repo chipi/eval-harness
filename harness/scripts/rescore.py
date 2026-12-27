@@ -29,13 +29,14 @@ import json
 import sys
 import textwrap
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from evaluation_harness import _events, _outputs, _progress, _runs, _store
 from evaluation_harness._adapter import load_recorded_adapter, say_undeclared, score_wants_source
 from evaluation_harness._common import (
     DATA,
     DATASETS,
+    EXIT_PARTLY,
     LABELS_PREFIX,
     LABELS_TIER,
     MATERIALIZED,
@@ -539,6 +540,27 @@ def _mark_record(
         new.pop("run_metrics", None)  # the source's: this scorer computed none of them
 
 
+def _overwrite_cause(
+    rid: str, scorer: str, reference: str | None, rows: list[dict[str, Any]], provenance: dict
+) -> str | None:
+    """Why writing this re-score would overwrite another (the run already holds a score under the same key with other
+    rows), or None when it would not: nothing held, or the same rows."""
+    held = _model_runs.run_dir(rid) / "scores" / _model_runs.key(scorer, reference)
+    if _model_runs.record(held) is None or _outputs.rows_text(held) == _outputs.rows_as_written(held, rows):
+        return None
+    # The scorer's hash covers its code and the files it declares, so the same hash and other rows mean the
+    # references or outputs moved, or the scorer reads something its adapter does not declare.
+    if provenance.get("inputs"):
+        return (
+            "its references or outputs changed under the same scorer, or the scorer reads a file its adapter "
+            "does not declare in SCORER_INPUTS (the files it declares are as they were)"
+        )
+    return (
+        "its references or outputs changed under the same scorer, or the scorer reads a file (a lookup "
+        "table, a cache) that its adapter does not declare in SCORER_INPUTS"
+    )
+
+
 def _write_score(
     rid: str,
     scorer: str,
@@ -554,23 +576,13 @@ def _write_score(
     label_as = label_for(scorer, reference) if label_as is None else label_as
     key = _model_runs.key(scorer, reference)
     held = _model_runs.run_dir(rid) / "scores" / key
-    text = _outputs.rows_as_written(held, rows)
+    if cause := _overwrite_cause(rid, scorer, reference, rows, provenance):
+        die(
+            f"{rid} is already scored by {key}, with other rows than this re-score gives ({cause}): a score is "
+            "not written over, so nothing is. Read it as it is, or score with a scorer that differs.",
+            "would-overwrite",
+        )
     if _model_runs.record(held) is not None:
-        if _outputs.rows_text(held) != text:
-            # The scorer's hash covers its code and the files it declares, so the same hash and other rows mean the
-            # references or outputs moved, or the scorer reads something its adapter does not declare.
-            cause = (
-                "its references or outputs changed under the same scorer, or the scorer reads a file its adapter "
-                "does not declare in SCORER_INPUTS (the files it declares are as they were)"
-                if provenance.get("inputs")
-                else "its references or outputs changed under the same scorer, or the scorer reads a file (a lookup "
-                "table, a cache) that its adapter does not declare in SCORER_INPUTS"
-            )
-            die(
-                f"{rid} is already scored by {key}, with other rows than this re-score gives ({cause}): a score is "
-                "not written over, so nothing is. Read it as it is, or score with a scorer that differs.",
-                "would-overwrite",
-            )
         if not quiet:
             _events.say(f"  {rid}  already scored by {key}: not written again")
         return held, _model_runs.record(held) or new
@@ -582,24 +594,28 @@ def _write_score(
     return sd, new
 
 
-def rescore_one(
+class _Plan(NamedTuple):
+    """One run's re-score, worked out and not written: what `_write_score` takes."""
+
+    rid: str
+    scorer: str
+    reference: str | None
+    new: dict
+    rows: list[dict[str, Any]]
+    provenance: dict
+    recosted: int
+
+
+def _plan_one(
     d: Path,
     m: dict,
     *,
-    label_as: str | None = None,
-    reference_id: str | None = None,
-    adapters: dict[str, Any] | None = None,
-    quiet: bool = False,
-    faith: dict[str, Any] | None = None,
-    preview: bool = False,
-) -> tuple[Path, dict] | None:
-    """Re-score one finished run (`d`: the score it is re-read from, `m` its record) from its stored outputs, writing a
-    score under the run read as `label_as` (default `label_for`); (the score's directory, its record), or None when
-    the run records no adapter. A score of the same scorer against the same reference that the run already has, with
-    the same rows, is the same measurement: nothing is written ("already scored"); with other rows it is refused.
-    A `preview` writes the run and the score, read as the plain arm, into the scratch root (the caller's to point
-    somewhere throwaway) and nothing into the project."""
-    adapters = {} if adapters is None else adapters
+    reference_id: str | None,
+    adapters: dict[str, Any],
+    faith: dict[str, Any] | None,
+) -> _Plan | None:
+    """The re-score of one run, worked out in memory (`rescore_one` writes it); None when the run records no adapter.
+    Reads the project and writes nothing."""
     rid = m["run_id"]
     resolved = _resolved_adapter(rid, m, adapters)
     if resolved is None:
@@ -647,12 +663,109 @@ def rescore_one(
             "not-found",
         )
     reference = ((new.get("fingerprint") or {}).get("data") or {}).get("reference_id")
+    return _Plan(rid, scorer, reference, new, rows, provenance, recosted)
+
+
+def rescore_one(
+    d: Path,
+    m: dict,
+    *,
+    label_as: str | None = None,
+    reference_id: str | None = None,
+    adapters: dict[str, Any] | None = None,
+    quiet: bool = False,
+    faith: dict[str, Any] | None = None,
+    preview: bool = False,
+) -> tuple[Path, dict] | None:
+    """Re-score one finished run (`d`: the score it is re-read from, `m` its record) from its stored outputs, writing a
+    score under the run read as `label_as` (default `label_for`); (the score's directory, its record), or None when
+    the run records no adapter. A score of the same scorer against the same reference that the run already has, with
+    the same rows, is the same measurement: nothing is written ("already scored"); with other rows it is refused.
+    A `preview` writes the run and the score, read as the plain arm, into the scratch root (the caller's to point
+    somewhere throwaway) and nothing into the project."""
+    plan = _plan_one(
+        d, m, reference_id=reference_id, adapters={} if adapters is None else adapters, faith=faith
+    )
+    if plan is None:
+        return None
     if preview:
-        _model_runs.write_run(rid, _model_runs.run(rid) or {}, scratch=True)
-        sd = _model_runs.write_score(rid, scorer, reference, new, first=True, scratch=True)
-        _outputs.write_rows(sd, rows)
-        return sd, new
-    return _write_score(rid, scorer, reference, new, rows, provenance, label_as, quiet, recosted)
+        _model_runs.write_run(plan.rid, _model_runs.run(plan.rid) or {}, scratch=True)
+        sd = _model_runs.write_score(
+            plan.rid, plan.scorer, plan.reference, plan.new, first=True, scratch=True
+        )
+        _outputs.write_rows(sd, plan.rows)
+        return sd, plan.new
+    return _write_planned(plan, label_as, quiet)
+
+
+def _write_planned(plan: _Plan, label_as: str | None, quiet: bool) -> tuple[Path, dict]:
+    """Write one planned re-score (`_write_score`)."""
+    return _write_score(
+        plan.rid,
+        plan.scorer,
+        plan.reference,
+        plan.new,
+        plan.rows,
+        plan.provenance,
+        label_as,
+        quiet,
+        plan.recosted,
+    )
+
+
+def _refusal_text(refused: list[tuple[_Plan, str]], total: int) -> str:
+    """The one `would-overwrite` message for every run a re-score would refuse, each with its cause."""
+    lines = [
+        f"  {p.rid} is already scored by {_model_runs.key(p.scorer, p.reference)}, with other rows than this re-score "
+        f"gives ({cause})"
+        for p, cause in refused
+    ]
+    return (
+        f"{len(refused)} of {total} run(s) would be refused, so nothing was written (a score is not written over):\n"
+        + "\n".join(lines)
+        + "\nRead them as they are or score with a scorer that differs; --skip-refused writes the others and lists "
+        "these as skipped."
+    )
+
+
+def rescore_all(
+    todo: list[tuple[Path, dict]],
+    *,
+    label_as: str | None = None,
+    reference_id: str | None = None,
+    quiet: bool = False,
+    faith: dict[str, Any] | None = None,
+    skip_refused: bool = False,
+) -> tuple[list[tuple[Path, dict]], list[dict[str, str]]]:
+    """Re-score each run: every run's rows are worked out before any score is written (RFC-044 J). If a run would
+    refuse (`would-overwrite`: it holds a score under the same key with other rows), nothing is written and one
+    refusal names every such run with its cause; with `skip_refused` the others are written and the refused are
+    returned as (the scores written, or found already there, with their records; the skipped: `run_id`, `key`,
+    `cause`). The runs are taken in run id order."""
+    adapters: dict[str, Any] = {}
+    ordered = sorted(todo, key=lambda t: (t[1]["run_id"], t[0].name))
+    plans: list[_Plan] = []
+    for k, (d, m) in enumerate(ordered):
+        _progress.step(k, len(ordered))
+        plan = _plan_one(
+            d, m, reference_id=reference_id, adapters=adapters, faith=(faith or {}).get(m["run_id"])
+        )
+        if plan is not None:
+            plans.append(plan)
+    refused = [
+        (p, cause)
+        for p in plans
+        if (cause := _overwrite_cause(p.rid, p.scorer, p.reference, p.rows, p.provenance))
+    ]
+    if refused and not skip_refused:
+        die(_refusal_text(refused, len(plans)), "would-overwrite")
+    skipped = {p.rid for p, _ in refused}
+    done = [_write_planned(p, label_as, quiet) for p in plans if p.rid not in skipped]
+    _progress.step(len(ordered), len(ordered))
+    return done, [
+        {"run_id": p.rid, "key": _model_runs.key(p.scorer, p.reference), "cause": cause}
+        for p, cause in refused
+    ]
 
 
 def rescore_runs(
@@ -663,25 +776,8 @@ def rescore_runs(
     quiet: bool = False,
     faith: dict[str, Any] | None = None,
 ) -> list[tuple[Path, dict]]:
-    """Re-score each run (rescore_one); the scores written, or found already there, with their records."""
-    adapters: dict[str, Any] = {}
-    done = []
-    ordered = sorted(todo, key=lambda t: (t[1]["run_id"], t[0].name))
-    for k, (d, m) in enumerate(ordered):
-        _progress.step(k, len(ordered))
-        got = rescore_one(
-            d,
-            m,
-            label_as=label_as,
-            reference_id=reference_id,
-            adapters=adapters,
-            quiet=quiet,
-            faith=(faith or {}).get(m["run_id"]),
-        )
-        if got is not None:
-            done.append(got)
-    _progress.step(len(ordered), len(ordered))
-    return done
+    """Re-score each run (`rescore_all`, all or none); the scores written, or found already there, with their records."""
+    return rescore_all(todo, label_as=label_as, reference_id=reference_id, quiet=quiet, faith=faith)[0]
 
 
 def body(
@@ -695,6 +791,7 @@ def body(
     round_: str | None,
     why: str,
     unfaithful: bool,
+    skip_refused: bool = False,
 ) -> dict[str, Any]:
     """Re-score finished runs from their stored outputs: no API calls, no money. Returns the typed result; the
     per-run lines go to the event stream as they happen, and `say_rescore` renders the summary from the result."""
@@ -742,7 +839,9 @@ def body(
 
     faith = {m["run_id"]: _faith.allow_scoring(m, "re-scoring", unfaithful) for d, m in todo}
     _events.say(f"rescoring {len(todo)} run(s)")
-    done = rescore_runs(todo, label_as=label, reference_id=scored_against, faith=faith)
+    done, skipped = rescore_all(
+        todo, label_as=label, reference_id=scored_against, faith=faith, skip_refused=skip_refused
+    )
     read_as = sorted({str(_model_runs.meta(d).get("label") or "") for d, _ in done})
     recorded = None
     if rnd is not None and done:
@@ -752,6 +851,7 @@ def body(
     src_ref = {m["run_id"]: _reference_of(m) for d, m in todo}
     return {
         "rescored": [str(d) for d, _ in done],
+        "skipped": skipped,
         "labels": read_as,
         "recorded": recorded,
         "cut_off": cut_off_lines(todo, done),
@@ -785,9 +885,23 @@ def say_rescore(result: dict[str, Any]) -> str:
     rec = result.get("recorded")
     if rec:
         out.append(f"  round {rec['round']} of {rec['goal']} records the scoring: {rec['why']}")
+    skipped = result.get("skipped") or []
+    if skipped:
+        out.append(
+            f"  {len(skipped)} run(s) skipped, would-overwrite (--skip-refused); a score is not written over:"
+        )
+        out.extend(
+            f"    {x['run_id']}: already scored by {x['key']}, with other rows ({x['cause']})"
+            for x in skipped
+        )
     out.extend(result.get("cut_off") or [])
     out.append(result["closing"])
     return "\n".join(out)
+
+
+def rescore_status(result: dict[str, Any]) -> int:
+    """The command's exit code: 0, or EXIT_PARTLY when `--skip-refused` left a run out (the others are written)."""
+    return EXIT_PARTLY if result.get("skipped") else 0
 
 
 def cut_off_lines(todo: list[tuple[Path, dict]], done: list[tuple[Path, dict]]) -> list[str]:

@@ -1099,7 +1099,9 @@ EXIT_REFUSED = 1  # refused: `ERROR: <why>` on stderr, nothing done
 EXIT_USAGE = 2  # an unknown command or argument; the usage is printed
 EXIT_UNVALIDATED = 3  # a judge scorer that is not validated (--unvalidated runs it, labelled)
 EXIT_STOPPED = 4  # stopped early (the cost cap, a failing judge call): partial results kept, resumable
-EXIT_PARTLY = 5  # some of several runs failed (sweep); the others are kept
+EXIT_PARTLY = (
+    5  # some of several runs failed (sweep) or were skipped (rescore --skip-refused); the others are kept
+)
 EXIT_PROBLEMS = 6  # the command's checks ran and some failed (validate, importer-check, arm-smoke, ...)
 EXIT_NOTHING = 7  # it ran and measured nothing
 EXIT_INTERNAL = 70  # an error nothing caught, in the harness or the project's code: a traceback on stderr

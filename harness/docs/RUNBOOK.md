@@ -883,7 +883,12 @@ read under a label of its own so it never shares a row with the measurement it c
   never change: a repeat that joins after it closed is listed in its "since then". A `retime` or `pair` run is read
   under its own label, and `--of` on it names a run of its own system and dataset too;
 - **a re-score** (`evh run rescore`) is a score under the run it re-read,
-  `data/runs/<run_id>/scores/<scorer>@<reference>/`, read under `rescored <scorer>` (or `--label`);
+  `data/runs/<run_id>/scores/<scorer>@<reference>/`, read under `rescored <scorer>` (or `--label`). It works out every run's
+  rows before it writes any (RFC-044 J). When a run already holds a score under the same key with other rows, a score is not
+  written over (`would-overwrite`): then nothing is written for any run, and one refusal names every refused run with its cause,
+  whatever their order (`--goal G --round R` too). `--skip-refused` writes the others and lists the skipped in the answer
+  (`skipped`: `run_id`, `key`, `cause`); it then exits 5 (`EXIT_PARTLY`: some of several runs were not done, the others are
+  kept; 0 when nothing was skipped). A faithfulness refusal of a replay is still made for every run before any is scored;
 - **a judge's verdicts** (`evh scorer judge`) are a score under each judged run, read under `judged/<scorer>`, with
   the pass's checks in `data/judge-summaries/`.
 
