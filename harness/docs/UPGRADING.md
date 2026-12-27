@@ -51,7 +51,7 @@ refused; a study's sampler is sent ids and scores and no text. A study's trials 
 before), and a new version made `--from` a hidden dataset, or a dataset that names its readers, is hidden and read by the same: a
 script that made one and expected its text shown sets `text` by hand. A dataset made from another may narrow the readers, never
 widen them. A dataset's readers are its own met with every ancestor's, read at each check, so readers set on a parent later close its earlier parts
-too; one made from a parent no longer in the project is refused for every system.
+too; one made from a parent no longer in the project is refused for every system until it names readers of its own (`evh dataset set D --readers …`).
 
 **Your own docs, scripts and skills name the old commands** too, and each is a one-off sweep. An old name exits 2 and
 names its replacement, so a missed one fails loudly, not wrongly. Find the hyphenated names, 139 of the 157, with

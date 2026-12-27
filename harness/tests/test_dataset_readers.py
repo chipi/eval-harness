@@ -945,8 +945,36 @@ try:
     r = evh("run", "create", "--system", "a_v1", "--dataset", "orph_v1")
     check(
         "a dataset made from a parent that is not in the project fails closed, naming it, even for a named reader",
-        r.returncode != 0 and "not-allowed" in out(r) and "gone_v1" in out(r) and calls() == before,
+        r.returncode != 0
+        and "not-allowed" in out(r)
+        and "gone_v1" in out(r)
+        and "evh dataset set orph_v1 --readers" in out(r)
+        and calls() == before,
         out(r)[-300:],
+    )
+    r = evh("dataset", "set", "orph_v1", "--readers", "a_v1")
+    check(
+        "a person states who may read it after the parent went: dataset set --readers works",
+        r.returncode == 0,
+        out(r)[-300:],
+    )
+    r = evh("run", "create", "--system", "c_v1", "--dataset", "orph_v1")
+    check(
+        "... its own list is then the effective one: a stranger is refused by it, no call",
+        refused(r, "c_v1", ds="orph_v1", names="a_v1") and calls() == before,
+        out(r)[-300:],
+    )
+    r = evh("run", "create", "--system", "a_v1", "--dataset", "orph_v1")
+    check(
+        "... and a named system is no longer refused as not allowed (it goes on to the next check)",
+        "not-allowed" not in out(r) and "may be read only" not in out(r),
+        out(r)[-300:],
+    )
+    check(
+        "... the display says so",
+        _datasets.readers_line("orph_v1")
+        == "read only by a_v1 (set on orph_v1; its parent gone_v1 is not in this project)",
+        _datasets.readers_line("orph_v1"),
     )
     cyc_a = {**doc, "dataset_id": "cyc_a", "derived_from": {**doc["derived_from"], "dataset_id": "cyc_b"}}
     cyc_b = {**doc, "dataset_id": "cyc_b", "derived_from": {**doc["derived_from"], "dataset_id": "cyc_a"}}

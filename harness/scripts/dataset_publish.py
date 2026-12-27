@@ -38,7 +38,7 @@ def body(*, dataset_id: str, to: str, query: str) -> dict[str, Any]:
     if record.get("text") == "hidden":
         die(f"{dataset_id}: its text is hidden; a hidden dataset is never published", "not-public")
     names, origins, missing = _datasets.lineage_readers({**record, "dataset_id": dataset_id})
-    if missing:
+    if missing and _datasets.readers_of(record) is None:
         die(
             f"{dataset_id} is made from {', '.join(missing)}, which is not in this project: who may read it cannot "
             "be told, so it is not published",

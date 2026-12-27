@@ -51,10 +51,11 @@ def refuse_reader(dataset_id: str | None, reader: str | None, what: str, data: P
     readers, origins, missing = _datasets.lineage_readers(doc, data)
     if reader is None or (readers is None and not missing):
         return
-    if missing:
+    if missing and _datasets.readers_of(doc) is None:
         die(
             f"{dataset_id} is made from {', '.join(missing)}, which is not in this project: who may read it cannot "
-            f"be told, so {what} is refused before anything is called or written",
+            f"be told, so {what} is refused before anything is called or written. Say who may read it: "
+            f"evh dataset set {dataset_id} --readers <who may read it>",
             "not-allowed",
         )
     if _datasets.may_read(doc, reader, data):

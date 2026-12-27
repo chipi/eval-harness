@@ -205,9 +205,10 @@ def effective_readers(record: dict[str, Any] | None, data: Path | None = None) -
 def may_read(record: dict[str, Any] | None, reader: str | None, data: Path | None = None) -> bool:
     """Whether `reader` (a system id, or `judge:<scorer_id>/<judge_id>`) may have a dataset's items called on it: the
     dataset's readers, its own met with every ancestor's, name none, or one of them (an id or a glob) matches. A reader
-    that is None calls nothing. A dataset with a missing ancestor is read by no one."""
+    that is None calls nothing. A dataset with a missing ancestor and no readers of its own is read by no one; with
+    readers of its own, they are met with the ancestors that are there."""
     readers, _origins, missing = lineage_readers(record, data)
-    if missing:
+    if missing and readers_of(record) is None:
         return reader is None
     return readers is None or reader is None or any(fnmatch.fnmatchcase(reader, p) for p in readers)
 
@@ -279,12 +280,17 @@ def readers_line(dataset_id: str | None, data: Path | None = None) -> str:
     rec = _common.read_json(f)
     rec.setdefault("dataset_id", dataset_id)
     names, origins, missing = lineage_readers(rec, data)
-    if missing:
+    if missing and readers_of(rec) is None:
         return f"read by no one: {', '.join(missing)} is not in this project"
     if names is None:
         return ""
     where = [o for o in origins if o != dataset_id]
-    return f"read only by {', '.join(names)}" + (f" (from {', '.join(where)})" if where else "")
+    notes = []
+    if missing:
+        notes.append(f"set on {dataset_id}; its parent {', '.join(missing)} is not in this project")
+    if where:
+        notes.append(f"from {', '.join(where)}")
+    return f"read only by {', '.join(names)}" + (f" ({'; '.join(notes)})" if notes else "")
 
 
 def source_dir(record: dict[str, Any], data: Path | None = None) -> Path:

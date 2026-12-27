@@ -266,8 +266,10 @@ extension gets the readers every source of its picks admits, and is refused when
 re-create of a dataset keeps the readers it had. A dataset's readers are its own met with those of every
 ancestor (`derived_from`, `split.from`, `extended_from`), read when the check is made: readers set on a parent after its parts were
 split off close the parts too, and `evh dataset show` says where they come from ("read only by a_v1, b_* (from tk_v1)"). A dataset
-whose ancestor's record is not in the project is refused for every system (`not-allowed`, naming the missing parent), for who may read
-it cannot be told. `readers` decides who may *call* on a dataset, not who may *see* it: that is `text: hidden` on public surfaces and
+whose ancestor's record is not in the project and that names no readers of its own is refused for every system (`not-allowed`, naming
+the missing parent and the fix, `evh dataset set D --readers <who may read it>`), for who may read it cannot be told; once it names
+readers, they are the effective ones, met with the ancestors that are still there (`read only by a_v1 (set on D; its parent gone_v1 is
+not in this project)`). `readers` decides who may *call* on a dataset, not who may *see* it: that is `text: hidden` on public surfaces and
 the seal's exposure register. It names systems, never a property such as "local", because the harness cannot know where a
 custom adapter sends an item; the adapter's own check stays.
 
