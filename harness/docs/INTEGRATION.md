@@ -485,6 +485,29 @@ re-authoring what you have.
 | labels and references | what is right for an item and who said it (a person, a model, a rule), in sets that follow an item by its bytes; a reference set is only ever labels promoted on purpose, with a reason |
 | production, evaluated | what your system did, kept as a capture; its decisions scored as an arm against labels; the rows where it was wrong picked for the next version of a dataset you govern ([tutorial 6](../../docs/tutorials/6-datasets-from-production.md)); the deploy sheet says what production must match to run what you promoted |
 
+### What a promotion reads: your own files, and `READS`
+
+A run records `build.dirty`, what the tree's history says of it, and `build.dirt_read`, the changed files among the ones the run read.
+A promotion of a dirty run is refused only when `dirt_read` is not empty (RFC-044 H, [ADR-0038](../../docs/adr/ADR-0038-a-promotion-refuses-only-dirt-a-run-read.md)):
+a reporting script beside your adapter that the run never opened can be edited, or added, without costing you `--allow-dirty`
+(the run says "dirty: 1 file it did not read"). The harness watches the run's own process: every file it opens, imports or
+executes, and the program and arguments of every process it starts. A modified config your adapter opens, a module it imports, or a
+script it runs is read, and the promotion names it.
+
+**The limit: a child process's own reads are not seen.** If `call_system` runs another program (a compiler, a model server, a
+shell script) and that program reads a project file that is not in its command line, the harness cannot know. Declare it in the
+adapter, paths from the project's root; a directory counts every changed file under it:
+
+```python
+READS = ["tools/prompts/", "config/judge.yaml"]
+```
+
+An adapter that declares nothing, and runs a program that reads a changed file by a path it was not given, is promoted as a
+run that read nothing changed. A path is matched loosely against the command's arguments (the word, the part after `=`), which
+catches most programs that take their input as a path. When the harness could not observe a run at all, or the run predates
+the field, the run records that and a dirty one is refused as before; `--allow-dirty` stays for the rest. Code that neither
+shapes a request nor scores belongs in its own files, where editing it leaves your arm and your promotion alone.
+
 ---
 
 ## The catalog and the inspector

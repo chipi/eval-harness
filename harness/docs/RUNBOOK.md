@@ -795,7 +795,7 @@ evh run list
 
 A run is only attributable if it knows its build. `evh run list` marks runs from a
 dirty tree with `*` — their `build.ref` does not describe what actually ran — and a run whose tree was never checked
-(`EVAL_BUILD_REF` set, a run brought in by `evh run import`, or no build recorded) with `?`; `--json` gives `dirty: true | false | null`, null being unknown.
+(`EVAL_BUILD_REF` set, a run brought in by `evh run import`, or no build recorded) with `?`; `--json` gives `dirty: true | false | null`, null being unknown. A dirty run's line also says which files: `[dirty: 1 file it did not read]`, `[dirty: it read settings.json]` or `[dirty: what it read was not recorded]`; `--json` adds `dirt` (that sentence) and `dirt_read` (the paths; null when not recorded).
 A run re-scored in place or rewritten by a migration is dated by the time in its run id, not by its record's `created_at`.
 **Commit before you measure** — dataset, systems, references — so the runs you keep are
 clean the first time. Re-running an arm into `data/runs` after the fact leaves two
@@ -1351,10 +1351,20 @@ Two that are easy to reach for and wrong:
 evh run promote <run_id> --reason "beat prev baseline by 6% on my_v1 n=40, spread 0.004"
 ```
 
-Refused if the run came from a dirty tree, if its build is unknown, if its build records `dirty: null` with no `source` (a run
+Refused if the run came from a dirty tree **and read a changed file** (below), if its build is unknown, if its build records `dirty: null` with no `source` (a run
 from before 0.8.0, which says nothing of its tree: as `evh label from-run` refuses a build git could not read), or if
 the reason is under three words. Those refusals exist for the same reason: in six months, *"why is this the
-baseline?"* must have an answer. `--allow-dirty` and `--allow-unknown-build` override those checks when needed. It is also refused (`not-allowed`) for an arm the goal's axis limits rule out (RFC-042), the reason naming the axis and its limit: the same decision the goal page makes, or with `--round` the round's, whose `limit: baseline` is the round's baseline. `--override-guard` promotes it anyway; the baseline records `guard_override` beside the reason.
+baseline?"* must have an answer. `--allow-dirty` and `--allow-unknown-build` override those checks when needed.
+
+**Dirty, and what a run read** (RFC-044 H, ADR-0038). A run records `build.dirty` (the tree's own word for itself, less untracked run
+output) and, when dirty, `build.dirt_read`: the changed paths among the files it read (every file it opened, imported or executed, the
+programs it started and their arguments, and what the adapter declares in `READS`), and `build.dirt_count`, how many paths were
+changed. A dirty run whose `dirt_read` is empty promotes without `--allow-dirty` and says "dirty: N files it did not read"; one whose
+`dirt_read` is not empty is refused, naming those paths ("dirty: it read settings.json"). A run made before 0.9.0, a run the audit
+hook could not observe, a resume of a run that recorded none, and a changed path whose name is quoted with escapes (a non-ASCII
+name) record no `dirt_read` and are refused as every dirty run was; `evh run list` says "what it read was not recorded". A resume
+adds its reads to the stopped run's; a re-score carries its parent's and adds its own. A child process's undeclared read is not seen
+(INTEGRATION, "What a promotion reads"). `evh label from-run` is not changed: it refuses every dirty run, and names which. It is also refused (`not-allowed`) for an arm the goal's axis limits rule out (RFC-042), the reason naming the axis and its limit: the same decision the goal page makes, or with `--round` the round's, whose `limit: baseline` is the round's baseline. `--override-guard` promotes it anyway; the baseline records `guard_override` beside the reason.
 
 **A baseline is a goal's, in versions** (RFC-027). It lives at `data/baselines/<goal>/<dataset>/<n>.json`: the
 run's own goal by default, another of the dataset's goals with `--goal G`, and the dataset's

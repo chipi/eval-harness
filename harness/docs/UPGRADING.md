@@ -81,6 +81,14 @@ are all valid UTF-8 warns about nothing and only needs `--content text` to say s
 for `rule` and `dataset`, a required `--made-by`; a script that imported a generator's labels as a person's can import them again
 as a new set with its kind (a set is never edited). Nothing else changes.
 
+**A dirty run is refused a promotion only when it read a changed file** (RFC-044 H, ADR-0038). `evh run promote` of a run from a dirty
+tree used to be refused whatever the file; a run made by 0.9.0 records `build.dirt_read` (the changed files it read, observed by an
+audit hook) and is refused only when it is not empty. A run made before 0.9.0 has no `dirt_read` and is refused as before, so
+`--allow-dirty` stays for those; nothing is re-written. If your adapter runs another program that reads project files not named in its
+command, declare them (`READS = ["tools/", "config.yaml"]`, paths from the project's root): the harness does not see a child
+process's own reads. `evh run list --json` gains `dirt` and `dirt_read` on a dirty run, and `evh run compare --json` a `dirt` per
+dirty side. `evh label from-run` still refuses every dirty run.
+
 **Nothing changes until a dataset names `readers`** (RFC-044 C): a dataset with none is read by any system, as before. When you
 set them (`evh dataset set D --readers a_v1,b_*`), any other system is refused (`not-allowed`) before any call on `evh run create`
 (and a sweep's arms, a study's trials and the API's and MCP's jobs), `evh arm smoke`, `evh model onboard --system`, `evh faithfulness
