@@ -37,6 +37,7 @@ from evaluation_harness import _artifact, _common, _events, _outputs, _progress,
 from evaluation_harness._adapter import (
     call_once,
     calls_per_item,
+    item_maker,
     load_adapter,
     metric_descriptions,
     metric_directions,
@@ -283,9 +284,9 @@ def _timed(call_system: Any) -> Any:
     adapter timed itself, so a project's adapter written as INTEGRATION shows recorded no
     latency, and the leaderboard silently had no speed to weigh against quality."""
 
-    def call(text: str, params: dict[str, Any]) -> Any:
+    def call(text: str, params: dict[str, Any], *rest: Any) -> Any:
         started = time.perf_counter()
-        res = call_system(text, params)
+        res = call_system(text, params, *rest)
         if getattr(res, "latency_ms", None) is None:
             try:
                 res.latency_ms = round((time.perf_counter() - started) * 1000, 3)
@@ -921,6 +922,7 @@ class _PassPlan:
     params: dict[str, Any]
     per_item: Any
     call_system: Any
+    item_of: Any  # item record -> its `Item` (the adapter's third argument); None for a two-argument adapter
     extra_transient: tuple
     ref_dir: Path | None
     bound: Any
@@ -1018,12 +1020,13 @@ def _call_item(
     try:
         call_params = {**plan.params, **plan.per_item(item)} if plan.per_item is not None else plan.params
         commit_here = (call_params.get("code") or {}).get("commit") if plan.per_item is not None else None
+        args = (source_text, call_params) + ((plan.item_of(item),) if plan.item_of else ())
         res = (
-            _timed(plan.call_system)(source_text, call_params)
+            _timed(plan.call_system)(*args)
             if plan.once
             else call_with_retries(
                 _timed(plan.call_system),
-                (source_text, call_params),
+                args,
                 extra_transient=plan.extra_transient,
                 label=f"item {item['item_id'][:8]}",
             )
@@ -1288,6 +1291,7 @@ def one_pass(
         params=params,
         per_item=per_item,
         call_system=call_system,
+        item_of=item_maker(call_system, ds["dataset_id"], mat),
         extra_transient=extra_transient,
         ref_dir=ref_dir,
         bound=bound,

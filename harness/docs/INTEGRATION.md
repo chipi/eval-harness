@@ -61,6 +61,35 @@ def call_system(text: str, params: dict) -> Result:
 [Tutorial 9](../../docs/tutorials/9-custom-adapter.md) writes one end to end, offline, and runs the loop through it
 (`make -C harness guide-check` runs it).
 
+**The item, when you want it** (RFC-044 A). Give `call_system` a third parameter and the harness passes the item the call is
+for, an `Item` (`from evaluation_harness.adapter import Item, Result`):
+
+```python
+def call_system(text: str, params: dict, item: Item) -> Result:
+    data = item.read()                      # the item's bytes, whatever its kind
+    ...
+```
+
+| `Item` | |
+| --- | --- |
+| `item_id`, `dataset_id` | the item and the dataset the run is on |
+| `path` | the materialized file (not the source it came from), a real file in either store |
+| `media_type` | from the suffix: `image/png`, `image/jpeg`, `image/webp`, `image/gif`, `text/plain`, `application/json`, `text/markdown`; `text/plain` for a suffix it does not know |
+| `fields` | the item's fields, a read-only mapping (it never shapes the item's identity, ADR-0003) |
+| `tags` | the item's tags, a tuple |
+| `read()` | the file's bytes |
+
+Which call gets it is decided by arity, as `score()` gets `source_text`: a third positional parameter (with or without a
+default) or `*args` is passed the item; a callable whose signature cannot be read, and an adapter of two parameters, are called
+as always with `(text, params)`. Every call the harness makes passes it: `evh run create` (and so a sweep's arms, a study's trials
+and confirmations, and the API's and MCP's jobs), both calls of `evh arm smoke` (the item, and item 1 again for the determinism
+check) and a faithfulness replay. `score()` and `score_run()` are unchanged.
+
+"Read-only" is a promise the harness checks, not a lock: `fields` and the `Item` refuse assignment, but `path` is a file you
+could open for writing. Nothing stops that, and `evh check` (V4) re-hashes every materialized item and fails on one that changed.
+In the database store the harness writes the item's bytes to `.build/items/` and gives you that path, so a file you change there is
+never read back as the item.
+
 A call that failed (the provider could not be reached, a transport error) is reported by raising:
 let the exception out of `call_system`, or wrap it keeping its text: `raise RuntimeError(f"provider call failed: {exc}")
 from exc`. `Result` has no error field, and a returned output, `Result(output="call failed")` included, is scored as the

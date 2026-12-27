@@ -34,6 +34,14 @@ way, from format 7.
 now sees exit 0:** the smoke prints it as `note: determinism: ...` and lists it in `notes` (its `--json`), not in `flags`. A
 local model at temperature 0 (or with none set) keeps the flag and exit 6.
 
+**An adapter whose `call_system` already has a third parameter now receives the item there** (RFC-044 A). The harness passes the
+item to a `call_system` that takes a third positional parameter (with or without a default) or `*args`, as a read-only `Item`
+(`evaluation_harness.adapter`: `item_id`, `dataset_id`, the materialized `path`, `media_type`, `fields`, `tags`, `read()`), on every
+call: `evh run create` and its children, both calls of `evh arm smoke` and a faithfulness replay. Before, such a parameter was
+never filled, so its default was what the adapter saw. An adapter of two parameters is called as before. Find the ones that
+change: `grep -rnE 'def call_system\([^)]*,[^)]*,' --include=*.py .` (an adapter that uses its third parameter for something
+else renames it, or takes the item and ignores it).
+
 **A script that reads `--json` changes:** every `--json` answer is the operation's own typed result, so a script that read
 `result.values.X` or `result.blocks` reads `result.X` (the release notes, "Changed", list every reply's shape).
 

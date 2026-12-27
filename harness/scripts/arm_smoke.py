@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from evaluation_harness import _common, _models, _providers, _store
-from evaluation_harness._adapter import call_once, load_adapter, score_wants_source
+from evaluation_harness._adapter import call_once, item_maker, load_adapter, score_wants_source
 from evaluation_harness._common import DATA, EXIT_PROBLEMS, die, load_dataset, now
 from evaluation_harness._record import non_number
 
@@ -450,6 +450,7 @@ def _check_determinism(
     call_system: Any,
     tally: _Tally,
     lines: list[str],
+    given: tuple[Any, ...] = (),
 ) -> None:
     """Call item 1 a second time, unless the arm calls once: `row` gains `deterministic` (None when not checked)."""
     from evaluation_harness import _spend  # noqa: PLC0415
@@ -461,7 +462,7 @@ def _check_determinism(
     try:
         if _spend.exhausted(params):
             raise _common.CostCapExceeded("the cap is reached: item 1 is not called twice")
-        again = call_system(text, params)
+        again = call_system(text, params, *given)
         tally.pay(again)
         row["deterministic"] = again.output == res.output
     except Exception:  # noqa: BLE001
@@ -481,6 +482,7 @@ def _smoke_item(
     tally: _Tally,
     calls: list[dict[str, Any]],
     lines: list[str],
+    item_of: Any = None,
 ) -> dict[str, Any] | None:
     """One item smoked: its row (its calls added to `calls`), or None when the cost cap leaves it uncalled."""
     from evaluation_harness import _spend  # noqa: PLC0415
@@ -489,11 +491,12 @@ def _smoke_item(
         mat / (item.get("source_path") or item["item_id"]), encoding="utf-8", errors="replace"
     )
     row: dict[str, Any] = {"item": item["item_id"]}
+    given = (item_of(item),) if item_of else ()  # the Item, for an adapter that takes it (RFC-044 A)
     if _spend.exhausted(params):  # the cap (EVAL_MAX_COST_USD, or the round's share): no further call
         return None
     t0 = time.perf_counter()
     try:
-        res = call_system(text, params)
+        res = call_system(text, params, *given)
         wall = time.perf_counter() - t0
     except _common.CostCapExceeded:  # the provider layer's own count reached the cap
         return None
@@ -516,7 +519,7 @@ def _smoke_item(
     facts = {k: v for k, v in (getattr(res, "meta", None) or {}).items() if k in ML_FACTS}
     row["facts"] = facts
     if n == 0:
-        _check_determinism(row, res, text, params, once, call_system, tally, lines)
+        _check_determinism(row, res, text, params, once, call_system, tally, lines, given)
     return row
 
 
@@ -618,6 +621,7 @@ def smoke(
     calls: list[dict[str, Any]] = []
     tally = _Tally()
     capped = None
+    item_of = item_maker(call_system, ds["dataset_id"], mat)
     for n, item in enumerate(ds["items"][:items]):
         row = _smoke_item(
             n,
@@ -631,6 +635,7 @@ def smoke(
             tally=tally,
             calls=calls,
             lines=lines,
+            item_of=item_of,
         )
         if row is None:
             capped = item["item_id"]

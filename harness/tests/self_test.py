@@ -976,6 +976,10 @@ def test_example_scorer_suites_pass() -> None:
             "a dataset's `readers` (RFC-044 C): refused not-allowed before any call or write by run create (a sweep's arms, a study's trials), arm smoke and model onboard --system, a faithfulness replay, scorer judge and validate for each judge, publish; a study's sampler gets ids and scores, never text; rescore not refused; a split, create --from, --force and extend keep them and text and cannot widen them",
         ),
         (
+            "test_adapter_item.py",
+            "the adapter call takes the item (RFC-044 A): a `call_system(text, params, item)` (also `*args`, or a third parameter with a default) gets a read-only `Item` (id, dataset, the materialized file whose bytes are `read()`, media type, fields, tags) from run create, both of arm smoke's calls and a faithfulness replay; a two-argument adapter is called as before",
+        ),
+        (
             "test_smoke_determinism.py",
             "arm smoke (RFC-044 G): determinism is a note, exit 0, when the deployment is hosted or the temperature is above 0; a local temperature-0 model keeps the flag and exit 6; the note reaches notes, the deployment's check and the onboarding through an arm",
         ),

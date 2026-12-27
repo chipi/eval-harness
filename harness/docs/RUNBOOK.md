@@ -449,6 +449,9 @@ def call_system(text, params):
                   tokens_out=out.usage.completion_tokens)
 ```
 
+A third parameter, `call_system(text, params, item)`, is passed the item's id, dataset, file path, media type, fields and tags
+(and its `read()` bytes), see [INTEGRATION](INTEGRATION.md); an adapter of two parameters is called as above.
+
 Then describe each system in `data/systems/<system_id>.yaml` — the knobs belong in the
 system, not in code, so it is reproducible and diffable. A system names no dataset: a run puts it
 on one (`evh run create --system my_system_v1 --dataset my_v1`), and the same system runs on any:
