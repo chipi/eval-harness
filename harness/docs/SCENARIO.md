@@ -584,7 +584,7 @@ nothing, or the inspector's Conditions header.
   its reason inside a word. Retiring an arm from the Workbench's eval screen and closing the round there: the round file
   keeps the reason and the actor (`person:…`, `from: api`), `evh round show` says the same, no console errors, nothing
   scrolls sideways at 390 px, `evh check` passes.
-- Not exercised, by choice: the retries on a persistent 429 or 5xx. A real one means flooding the shared gateway or
+- Not exercised, by choice: the retries on a persistent 429, 500, 502, 503 or 504. A real one means flooding the shared gateway or
   changing its configuration; both are covered offline by `tests/test_providers_wire.py` (the real SDKs against a fake).
 
 Found by the 0.8.1 run; 0.8.2 changed them (check each still holds):

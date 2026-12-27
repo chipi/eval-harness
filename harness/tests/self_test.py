@@ -968,6 +968,10 @@ def test_example_scorer_suites_pass() -> None:
             "run-promote reads the limits of the arm the goal page reads (a re-score's in place of the measured arm) and refuses a run whose limits cannot be read, never taking it as within them",
         ),
         (
+            "test_stop_error.py",
+            "a stopped run's record keeps the whole error (type, message, an HTTP error's status and body, 4,000 characters) with the run's keys [key]; the STOPPED line stays short and names `evh run show`; a failed item keeps 4,000; a hidden dataset's release carries neither (RFC-044 F)",
+        ),
+        (
             "test_cost_cap_empty.py",
             "EVAL_MAX_COST_USD set to nothing is refused (not-configured), never read as no cap; unset is no cap; other variables read blank as unset",
         ),

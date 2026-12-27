@@ -405,9 +405,10 @@ try:
             leaked = [str(p) for p in proj.rglob("*") if p.is_file() and key.encode() in p.read_bytes()]
             check(f"{prov}: nor in anything the run wrote into the project", not leaked, leaked[:3])
             stopped = next((ln for ln in said.splitlines() if ln.startswith("STOPPED:")), "")
+            reason, _, where = stopped.rpartition(" (the whole error: evh run show ")  # RFC-044 F
             check(
-                f"{prov}: a {code}'s STOPPED line gives its reason whole, never cut inside a word",
-                stopped.endswith((".).", "…).")),
+                f"{prov}: a {code}'s STOPPED line gives its reason whole, never cut inside a word, and says where the whole error is",
+                reason.endswith((".)", "…)")) and where.endswith(")."),
                 stopped,
             )
 

@@ -211,14 +211,51 @@ def _say_held(held: dict[str, str], recall: bool) -> None:
         _events.say(f"      ... and {len(held) - HELD_LISTED} more (the run record lists them all)")
 
 
-def _failed_result(exc: BaseException, once: bool) -> Any:
+#: How much of an error's message (and of an HTTP error's body) a run's record keeps: a provider's refusal says why in
+#: the body, and 300 characters cut it before it did (RFC-044 F).
+ERROR_KEPT = 4000
+
+
+def _error_text(exc: BaseException, secrets: list[str]) -> str:
+    """ "Type: message" of an error as a run's record keeps it: the credentials the run used `[key]`, then cut."""
+    return f"{type(exc).__name__}: {_providers.redact(str(exc), secrets)[:ERROR_KEPT]}"
+
+
+def _stopped_record(exc: BaseException, params: dict[str, Any]) -> dict[str, Any]:
+    """What a run's record says of why it stopped: the error's type and message and, when it or the error it was raised
+    from is an HTTP error of a provider's client (a status and a body, read from its fields, not from its text), that status
+    and body, each cut to ERROR_KEPT, with every credential the run used `[key]`."""
+    secrets = _providers.secret_values(params)
+    if isinstance(exc, KeyboardInterrupt):
+        return {"type": type(exc).__name__, "message": "interrupted"}
+    out: dict[str, Any] = {
+        "type": type(exc).__name__,
+        "message": _providers.redact(str(exc), secrets)[:ERROR_KEPT],
+    }
+    seen: set[int] = set()
+    err: BaseException | None = exc
+    while err is not None and id(err) not in seen:
+        seen.add(id(err))
+        status = getattr(err, "status_code", None)
+        if isinstance(status, int) and not isinstance(status, bool):
+            out["status"] = status
+            body = getattr(err, "body", None)
+            if body is not None:
+                text = body if isinstance(body, str) else json.dumps(body, default=str, ensure_ascii=False)
+                out["body"] = _providers.redact(text, secrets)[:ERROR_KEPT]
+            break
+        err = err.__cause__ or err.__context__
+    return out
+
+
+def _failed_result(exc: BaseException, once: bool, secrets: list[str]) -> Any:
     """The empty `Result` of an item whose call raised: with the `meta` and `cost_usd` the exception carried (a
     trial's directory, what the call spent), and under call once the error itself, which `--resume` lists."""
     from evaluation_harness.adapter import Result  # noqa: PLC0415
 
     meta = dict(getattr(exc, "meta", None) or {})
     if once:
-        meta["call_error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
+        meta["call_error"] = _error_text(exc, secrets)
     return Result(output="", meta=meta, cost_usd=getattr(exc, "cost_usd", None))
 
 
@@ -316,18 +353,20 @@ def _first_sentence(text: str, most: int = 160) -> str:
     return first if first.endswith((".", "!", "?", "…")) else first + "."
 
 
-def _say_stopped(run_dir: Path, n_items: int, arm: str, exc: BaseException) -> None:
+def _say_stopped(run_dir: Path, n_items: int, arm: str, exc: BaseException, params: dict[str, Any]) -> None:
     """What a run that stopped mid-pass left, and the two ways on: resume it, or delete it.
     A crash used to end in the adapter's traceback alone, the run directory stayed with no
-    metrics.json, and the next `validate` failed V7 with nothing having said why."""
+    metrics.json, and the next `validate` failed V7 with nothing having said why. The line says the error's first
+    sentence; the whole error is in the run's record (`evh run show`), which `_stopped_record` writes."""
     done = _outputs.count(run_dir)
     what = (
         "interrupted"
         if isinstance(exc, KeyboardInterrupt)
-        else f"{type(exc).__name__}: {_first_sentence(str(exc))}"
+        else f"{type(exc).__name__}: {_first_sentence(_providers.redact(str(exc), _providers.secret_values(params)))}"
     )
     print(
-        f"\nSTOPPED: run {run_dir.name} stopped after {done} of {n_items} item(s) ({what}).\n"
+        f"\nSTOPPED: run {run_dir.name} stopped after {done} of {n_items} item(s) ({what}) "
+        f"(the whole error: evh run show {run_dir.name}).\n"
         f"  Its outputs so far are in {run_dir}.\n"
         "  Fix the cause, then either resume it (items already done are not called again):\n"
         "    "
@@ -338,6 +377,17 @@ def _say_stopped(run_dir: Path, n_items: int, arm: str, exc: BaseException) -> N
         + f"\n  or delete {run_dir} (committed as it is, `evh check` fails V7 on it).",
         file=sys.stderr,
     )
+
+
+def _record_stopped(
+    run_id: str, identity: dict[str, Any], exc: BaseException, params: dict[str, Any], scratch: bool
+) -> None:
+    """The run's record gains `stopped` (RFC-044 F): written beside the identity it holds, never in its way, so a failure
+    to write it is said and the run's own error still ends the command."""
+    try:
+        _model_runs.write_run(run_id, {**identity, "stopped": _stopped_record(exc, params)}, scratch=scratch)
+    except Exception as why:  # noqa: BLE001
+        print(f"  (the run's record could not say why it stopped: {type(why).__name__})", file=sys.stderr)
 
 
 def _reference_for(dataset_id: str) -> tuple[Path | None, str | None]:
@@ -987,11 +1037,14 @@ def _call_item(
         if not plan.once:
             st.capped_at = item["item_id"]
             return None
-        st.failed_items.append(
-            {"item_id": item["item_id"], "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+        secrets = _providers.secret_values(plan.params)
+        st.failed_items.append({"item_id": item["item_id"], "error": _error_text(exc, secrets)})
+        _events.say(
+            _providers.redact(
+                f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}", secrets
+            )
         )
-        _events.say(f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}")
-        res = _failed_result(exc, plan.once)
+        res = _failed_result(exc, plan.once, secrets)
         st.stop_after = item["item_id"]
     except Exception as exc:  # an item's failure is recorded, not raised (A5)
         if not plan.once and is_transient(exc, plan.extra_transient):
@@ -1000,17 +1053,20 @@ def _call_item(
             raise ServerUnreachable(
                 f"item {item['item_id']}: the provider kept failing after its retries: {type(exc).__name__}: {exc}"
             ) from exc
-        st.failed_items.append(
-            {"item_id": item["item_id"], "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+        secrets = _providers.secret_values(plan.params)
+        st.failed_items.append({"item_id": item["item_id"], "error": _error_text(exc, secrets)})
+        _events.say(
+            _providers.redact(
+                f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}", secrets
+            )
         )
-        _events.say(f"      FAILED item {item['item_id'][:8]}: {type(exc).__name__}: {str(exc)[:160]}")
         st.n_failed_called += 1
         if st.n_failed_called > FAILED_STOP_COUNT and st.n_failed_called > FAILED_STOP_SHARE * st.n_called:
             raise SystematicFailure(
                 f"{st.n_failed_called} of the {st.n_called} items called failed (the last: "
-                f"{st.failed_items[-1]['error']}): an adapter or configuration error, not the items"
+                f"{st.failed_items[-1]['error'][:300]}): an adapter or configuration error, not the items"
             ) from exc
-        res = _failed_result(exc, plan.once)
+        res = _failed_result(exc, plan.once, secrets)
     st.spent = _after_call(res, item, st.artifact_said, st.spent)
     return res, commit_here
 
@@ -3135,7 +3191,15 @@ def _passes(
                 resumed_once=resumed_once,
             )
         except BaseException as exc:
-            _say_stopped(run_dir, len(ds.get("items") or []), f"--system {system} --dataset {dataset}", exc)
+            stop_params = dict(cfg.get("params") or {})
+            _say_stopped(
+                run_dir,
+                len(ds.get("items") or []),
+                f"--system {system} --dataset {dataset}",
+                exc,
+                stop_params,
+            )
+            _record_stopped(this_run, identity, exc, stop_params, scratch)
             if isinstance(exc, SystematicFailure):
                 die(str(exc), "failed")
             if isinstance(exc, ServerUnreachable):

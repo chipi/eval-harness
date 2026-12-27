@@ -15,7 +15,8 @@ repository does not publish:
     profile's text, labels and links, and its items' source URLs and text and URL field values; of a study run or
     confirmed on it, the prose of its spec and log (the instructions, hypotheses and rationales may quote the items
     shown); of a faithfulness record of a replay on it, what production and the replay answered and the named
-    exceptions' causes (the item, its kind and who named it stay).
+    exceptions' causes (the item, its kind and who named it stay); of a run, its failed items' errors and the message and
+    body of why it stopped (`stopped`: its type and an HTTP status stay).
 A hidden dataset's run.json is copied whole, so one whose `call` holds more than the run settings (RUN_SETTINGS) is
 refused with the rest.
 With the sqlite store (RFC-025) the copy's project.sqlite is the project's without a hidden dataset's runs, rebuilt so
@@ -342,10 +343,22 @@ def _cut_hidden_runs(src: Path, dst: Path, hidden_runs: set[str], files, counts:
         out = dst / Path(hidden_run).relative_to(src.resolve())
         counts["hidden_runs"] += 1
         for f in [p for held in (out, *_score_dirs(out)) for p in _store.glob(held, "*.json")]:
-            # why an item failed may quote it (a parser's error does): which item, and that it failed, stay
+            # why an item failed, or why the run stopped, may quote it (a parser's error does, and a provider's, which
+            # may quote the request): which item, that it failed, and the error's type and status stay (RFC-044 F)
             doc = json.loads(_store.read_text(f, encoding="utf-8"))
-            if isinstance(doc, dict) and doc.get("failed_items"):
+            if not isinstance(doc, dict):
+                continue
+            cut = False
+            if doc.get("failed_items"):
                 doc["failed_items"] = [{**x, "error": HIDDEN_WHAT} for x in doc["failed_items"]]
+                cut = True
+            if isinstance(doc.get("stopped"), dict):
+                doc["stopped"] = {
+                    **{k: v for k, v in doc["stopped"].items() if k in ("type", "status")},
+                    "message": HIDDEN_WHAT,
+                }
+                cut = True
+            if cut:
                 _store.write_text(f, json.dumps(doc, indent=2) + "\n", encoding="utf-8")
         for held in (out, *_score_dirs(out)):
             got = files.rows(held)

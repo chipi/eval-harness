@@ -31,6 +31,7 @@ What [Getting started](../../docs/GUIDE.md) walks: a dataset, its reference, run
 | measure (+ own noise) | `evh run create --system … --dataset … [--goal G] --repeat 3` |
 | many systems | `evh run sweep --systems A B … --dataset …` |
 | list runs | `evh run list` |
+| why a run stopped, and what each failed item said | `evh run show RUN`: its `stopped` (the error's type and whole message, an HTTP error's status and body) and each failed item's error, up to 4,000 characters each, the keys the run used `[key]` |
 | rank, with the test | `evh dataset leaderboard …` |
 | two runs | `evh run compare --baseline … --candidate … --noise …` |
 | a pre-named pair | `evh stats pair … --a … --b …` (or `--round rN`: A its leader, B the baseline it started from; a leader chosen from the table is corrected for the comparisons it could have been, every arm in play but B). A `hypothesis:` committed in A's system before the run is what makes the pair "named in advance" (§4) |
@@ -374,7 +375,7 @@ evh dataset create episodes_v1 --manifest items.csv --fieldset episodes
 
 `evh dataset materialize` downloads each one into `.cache/items/` and refuses bytes
 that hash to anything else, the same failure as a changed file under `sources/`. A
-transient failure (429, 5xx, a timeout) is retried like a provider call. A host that needs
+transient failure (429, 500, 502, 503, 504, a timeout) is retried like a provider call. A host that needs
 a header gets it from `EVAL_FETCH_HEADERS` in `.env`, a JSON object
 `{"media.example.com": {"Authorization": "Bearer …"}}`: only that host receives it, a
 redirect to another host does not, and it is never written into a dataset.
@@ -1088,6 +1089,13 @@ Exit codes: `0` complete, `4` stopped early by the cost cap with usable partial
 results, `7` nothing was measured at all, `75` a server could not be reached (run the same
 command again; it resumes). The full table: [Exit codes](#exit-codes).
 
+A run that stops prints one `STOPPED:` line: the error's first sentence, cut near 160 characters, ending "(the whole error:
+evh run show RUN)". The whole error is in the run's record: `evh run show RUN` prints `stopped` (the error's type and message
+and, for an HTTP error from the bundled provider layer, its status and response body, each up to 4,000 characters) and each
+failed item's error (4,000 characters, not 300 as before 0.9.0). The values of the credentials the run used (its `key_file`'s,
+`EVH_KEY_FILE`'s, the key the provider reads from the environment) are `[key]` in all of it. A resume or a finished run drops
+`stopped`: it says why the last attempt stopped.
+
 ### A number a run never had: `evh run add-metrics`
 
 A run is frozen, and the two ways onto it do not add a number: `evh run rescore` needs the harness's adapter (an imported run has none) and
@@ -1341,7 +1349,7 @@ lists whole (`tests/test_write_order.py` checks the three that matter by stoppin
 
 | command | writes, in order | a reader partway sees |
 | --- | --- | --- |
-| `evh run create` | `run.json` (that it started), its outputs item by item, `predictions.jsonl`, then `metrics.json` last | no run until `metrics.json`: a run stopped partway is not listed, and `--resume` continues it |
+| `evh run create` | `run.json` (that it started; `stopped` is added to it if the run stops), its outputs item by item, `predictions.jsonl`, then `metrics.json` last | no run until `metrics.json`: a run stopped partway is not listed, and `--resume` continues it |
 | `evh run rescore`, `evh scorer judge` | the rows, then `metrics.json` last | no re-scored or judged run until its `metrics.json` |
 | `evh reference promote`, `evh label import`, `evh sheet import`, `evh label from-run`, `evh label from-capture` | the whole set in a hidden folder beside its place, moved in at once | no reference or label set, then the whole one |
 | `evh capture create`, `evh capture restore` | the records (a restore in a hidden folder, moved in), then `capture.json` last | no capture until `capture.json` |
@@ -1853,7 +1861,7 @@ each client is in [the integration guide](INTEGRATION.md#for-an-agent-evh-mcp-se
 with the text of items and outputs still served (the integration guide's "Read-only, with the text" paragraph).
 
 - **The tools** are the read operations of the registry (`evaluation_harness/ops`), each named by its operation id
-  (`evh goal list` is the tool `goal-list`): 73 on your machine, among them `study-ask` and `study-tell` (`goal-list`, `goal-leaderboard`, `dataset-list`,
+  (`evh goal list` is the tool `goal-list`): 74 on your machine, among them `study-ask` and `study-tell` (`goal-list`, `goal-leaderboard`, `dataset-list`,
   `dataset-show`, `arm-list`, `comparison-show`, `comparison-items`, `sheet-show`, `dataset-leaderboard`, `stats-pair`,
   `stats-family`, `stats-rank-stability`, `run-compare`, `run-list`, `check`, `data-list`, `search`, ... as `evh mcp serve --help`
   and the client's tool list show); the agent sampler's `study-ask` and `study-tell` are not offered by a public server

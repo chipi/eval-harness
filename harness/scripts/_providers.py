@@ -47,6 +47,7 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
+import contextlib
 import os
 import re
 from dataclasses import dataclass, field
@@ -345,6 +346,33 @@ def key_sources(params: dict[str, Any], role: str) -> list[tuple[str, str | None
     else:
         address = ("base_url", spec.base_default, "default")
     return [key, address]
+
+
+#: A value shorter than this is not redacted: a one-digit setting in a key file would blank every digit of an error.
+MIN_SECRET = 8
+
+
+def secret_values(params: dict[str, Any], role: str = "arm") -> list[str]:
+    """Every credential value a call with `params` could have used, longest first: all the values of the key file it names
+    (else EVH_KEY_FILE's), a literal key in its params, and the key `key_sources` reads from the shell or the project's .env. What a run's record keeps of
+    an error has these replaced (`redact`), for a provider may quote the request it was sent, a key included."""
+    found: set[str] = set()
+    if (kf := key_file_of(params)) is not None:
+        found.update(kf[1].values())
+    # a system with no provider, or a route that cannot be built, has no key to read
+    with contextlib.suppress(Exception):
+        found.update(v for _n, v, _o in key_sources(params, role)[:1] if v)
+    found.update(params[k] for k in secret_params(params))  # a literal key written into the system
+    if env_var := params.get("api_key_env"):
+        found.add(os.environ.get(str(env_var), ""))
+    return sorted((v for v in found if len(v) >= MIN_SECRET), key=len, reverse=True)
+
+
+def redact(text: str, secrets: list[str]) -> str:
+    """`text` with each of `secrets` replaced by `[key]`."""
+    for v in secrets:
+        text = text.replace(v, "[key]")
+    return text
 
 
 def not_in_key_file(params: dict[str, Any], var: str, origin: str) -> str:

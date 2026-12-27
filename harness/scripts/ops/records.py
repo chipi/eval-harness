@@ -643,6 +643,43 @@ _DEPLOY_SHEET = {
         },
     },
 }
+_STOPPED = {
+    "type": "object",
+    "required": ["type", "message"],
+    "properties": {
+        "type": {"type": "string", "description": "the error's type"},
+        "message": {
+            "type": "string",
+            "description": "its whole message, up to 4,000 characters, the keys the run used [key]",
+        },
+        "status": {"type": "integer", "description": "an HTTP error's status, from the provider's client"},
+        "body": {"type": "string", "description": "an HTTP error's response body, up to 4,000 characters"},
+    },
+}
+#: run-show's answer.
+_RUN_SHOW = {
+    "type": "object",
+    "required": ["run_id", "state"],
+    "properties": {
+        "run_id": _STR,
+        "system_id": _STR,
+        "dataset_id": _STR,
+        "purpose": _STR,
+        "started_at": _STR,
+        "state": {
+            "type": "string",
+            "description": "finished (it has a score), or unfinished: stopped before it finished, or still running",
+        },
+        "build_ref": {"type": ["string", "null"]},
+        "scores": {"type": "integer", "description": "how many scores the run has"},
+        "stopped": {**_STOPPED, "description": "why the run stopped, when it did and said so (RFC-044 F)"},
+        "failed_items": {
+            "type": "array",
+            "description": "the items whose call raised, each with its error (up to 4,000 characters)",
+            "items": {"type": "object", "properties": {"item_id": _STR, "error": _STR}},
+        },
+    },
+}
 _RUNS = {
     "type": "object",
     "required": ["label", "labels", "count", "runs"],
@@ -997,6 +1034,9 @@ OPS = (
     Op("run-list", "read", "the runs, each with the three things that make a number mean something: its id, its build and its scores (the baselines: evh baseline list)",
        "GET", "/runs", f"{_R}:runs_list", f"{_R}:say_runs_list", output=_RUNS,
        inputs={"label": {"type": "string", "description": 'the arm label to list (default: "", the plain runs; the labels present are named in the answer)'}}),
+    Op("run-show", "read", "one run: what it ran, whether it finished, and for a run that stopped the whole error it stopped with (its type, message, and an HTTP error's status and body), and each failed item's error",
+       "GET", "/runs/{run}", f"{_R}:run_show", f"{_R}:say_run_show", output=_RUN_SHOW,
+       public_dropped="a run's error may quote the item it was sent, and the record is the project's own"),
     Op("data-list", "read", "what the project keeps under data/, in either store: the overview, one folder, or the files a name matches (UXS-004)",
        "GET", "/data", f"{_R}:data_ls", f"{_R}:say_data_ls", output=_DATA_LIST,
        inputs={
@@ -1577,6 +1617,48 @@ def runs_list(label: str | None = None) -> dict[str, Any]:
             for d, m in metrics
         ],
     }
+
+
+def run_show(run: str) -> dict[str, Any]:
+    """One run's record as run.json holds it, with its state, the number of its scores and, of a stopped run, `stopped`."""
+    from evaluation_harness._common import die  # noqa: PLC0415
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
+
+    rec = model_runs.run(run)
+    if not rec:
+        die(f"no run {run!r} (`evh run list` names them)", "not-found")
+    scores = len(model_runs.scores_of(run))
+    out: dict[str, Any] = {
+        "run_id": run,
+        "state": "finished" if scores else "unfinished",
+        "scores": scores,
+        "build_ref": (rec.get("build") or {}).get("ref"),
+    }
+    for k in ("system_id", "dataset_id", "purpose", "started_at", "stopped", "failed_items"):
+        if rec.get(k) is not None:
+            out[k] = rec[k]
+    return out
+
+
+def say_run_show(r: dict[str, Any]) -> str:
+    """run-show's answer as text: the run's lines, then the whole error of a run that stopped and of each failed item."""
+    no_score = " (no score: stopped before it finished, or still running)"
+    lines = [
+        f"run {r['run_id']}: {r['state']}" + (f" ({r['scores']} score(s))" if r["scores"] else no_score),
+        f"  system {r.get('system_id')}  dataset {r.get('dataset_id')}  build {r.get('build_ref')}  started {r.get('started_at')}",
+    ]
+    if st := r.get("stopped"):
+        lines += [
+            "",
+            f"stopped: {st['type']}" + (f" (HTTP {st['status']})" if "status" in st else ""),
+            st["message"],
+        ]
+        if "body" in st:
+            lines += ["", "response body:", st["body"]]
+    if r.get("failed_items"):
+        lines += ["", f"{len(r['failed_items'])} failed item(s):"]
+        lines += [f"  {f['item_id']}: {f['error']}" for f in r["failed_items"]]
+    return "\n".join(lines)
 
 
 def _stopped_runs() -> list[dict[str, Any]]:

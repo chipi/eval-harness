@@ -65,11 +65,21 @@ A call that failed (the provider could not be reached, a transport error) is rep
 let the exception out of `call_system`, or wrap it keeping its text: `raise RuntimeError(f"provider call failed: {exc}")
 from exc`. `Result` has no error field, and a returned output, `Result(output="call failed")` included, is scored as the
 model's answer, so `evh stats pair` and every mean would count a transport failure as a decision the model made. What the
-run does with a raised exception depends on its type name and message: one the harness reads as transient (a 429 or
-5xx status, a timeout, a connection error) is retried (`EVAL_MAX_RETRIES`), and if it still fails the run stops there,
-so `--resume` calls the item again later; any other makes a failed item, listed in `failed_items` and scored as an
-empty answer (or by the adapter's `score_failure`), and the run goes on, unless most of the items called have failed,
-which stops it as an adapter or configuration error.
+run does with a raised exception depends on its type name and message: one the harness reads as transient (a
+429, 500, 502, 503 or 504 status, a timeout, a connection error; a 501 or a 400 is not) is retried (`EVAL_MAX_RETRIES`),
+and if it still fails the run stops there, so `--resume` calls the item again later; any other makes a failed item, listed
+in `failed_items` and scored as an empty answer (or by the adapter's `score_failure`), and the run goes on, unless most of
+the items called have failed, which stops it as an adapter or configuration error.
+
+What a stop records: the STOPPED line gives the error's first sentence and ends "(the whole error: evh run show RUN)". The
+run's `run.json` gains `stopped`: `type` and `message` of the error that stopped it, and, when it is an HTTP error from the
+bundled provider layer (or was raised from one), its `status` and its response `body`, each kept to 4,000 characters; a
+failed item's `error` in `failed_items` keeps 4,000 too (it kept 300 before 0.9.0). An error a provider quotes the request
+in (a content filter, a gateway's 400) can hold an item's text, so a release of a dataset marked `text: hidden` keeps only
+the type and status of `stopped` and the mark in place of each `error`. Before either is written, every credential value the
+run used (the values of the system's `key_file`, or of `EVH_KEY_FILE`, and the key the provider reads from the environment)
+is replaced by `[key]`; a value under 8 characters is not. A project adapter that reads its own key from somewhere else
+is not known to the harness: keep it out of what the adapter raises.
 
 That is the integration. Everything else — freezing the dataset, hashing it,
 recording which build ran, timing the call, aggregating, refusing bad
@@ -341,7 +351,7 @@ decides where its calls go. A judge with its own `key_file` uses that file's key
 credentials (`<VAR>`), so you can run judges on separate budgets or the same one
 ([RUNBOOK §12](RUNBOOK.md#12-re-measure-with-a-validated-judge)).
 
-A judge's `min_interval_s` (seconds between the starts of its calls) and `max_attempts` (1 = a 429 or 5xx is not retried and stops the pass) pace a rate-limited plan; they are in no identity hash and are not sent to the provider.
+A judge's `min_interval_s` (seconds between the starts of its calls) and `max_attempts` (1 = a 429, 500, 502, 503 or 504 is not retried and stops the pass) pace a rate-limited plan; they are in no identity hash and are not sent to the provider.
 
 ---
 
@@ -519,7 +529,7 @@ a team sharing one project.
 `evh mcp serve` serves the project's reads to an agent over MCP (the official SDK): one tool for each read
 operation, named by the operation's id, `<domain>-<verb>` (`goal-list`, `dataset-show`,
 `comparison-show`, `dataset-leaderboard`, `stats-pair`, `stats-family`, `stats-rank-stability`, `run-compare`, `check`, `data-list`,
-`search`, ...; the tool list names them all). There are 73 on your machine, 61 on a public server: the 71 reads,
+`search`, ...; the tool list names them all). There are 74 on your machine, 61 on a public server: the 72 reads,
 and on your machine the agent sampler's `study-ask` and `study-tell`, the only tools that write the
 study (`study-tell` runs a study's next trial and spends); a public server never has them. A call is answered in the
 server's own process, from the same operation the command and the API are made from, so the agent sees the same numbers
@@ -573,7 +583,7 @@ annotated read-only, and a call to either is refused as an unknown tool. On a `-
 
 `--allowed-host` is required beyond the loopback (the server checks the Host against DNS
 rebinding); `--public` leaves out the tools that answer with an item's text, an output or a label, or read the project's files
-(the `comparison-items`, `sheet-show`, `check`, `data-list`, `data-show` tools and the like: 10 of the 71 reads), and the
+(the `comparison-items`, `sheet-show`, `check`, `data-list`, `data-show` tools and the like: 11 of the 72 reads), and the
 inputs that would (`group` and `group_match` of `comparison-crosstab`, `item` of `dataset-items`, `items` of
 `label-show`), `svg` of `view-chart`, and the ones that set how long a test runs (`permutations`, `draws`); `--rate`
 (per caller), `--rate-total` (everyone together), `--concurrent` and `--timeout` bound the load, and a

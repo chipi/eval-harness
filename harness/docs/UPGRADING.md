@@ -33,6 +33,11 @@ way, from format 7.
 **A script that reads `--json` changes:** every `--json` answer is the operation's own typed result, so a script that read
 `result.values.X` or `result.blocks` reads `result.X` (the release notes, "Changed", list every reply's shape).
 
+**A script that reads a stopped run's `STOPPED:` line or a failed item's `error` sees more** (RFC-044 F): the line now ends
+"(the whole error: evh run show RUN)." after the error's first sentence, and its run's `run.json` gains `stopped` (`type`,
+`message`, and for an HTTP error `status` and `body`; `evh run show RUN --json` answers it). A failed item's `error` in
+`failed_items` is kept to 4,000 characters, not 300, so a script that cut or matched it at 300 reads the longer text.
+
 **Your own docs, scripts and skills name the old commands** too, and each is a one-off sweep. An old name exits 2 and
 names its replacement, so a missed one fails loudly, not wrongly. Find the hyphenated names, 139 of the 157, with
 `grep -rnIP 'evh (?!self-test)[a-z]+-[a-z]|--[a-z]+-id\b' --exclude-dir={.git,.venv,.build,data} .` (every 0.9 command's
