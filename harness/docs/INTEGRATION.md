@@ -85,6 +85,29 @@ as always with `(text, params)`. Every call the harness makes passes it: `evh ru
 and confirmations, and the API's and MCP's jobs), both calls of `evh arm smoke` (the item, and item 1 again for the determinism
 check) and a faithfulness replay. `score()` and `score_run()` are unchanged.
 
+**Items that are not text: pictures** (RFC-044 B). A dataset made with `evh dataset create D --source-dir pics --content bytes`
+has items the harness never decodes. Its adapter must take the item: a two-argument `call_system` is refused before any call
+(`not-allowed`: "D's items are bytes: its adapter must take the item"). The `text` it is given, and `score`'s `source_text`, are
+`""`; the item is `item.read()` (the file's exact bytes) and `item.media_type` (`image/png`, `image/jpeg`, ...). The adapter
+decides what to do with them: the bundled adapter's providers do not send pictures in 0.9, so a picture goes to a model through
+your own `call_system`:
+
+```python
+import base64
+
+def call_system(text, params, item):
+    data = base64.b64encode(item.read()).decode()
+    url = f"data:{item.media_type};base64,{data}"
+    ...   # an OpenAI-shaped message: {"type": "image_url", "image_url": {"url": url}}
+```
+
+A dataset of text (`content: text`, the default from 0.9.0) gives `call_system` the item's text as before, now decoded
+strictly: an item that is not valid UTF-8 is refused (`invalid-file`, naming the item and the offset of its first bad byte), at
+`dataset create` and before a run's first call, not read with the replacement character. A dataset made before 0.9.0 has no
+`content`; it keeps the replacement and each run and reader says which items it replaced (a run records the count as
+`items_replaced`). `evh dataset set D --content text|bytes` settles it. The harness does not judge a bytes dataset
+(`evh scorer judge`, `evh scorer validate`: `not-allowed`).
+
 "Read-only" is a promise the harness checks, not a lock: `fields` and the `Item` refuse assignment, but `path` is a file you
 could open for writing. Nothing stops that, and `evh check` (V4) re-hashes every materialized item and fails on one that changed.
 In the database store the harness writes the item's bytes to `.build/items/` and gives you that path, so a file you change there is

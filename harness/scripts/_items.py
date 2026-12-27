@@ -145,23 +145,34 @@ def described_row(row: dict[str, Any]) -> str:
     return f"{size:,} bytes"
 
 
-_META: dict[str, tuple[tuple[str, int, int], dict[str, Any]]] = {}
+_META: dict[str, tuple[tuple[str, int, int], float, dict[str, Any]]] = {}
+#: How long a dataset's record is trusted without looking at the file again: a sheet asks once an item, and the record
+#: stat is a query in the database store.
+_META_FRESH_S = 1.0
 
 
 def meta(dataset_id: str) -> dict[str, Any]:
-    """What a view that reads one item at a time needs of its dataset, kept until its record changes: `record` (the
-    record without its items: `content`, `text`) and `sha` ({item id: source_sha256}). {} when there is no record."""
+    """What a view that reads one item at a time needs of its dataset, kept until its record changes (looked for at most
+    once a second): `record` (the record without its items: `content`, `text`) and `sha` ({item id: source_sha256}). {}
+    when there is no record."""
+    import time  # noqa: PLC0415
+
     from evaluation_harness._common import load_dataset  # noqa: PLC0415
     from evaluation_harness.model.datasets import record_file  # noqa: PLC0415
 
+    now = time.monotonic()
+    hit = _META.get(dataset_id)
+    if hit is not None and now - hit[1] < _META_FRESH_S:
+        return hit[2]
     f = record_file(dataset_id)
     try:
         st = _store.stat(f)
     except OSError:
         return {}
     stamp = (str(f), st.st_mtime_ns, st.st_size)
-    if (hit := _META.get(dataset_id)) is not None and hit[0] == stamp:
-        return hit[1]
+    if hit is not None and hit[0] == stamp:
+        _META[dataset_id] = (stamp, now, hit[2])
+        return hit[2]
     try:
         ds = load_dataset(dataset_id)
     except SystemExit:
@@ -170,7 +181,7 @@ def meta(dataset_id: str) -> dict[str, Any]:
         "record": {k: v for k, v in ds.items() if k != "items"},
         "sha": {x["item_id"]: x.get("source_sha256") for x in ds.get("items") or [] if x.get("item_id")},
     }
-    _META[dataset_id] = (stamp, got)
+    _META[dataset_id] = (stamp, now, got)
     return got
 
 

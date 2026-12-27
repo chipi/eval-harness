@@ -52,6 +52,7 @@ What is measured on: items, their labels and the guard on test sets.
 | the datasets | `evh dataset list` |
 | a licence, a description (no new version) | `evh dataset licences` · `evh dataset set … --licence …` |
 | the card; as Croissant 1.1 | `evh dataset card …` · `… --format croissant --creator … > card.json` (it prints; redirect it) |
+| a dataset of pictures, or any item that is not text | `evh dataset create D --source-dir pics --content bytes` (`--content text` is the default and refuses an item that is not UTF-8); `evh dataset set D --content text\|bytes` settles a dataset made before 0.9.0, which has none (`text` is refused while an item is not UTF-8; no new version): see "Items that are not text" below |
 | a new version | `evh dataset create …_v2 --source-dir … --from …_v1` |
 | fields on an existing dataset | `evh dataset create … --update-fields --fieldset … --fields …` |
 | validation and test | `evh dataset split … --test 0.3 --seed 7 [--key F]` · the split rule is `--split-by hash\|time` (hash is the default, and the seed applies to hash; the hash split's share is approximate, each item picking its side on its own: `--test 0.4` on 20 items gave 15 and 5 in the 0.8.1 newcomer run, and can give 10 and 10; read the counts it prints, since a held-out look needs at least 7 test items at its first look, and `evh study confirm` names the fewest) |
@@ -242,6 +243,24 @@ A source's own version (a Hub revision) is never this number.
 on a dataset that exists (no new version: the items are the same). `evh dataset licences` lists the ids, SPDX's, a line
 each on what the licence allows (`--search`, `--json`); `unknown` when the source states none, `LicenseRef-<name>`
 for a licence of its own. A split side and an extended version keep their parent's.
+
+**Items that are not text** (RFC-044 B). A dataset's `content` is `text` or `bytes`. `evh dataset create` sets `text`, and
+refuses an item that is not valid UTF-8 (`invalid-file`: the item and the offset of its first bad byte; the same refusal at
+`evh run create`, `evh arm smoke` and every other read of a text dataset's items). `--content bytes` makes a dataset of pictures
+or other files: the harness never decodes them, `text` and `score`'s `source_text` are `""`, and the adapter must take the item
+(`call_system(text, params, item)`: INTEGRATION). A run of a bytes dataset with a two-argument adapter is refused before any
+call (`not-allowed`), `evh run create --dry-run` counts the items' bytes, and `evh scorer judge` and `evh scorer validate` refuse
+it (`not-allowed`, naming the dataset). A new version made `--from` it, a split and an extension keep its `content`; `evh dataset
+set D --content text|bytes` changes it without a new version (`text` is refused while an item is not UTF-8; the command says
+`content (none) -> bytes`). A dataset made before 0.9.0 has no `content`: each reader of it (a run, a smoke, a judge, a profile, a
+re-score) says which items it read with the replacement character, and a run records their number (`items_replaced` in its
+metrics). Where the items are, a picture (`.png .jpg .jpeg .webp .gif`) is shown as one up to 10 MB an item: in the local inspector
+(the item's page and the sheet's row, served by `/api/picture`), the local catalog server and a local MCP server (`dataset-items
+--item` answers an image content block beside its text). A larger picture is "picture, N MB, not shown". The command line says
+"picture, N KB, sha256 …" (`evh dataset items`, `evh dataset items D --item X`, the label sheet's `item` column, which a CSV
+cannot hold a picture in), and any other file "N bytes". A picture's size in pixels is not recorded. The public site shows the
+same words from the dataset's profile and never the picture (a release carries no items), a public server answers `/api/picture`
+`not-public`, and `text: hidden` shows a hidden dataset's size and no hash.
 
 **Who may be called on a dataset** (RFC-044 C). A dataset may name `readers`: system ids or globs (`a_v1`, `b_*`), and a
 judge as `judge:<scorer_id>/<judge_id>` (`judge:*` is every judge). With none, any system may read it, as before.

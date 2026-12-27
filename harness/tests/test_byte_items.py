@@ -233,6 +233,30 @@ try:
         sides == ["bytes", "bytes"],
         (out(r)[-300:], sides),
     )
+    r = evh("dataset", "create", "pics_v2", "--source-dir", "pics", "--from", "pics_v1", "--force")
+    check(
+        "create --force over a bytes dataset, with no --content: it keeps what it was (bytes), as it keeps its readers",
+        r.returncode == 0 and record("pics_v2").get("content") == "bytes",
+        out(r)[-300:],
+    )
+    folder("more", {"z.png": PNG + b"\x07"})
+    steps = (
+        ("dataset", "create", "more_v1", "--source-dir", "more", "--content", "bytes"),
+        ("dataset", "pick", "more_v1", "--item", "z", "--for", "words_v1"),
+        ("dataset", "extend", "words_v1", "--as", "words_ext", "--picks"),
+    )
+    for argv in steps:
+        r = evh(*argv)
+        if r.returncode:
+            break
+    check(
+        "extend a dataset of text with a pick from a bytes dataset: the extension is bytes (its items are no longer all text)",
+        r.returncode == 0 and record("words_ext").get("content") == "bytes",
+        (
+            out(r)[-300:],
+            record("words_ext").get("content") if _runstore.exists(proj, "datasets/words_ext.json") else None,
+        ),
+    )
     r = evh("dataset", "show", "pics_v1")
     check(
         "dataset show says the dataset's content",

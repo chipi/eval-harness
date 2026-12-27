@@ -364,6 +364,8 @@ tr.paged-out { display: none; }
 details.srcbox { margin: 12px 0 16px; padding: 10px 14px; border: 1px solid var(--hair); border-radius: 10px; background: var(--surface); }
 details.srcbox summary { cursor: pointer; font: 600 13px/1.4 var(--mono); }
 details.srcbox .outtext { margin-top: 10px; white-space: pre-wrap; max-height: 420px; overflow: auto; }
+details.srcbox .itempic { display: block; margin-top: 10px; max-width: 100%; max-height: 420px; object-fit: contain; }
+img.sheetpic { display: block; max-width: 96px; max-height: 64px; object-fit: contain; margin-bottom: 4px; }
 /* the goal page's answer, and the baseline tag on its row */
 .answer { padding: 14px 18px; margin: 0 0 12px; border: 1px solid var(--hair); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--surface); }
 .answer p { margin: 4px 0; }

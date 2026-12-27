@@ -581,13 +581,13 @@ def _carry_readers(doc: dict[str, Any], dataset_id: str, previous: dict, parent:
     doc["readers"] = readers
 
 
-def _content_of_new(content: str | None, from_: str | None) -> str:
-    """What the items of a dataset being made are (RFC-044 B): what `--content` says, else what the dataset it is made
-    `--from` says (a version of pictures is pictures), else text."""
+def _content_of_new(content: str | None, from_: str | None, previous: dict) -> str:
+    """What the items of a dataset being made are (RFC-044 B): what `--content` says, else what the dataset it replaces
+    (`--force`) says, else what the dataset it is made `--from` says (a version of pictures is pictures), else text."""
     if content:
         return content
     parent = _parent_record({"dataset_id": from_}) if from_ else {}
-    return _items.content_of(parent) or _items.TEXT
+    return _items.content_of(previous) or _items.content_of(parent) or _items.TEXT
 
 
 def _refuse_not_text(content: str, dataset_id: str, items: list, root: Path) -> None:
@@ -1008,7 +1008,7 @@ def body(
         return _update_fields(out, dataset_id, previous, fset, fields, fields_from_item)
 
     _refuse_frozen(out, dataset_id, force)
-    content = _content_of_new(content, from_)
+    content = _content_of_new(content, from_, previous)
 
     if source:
         return _create_from_source(

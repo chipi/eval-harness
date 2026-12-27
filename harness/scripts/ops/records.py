@@ -889,8 +889,8 @@ _DATASET_ITEMS = {
             "additionalProperties": True,
         },
         "items": shapes.record(
-            "the item count, kind (text or json) and word statistics",
-            {"n": _INT, "kind": _STR, "words": _WORDS},
+            "the item count, kind (text, json, pictures or bytes) and word statistics (size statistics for bytes)",
+            {"n": _INT, "kind": _STR, "words": _WORDS, "bytes": _WORDS},
         ),
         "references": {
             "type": "array",
@@ -918,7 +918,19 @@ _DATASET_ITEMS = {
                 "required": ["item_id", "words", "reference"],
                 "properties": {
                     "item_id": _STR,
-                    "words": {"type": ["integer", "null"]},
+                    "words": {"type": ["integer", "null"], "description": "null for an item that is bytes"},
+                    "bytes": {
+                        "type": "integer",
+                        "description": "a byte item's size (RFC-044 B): present for a dataset whose items are bytes",
+                    },
+                    "media_type": {
+                        "type": ["string", "null"],
+                        "description": "a byte item's media type, from its suffix",
+                    },
+                    "sha256": {
+                        "type": ["string", "null"],
+                        "description": "a byte item's hash; left out of a hidden dataset's public answer",
+                    },
                     "reference": shapes.keyed("per reference id, how it reads", _STR),
                     "source_url": _STR,
                     "text": {"type": "string", "description": "the item's text, when it is here"},
@@ -1986,7 +1998,7 @@ def print_dataset_card(dataset: str, format: str = "text", creator: str | None =
 def dataset_items(dataset: str, item: str | None = None) -> dict[str, Any]:
     """A dataset's profile (data/profiles/<id>.json): its shape and a row an item; one item and its text when it is here.
     A public server's call on a `text: hidden` dataset: ids and lengths only."""
-    from evaluation_harness import _common, _exposure, _store, _visibility  # noqa: PLC0415
+    from evaluation_harness import _common, _exposure, _items, _visibility  # noqa: PLC0415
     from evaluation_harness.dataset_profile import load_profile  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
@@ -2010,10 +2022,13 @@ def dataset_items(dataset: str, item: str | None = None) -> dict[str, Any]:
     rows = [dict(r) for r in p["rows"] if r["item_id"].startswith(item)]
     if not rows:
         raise Problem(f"no item {item!r} in {p['dataset_id']}", "not-found")
-    for r in rows:  # its text when it is here, as the printed form shows it
+    record = _items.meta(p["dataset_id"]).get("record") or {"dataset_id": p["dataset_id"]}
+    for r in (
+        rows
+    ):  # its text when it is here, as the printed form shows it; a byte item says what it is, never its bytes
         local = _common.item_path(p["dataset_id"], r["item_id"])
-        if local:
-            r["text"] = _store.read_text(local, encoding="utf-8", errors="replace")
+        if local and "bytes" not in r and not _items.is_bytes(record):
+            r["text"] = _items.text_of(local, record, r["item_id"])
     return {**p, "rows": rows, "item": item}
 
 

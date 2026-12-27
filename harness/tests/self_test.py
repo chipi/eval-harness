@@ -980,6 +980,14 @@ def test_example_scorer_suites_pass() -> None:
             "the adapter call takes the item (RFC-044 A): a `call_system(text, params, item)` (also `*args`, or a third parameter with a default) gets a read-only `Item` (id, dataset, the materialized file whose bytes are `read()`, media type, fields, tags) from run create, both of arm smoke's calls and a faithfulness replay; a two-argument adapter is called as before",
         ),
         (
+            "test_byte_items.py",
+            "byte items (RFC-044 B): `dataset create` sets `content: text` (an item that is not UTF-8 is refused, naming it and its first bad byte's offset) or `--content bytes`; `dataset set --content` (text refused on a bad item; recorded; not an identity change); derived datasets inherit it; a run gives an item-taking adapter the file's exact bytes, text and source text '', a two-argument adapter is refused before any call, the dry run counts bytes, scorer judge and validate refuse; a text dataset refuses a bad item at run and smoke; a dataset with no `content` replaces, warns naming the items and the run records their count",
+        ),
+        (
+            "test_picture_views.py",
+            "pictures where the items are (RFC-044 B): the local server serves a picture with its media type up to 10 MB (larger: 'picture, N MB, not shown'; other bytes 'N bytes'); the item view, sheet row, `dataset items`, the label sheet and the catalog page say 'picture, N KB, sha256 …'; a public server answers the picture route not-public and a hidden dataset shows size without hash; a local MCP server adds an image block",
+        ),
+        (
             "test_smoke_determinism.py",
             "arm smoke (RFC-044 G): determinism is a note, exit 0, when the deployment is hosted or the temperature is above 0; a local temperature-0 model keeps the flag and exit 6; the note reaches notes, the deployment's check and the onboarding through an arm",
         ),

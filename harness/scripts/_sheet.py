@@ -48,7 +48,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _outputs, _store
+from evaluation_harness import _common, _items, _outputs, _store
 from evaluation_harness._common import (
     BOOKKEEPING_PREFIXES,
     LABELS_PREFIX,
@@ -559,6 +559,9 @@ def build(
             {
                 "item": i,
                 "text": _start(dataset_id, titled, i),
+                "picture": _items.picture_of(
+                    dataset_id, i
+                ),  # the url of a picture item (RFC-044 B), else None
                 "fields": values.get(i, {}),
                 "decisions": dec,
                 "shown": {n: shown(deciders.get(n), o) for n, o in dec.items()},

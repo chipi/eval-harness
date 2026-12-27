@@ -56,6 +56,18 @@ never filled, so its default was what the adapter saw. An adapter of two paramet
 change: `grep -rnE 'def call_system\([^)]*,[^)]*,' --include=*.py .` (an adapter that uses its third parameter for something
 else renames it, or takes the item and ignores it).
 
+**A dataset made before 0.9.0 keeps its replacement characters, and now says so** (RFC-044 B). `evh dataset create` now sets
+`content: text` and refuses an item that is not valid UTF-8 (`invalid-file`, naming the item and the offset of its first bad
+byte), where it froze the item and every read of it replaced the bad bytes with U+FFFD, without an error: a JPEG reached the
+adapter as mangled text. A dataset you made before has no `content`, so it is not refused (its identity is its bytes, and refusing
+it would leave a new dataset as the only fix): every reader of it (`evh run create`, `evh arm smoke`, `evh scorer judge` and
+`validate`, silver calibration, a re-score, `evh dataset profile`) warns once, naming the items it replaced, and a run records the
+number as `items_replaced` in its metrics. Settle it, once, with `evh dataset set D --content text` (refused while an item is not
+UTF-8: the refusal names it) or `evh dataset set D --content bytes` (the items are not text: the adapter must take the item,
+`call_system(text, params, item)`, or a run is refused before any call). It is not a new version, and no run measured on the
+dataset changes. To find the datasets that need it: `evh dataset show D` says "content: not said" for each. A dataset whose items
+are all valid UTF-8 warns about nothing and only needs `--content text` to say so.
+
 **A script that reads `--json` changes:** every `--json` answer is the operation's own typed result, so a script that read
 `result.values.X` or `result.blocks` reads `result.X` (the release notes, "Changed", list every reply's shape).
 

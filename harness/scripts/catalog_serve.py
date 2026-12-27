@@ -26,6 +26,9 @@ A page that cannot be rendered answers 500 and says why: on GET /api/health (`ca
       (the sheet, RFC-023: the local inspector only) one dataset's items, a column per arm: outputs, scores,
       labels, the winner, the signals and a footer per arm, as JSON for the page or as the CSV the page offers to
       download. A read: the server builds the CSV in memory, writes nothing.
+  GET /api/picture?dataset=<id>&item=<id>
+      (RFC-044 B: the local inspector only) a picture item's bytes from the materialized copy, with its media type, up to
+      10 MB; a public server answers `not-public`.
 
 Runs on different dataset_ids are never compared: the request is refused, as `run-compare`
 refuses.
@@ -318,6 +321,35 @@ def sheet_csv(query: str) -> tuple[int, bytes, str]:
     return 200, write_csv(head, body).encode("utf-8"), "text/csv; charset=utf-8"
 
 
+def picture(query: str) -> tuple[int, bytes, str]:
+    """An item's picture, from the dataset's materialized copy, with its media type (RFC-044 B): GET
+    /api/picture?dataset=<id>&item=<id>. The local inspector only, as the item's text is: a release carries no items, and a
+    public server answers `not-public` whatever the dataset says. Only an item of a bytes dataset whose suffix says it is a
+    picture, up to 10 MB: a larger one is described ("picture, N MB, not shown"), not served."""
+    from evaluation_harness import _exposure, _items  # noqa: PLC0415
+    from evaluation_harness._adapter import media_type_of  # noqa: PLC0415
+    from evaluation_harness._common import item_path  # noqa: PLC0415
+
+    if _visibility.public():
+        return _csv_refusal({"error": "an item's picture is not served publicly", "kind": "not-public"})
+    params = parse_qs(query)
+    ds, it = params.get("dataset", [""])[0], params.get("item", [""])[0]
+    if not plain_item(ds) or not plain_item(it):
+        return _csv_refusal(
+            {"error": "need dataset=<a dataset id> and item=<an item id>", "kind": "bad-argument"}
+        )
+    got = _items.meta(ds)
+    path = item_path(ds, it) if got else None
+    if path is None:
+        return _csv_refusal({"error": f"no item {it!r} of {ds} on this machine", "kind": "not-found"})
+    if not _items.is_bytes(got["record"]) or not _items.is_picture(path):
+        return _csv_refusal({"error": f"{ds}/{it} is not a picture", "kind": "bad-argument"})
+    if (size := _items.item_size(path)) > _items.MAX_PICTURE:
+        return _csv_refusal({"error": f"picture, {_items.size_text(size)}, not shown", "kind": "not-allowed"})
+    _exposure.read_by_harness(ds, [it], "the inspector's picture")
+    return 200, _store.read_bytes(path), media_type_of(path)
+
+
 def sheet(params: dict) -> dict:
     """The sheet (RFC-023, UXS-002 05): one dataset's items down, a column per arm across (the first stands for
     production): outputs and scores, a column per label set, the winners, the signals, the footer per arm;
@@ -349,6 +381,7 @@ def sheet(params: dict) -> dict:
             {
                 "item": r["item"],
                 "text": short(r["text"]),
+                "picture": r.get("picture"),
                 "fields": r["fields"],
                 "cells": {
                     t: {
@@ -664,7 +697,7 @@ def query_inputs(schema: dict, query: dict) -> dict:
 
 
 #: The API's endpoints. Anything else under /api/ is 404: it is not a way into the files.
-API_ROUTES = ("/api/health", "/api/compare", "/api/item", "/api/sheet")
+API_ROUTES = ("/api/health", "/api/compare", "/api/item", "/api/sheet", "/api/picture")
 #: The header every API call that is not a read must carry: a page from another origin cannot send it without a CORS
 #: preflight, which this server never grants (ADR-0027).
 DATA_HEADER = "X-EVH-Data"
@@ -1848,26 +1881,16 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self._refuse():
             return
-        if url.path in ("/api/compare", "/api/item", "/api/sheet") and self._from_elsewhere():
+        if url.path in ("/api/compare", "/api/item", "/api/sheet", "/api/picture") and self._from_elsewhere():
             return self._json(403, {"error": "a call from another site is refused"}, cache=False)
+        if self._download(url):
+            return
         if url.path == "/api/health":
             if FRESH["on"]:
                 return self._json(200, {"ok": True, "catalog": catalog_status()}, cache=False)
             return self._json(200, {"ok": True})
         if url.path == "/workbench" or url.path.startswith("/workbench/"):
             return self._workbench(url.path)
-        if url.path == "/api/sheet" and parse_qs(url.query).get("format") == ["csv"]:
-            code, data, ctype = sheet_csv(url.query)
-            self.send_response(code)
-            self.send_header("Content-Type", ctype)
-            if code == 200:
-                ds = parse_qs(url.query).get("dataset", ["sheet"])[0]
-                self.send_header("Content-Disposition", f'attachment; filename="sheet-{ds}.csv"')
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(data)
-            return
         if url.path in ("/api/compare", "/api/item", "/api/sheet"):
             # A client-supplied header is trusted only when named (--client-header): behind a
             # proxy that sets it, with the origin reachable only through that proxy. Otherwise
@@ -1888,6 +1911,28 @@ class Handler(SimpleHTTPRequestHandler):
         if self._from_store(url.path):
             return
         super().do_GET()
+
+    def _download(self, url) -> bool:
+        """The two routes that answer a file, not JSON: an item's picture (RFC-044 B) and the sheet as CSV. False for any other
+        path, which the caller goes on to answer."""
+        if url.path == "/api/picture":
+            code, data, ctype = picture(url.query)
+            extra = {"X-Content-Type-Options": "nosniff"}
+        elif url.path == "/api/sheet" and parse_qs(url.query).get("format") == ["csv"]:
+            code, data, ctype = sheet_csv(url.query)
+            ds = parse_qs(url.query).get("dataset", ["sheet"])[0]
+            extra = {"Content-Disposition": f'attachment; filename="sheet-{ds}.csv"'} if code == 200 else {}
+        else:
+            return False
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        for k, v in extra.items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+        return True
 
     def _from_elsewhere(self) -> bool:
         """Whether a page of another site (or of another port of this machine) made this request, as the browser says. On

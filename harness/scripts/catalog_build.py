@@ -34,6 +34,7 @@ from evaluation_harness import (  # noqa: E402
     _common,
     _exposure,
     _fields,
+    _items,
     _looks,
     _models,
     _store,
@@ -2338,12 +2339,17 @@ def render_inside(
         # tracks is not shown, whatever the profile carries.
         p = {**p, "rows": [{k: v for k, v in r.items() if k != "text"} for r in p["rows"]]}
     it, w = p["items"], p["items"].get("words") or {}
+    sizes = (
+        it.get("bytes") or {}
+    )  # a dataset of pictures or other bytes (RFC-044 B): sizes where text has words
     src = p.get("source")
+    unit = "bytes" if sizes else "words"
+    spread = sizes or w
     lines = [
         (
             f"{e(str(it['n']))} {e(A.item_word)}s, {e(it.get('kind', 'text'))}, "
-            f"{e(str(w.get('min', 0)))}–{e(str(w.get('max', 0)))} words (median {e(str(w.get('median', 0)))}, "
-            f"middle half {e(str(w.get('p25', 0)))}–{e(str(w.get('p75', 0)))})."
+            f"{e(str(spread.get('min', 0)))}–{e(str(spread.get('max', 0)))} {unit} (median {e(str(spread.get('median', 0)))}, "
+            f"middle half {e(str(spread.get('p25', 0)))}–{e(str(spread.get('p75', 0)))})."
         )
     ]
     if src:
@@ -2391,7 +2397,7 @@ def render_inside(
         ]
         cells = [
             f'<code class="small" title="{e(k)}">{e(k[:12])}</code>',
-            e(str(r["words"])),
+            e(_items.described_row(r) if "bytes" in r else str(r["words"])),
             "; ".join(e(r["reference"].get(g, "")) for g in gold_ids) or "—",
             " · ".join(x for x in links if x) or "—",
         ]
@@ -2401,7 +2407,13 @@ def render_inside(
                 1, f'<details><summary class="small">{e(t[:80])}…</summary>{e(t)}</details>' if t else "—"
             )
         rows.append(cells)
-    heads = [f"{e(A.item_word)}", *(["text"] if has_text else []), "words", "gold", "open"]
+    heads = [
+        f"{e(A.item_word)}",
+        *(["text"] if has_text else []),
+        "size" if sizes else "words",
+        "gold",
+        "open",
+    ]
     foot = (
         '<p class="small muted">Each row is the profile <code>evh dataset items '
         f"{e(ds)}</code> prints; <b>inspect</b> opens the {e(A.item_word)} in the inspector with the dataset's "
