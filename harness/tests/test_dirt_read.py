@@ -505,6 +505,23 @@ try:
             and "candidate: dirty: it read settings.json" in r.stdout,
             said(r)[-600:],
         )
+        r = evh(
+            "run",
+            "compare",
+            "--baseline",
+            "r_report_new",
+            "--candidate",
+            "r_config",
+            "--json",
+            EVH_PUBLIC="1",
+        )
+        check(
+            "a public server's run compare gives the count of the changed files a side read, not their paths",
+            r.returncode == 0
+            and "settings.json" not in r.stdout
+            and "dirty: it read 1 changed file" in r.stdout,
+            said(r)[-600:],
+        )
         r = evh("label", "from-run", "lab_dirty", "--run", "r_config", "--by", "ana")
         check(
             "label from-run still refuses a dirty run, and names which file it read",

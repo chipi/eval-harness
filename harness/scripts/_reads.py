@@ -325,11 +325,16 @@ def allows(build: dict[str, Any]) -> bool:
 
 
 def says(build: dict[str, Any]) -> str:
-    """What a page or answer says of a dirty run, beyond that it is: which files, or that nothing can be said."""
+    """What a page or answer says of a dirty run, beyond that it is: which files, or that nothing can be said. A public
+    server says how many files it read, never which (a project's file names are its own)."""
+    from evaluation_harness import _visibility  # noqa: PLC0415
+
     read = build.get("dirt_read")
     if not isinstance(read, list):
         why = build.get("dirt_unobserved")
         return "dirty: what it read was not recorded" + (f" ({why})" if why else " (a run made before 0.9.0)")
+    if read and _visibility.public():
+        return f"dirty: it read {len(read)} changed file{'s' if len(read) != 1 else ''}"
     if read:
         return "dirty: it read " + ", ".join(read)
     n = build.get("dirt_count")

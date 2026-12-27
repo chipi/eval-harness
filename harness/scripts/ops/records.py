@@ -1617,9 +1617,7 @@ def _dirt_of(build: dict[str, Any]) -> dict[str, Any]:
         return {}
     read = build.get("dirt_read")
     if _visibility.public():
-        n = len(read) if isinstance(read, list) else None
-        says = f"dirty: it read {n} changed file{'s' if n != 1 else ''}" if n else _reads.says(build)
-        return {"dirt_read_count": n, "dirt": says}
+        return {"dirt_read_count": len(read) if isinstance(read, list) else None, "dirt": _reads.says(build)}
     return {"dirt_read": read if isinstance(read, list) else None, "dirt": _reads.says(build)}
 
 
