@@ -235,6 +235,15 @@ def settle(
     `dirt_read` when that cannot be said."""
     out = public(build)
     if build.get("dirty") is not True:
+        if resumed and (prior or {}).get("dirty") is True:
+            # The edit was committed between the stop and the resume: the tree is clean now, the run still is not.
+            carried = (prior or {}).get("dirt_read")
+            out["dirty"] = True
+            if isinstance(carried, list):
+                out["dirt_read"] = sorted(carried)
+                out["dirt_count"] = (prior or {}).get("dirt_count") or len(carried)
+            else:
+                out["dirt_unobserved"] = "the run it resumed did not record what it read"
         return out
     why = _why_not(build, prior, resumed)
     start = (build.get("dirt") or {}).get("lines") or []

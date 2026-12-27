@@ -387,6 +387,42 @@ try:
             (said(r)[-300:], bld, said(p)[-300:]),
         )
 
+        # edit, stop, commit the edit, resume: the tree is clean now, and the stopped run's reads still stand
+        reset()
+        write("settings.json", '{"k": 5}\n')
+        r = run("r_stop3", "plain", READ_SETTINGS="1", STOP_AT="2")
+        git("add", "-A")
+        git("commit", "-qm", "the edit the stopped run read")
+        r = run("r_resumed3", "plain", "--resume", "r_stop3")
+        bld = build_of("r_resumed3")
+        p = promote("r_resumed3")
+        check(
+            "a resume after the edit was committed: still dirty, the stopped run's `dirt_read` kept, the promotion "
+            "refused and the page names the file",
+            r.returncode == 0
+            and bld.get("dirty") is True
+            and bld.get("dirt_read") == ["settings.json"]
+            and p.returncode != 0
+            and "settings.json" in said(p),
+            (said(r)[-300:], bld, said(p)[-300:]),
+        )
+        ident = dict(model_runs.run("r_stop3") or {})
+        ident["build"] = {k: v for k, v in ident["build"].items() if k != "dirt_read"}
+        model_runs.write_run("r_stop3", ident)
+        git("add", "-A")
+        git("commit", "-qm", "what the resume wrote", "--allow-empty")
+        r = run("r_resumed4", "plain", "--resume", "r_stop3")
+        bld = build_of("r_resumed4")
+        check(
+            "the same after a stop that recorded no reads: dirty, unobserved, refused",
+            r.returncode == 0
+            and bld.get("dirty") is True
+            and "dirt_read" not in bld
+            and "did not record what it read" in bld.get("dirt_unobserved", "")
+            and promote("r_resumed4").returncode != 0,
+            (said(r)[-300:], bld),
+        )
+
     # -- 9: a re-score carries its parent's -----------------------------------------------------------------------------
     @part
     def a_rescore_carries_the_parents():

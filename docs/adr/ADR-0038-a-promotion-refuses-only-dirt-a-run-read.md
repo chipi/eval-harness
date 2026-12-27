@@ -24,7 +24,9 @@ The way out, `--allow-dirty`, loosens the check for every file at once, the one 
   I/O (a flag test, a set add) and resolves paths once, at the end. Its cost on a 200-item echo run is within the run-to-run noise.
 - **An adapter declares what a child process of its own reads**: `READS = [...]`, paths from the project's root; a directory counts
   every changed file under it. They join the set.
-- **A resume adds its process's reads to the stopped run's, never replaces them.** A replay's code is imported from
+- **A resume adds its process's reads to the stopped run's, never replaces them**, and a run that was dirty when it stopped stays
+  dirty when it is resumed on a clean tree (the edit was committed between): its `dirt_read` is the stopped run's, or `dirt_unobserved`
+  when that recorded none. A replay's code is imported from
   `.build/code/<id>/`, pinned by its commit, and git ignores that folder, so it is never changed. A re-score's record carries its
   parent's `dirt_read` plus what the re-score read (its scorer file and what that imports).
 - **A promotion of a dirty run refuses only when `dirt_read` is not empty**, or when the run does not say what it read: no
