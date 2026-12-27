@@ -70,6 +70,11 @@ UTF-8: the refusal names it) or `evh dataset set D --content bytes` (the items a
 dataset changes. To find the datasets that need it: `evh dataset show D` says "content: not said" for each. A dataset whose items
 are all valid UTF-8 warns about nothing and only needs `--content text` to say so.
 
+**The judge's item file, for a hand-made dataset with no `source_path`, is `<item_id>`** (RFC-044 B): `evh scorer judge` and `validate`
+read an item from `source_path`, else from the file `evh dataset materialize` writes, which is named by the item's id, with no
+`.txt` added. 0.8.3 looked for `<item_id>.txt` in that case; a hand-made dataset whose items were saved as `<item_id>.txt` and
+that names no `source_path` is read from `<item_id>` now (materialize it again, or give each item its `source_path`).
+
 **A script that reads `--json` changes:** every `--json` answer is the operation's own typed result, so a script that read
 `result.values.X` or `result.blocks` reads `result.X` (the release notes, "Changed", list every reply's shape).
 

@@ -127,7 +127,8 @@ A dataset declares `content: text` or `content: bytes` (`dataset.schema.json` ga
   RFC does not change that. Any other byte item is "N bytes". A picture's size in pixels would need an image parser
   (a new dependency) and is left out.
 - **Judging a byte dataset** (`scorer judge`, `scorer validate`) is refused in 0.9 (`not-allowed`, naming the dataset).
-- `dataset create --source-dir … --content bytes` sets it at create; the field is recorded in the dataset's history and is
+- `dataset create --source-dir … --content bytes` sets it at create; the field is recorded on the dataset's record (`dataset set` keeps no
+  history of its own: it writes the record in place, says what changed, and leaves the items and the version alone) and is
   not an identity change.
 
 ### C. `readers`: who may read a dataset
@@ -147,14 +148,13 @@ the machine is checked before any call and before anything is written:
 A system or judge the list does not match is refused `not-allowed`: "D may be read only by …; S is not one". `run rescore`,
 `label from-run`, silver calibration and every reader of stored outputs make no call and are not refused.
 
-**Derived datasets** (a split's parts, a subset, an extension, a judge validation's rated set built from another
-dataset's text) inherit `readers`, `text` and `content` from what they are made from, and may narrow `readers`, never
+**Derived datasets** (a split's parts, a subset, an extension) inherit `readers`, `text` and `content` from what they are made from, and may narrow `readers`, never
 widen them. `dataset split` is fixed to carry `text` while at it.
 
 `readers` decides who may *call* on a dataset, not who may *see* it: that is `text: hidden` on public surfaces and the
 seal's exposure register (`_exposure.py`). It names systems, never a property such as "local", because the harness cannot
 know where a custom adapter sends an item; the adapter's own check stays. It is set with `evh dataset set D --readers
-a_v1,b_*`, recorded in the dataset's history, and shown on the dataset's page, `dataset show` and MCP.
+a_v1,b_*`, recorded on the dataset's record (what changed is printed; `dataset set` keeps no history of its own), and shown on the dataset's page, `dataset show` and MCP.
 
 ### D. Labels known by construction
 
@@ -185,7 +185,9 @@ the run used are replaced with `[key]`; and a provider may quote the request in 
 ### G. `arm smoke` and a hosted model's variation
 
 `determinism` is a note, not a flag, when the deployment is hosted or the system's temperature is above 0: "repeats will
-vary", exit 0 when nothing else is flagged. A local model at temperature 0 that answers twice differently keeps the flag
+vary", exit 0 when nothing else is flagged. A custom adapter is treated as local (`hosted_by`): it is a hosted deployment
+only when a model record names one (`backend: hosted`, or a provider id), and its temperature counts only when the system's
+params set one above 0; an adapter that sets neither keeps the flag. A local model at temperature 0 that answers twice differently keeps the flag
 and exit 6: that is a bug worth stopping on. The note is still recorded where onboarding reads the smoke
 (`model_onboard.py:248`), and `_models.split_accepted` still accepts the flag for a deployment.
 
