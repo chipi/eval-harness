@@ -16,6 +16,7 @@ The picks are one log for the project, data/picks.jsonl.
 
 from __future__ import annotations
 
+import fnmatch
 from pathlib import Path
 from typing import Any
 
@@ -152,6 +153,151 @@ def selection_only(dataset_id: str | None, data: Path | None = None) -> bool:
         return False
     rec = _common.read_json(f)
     return rec.get("use") == "selection" or (rec.get("split") or {}).get("part") == "validation"
+
+
+def readers_of(record: dict[str, Any] | None) -> list[str] | None:
+    """The systems and judges a dataset's record names as its readers (RFC-044 C), or None: any system may read it.
+    Only a record with no `readers` key is open. A value that is not a list of names, `null` included (a record edited by
+    hand), is a rule that cannot be read: [] (no one), never None, so it closes the dataset rather than opening it."""
+    rec = record or {}
+    if "readers" not in rec:
+        return None
+    got = rec["readers"]
+    if not isinstance(got, list) or not all(isinstance(x, str) and x.strip() for x in got):
+        return []
+    return list(got)
+
+
+def lineage_readers(
+    record: dict[str, Any] | None, data: Path | None = None
+) -> tuple[list[str] | None, list[str], list[str]]:
+    """(the readers a dataset has, the datasets that name them, the ancestors that are missing), read when asked: the
+    record's own readers met with those of every ancestor through `derived_from`, `split.from` and `extended_from`, so
+    a part made before its parent named readers is as closed as the parent. A loop ends where it closes. A parent whose
+    record is not there is listed in the third: what it would have said is not known."""
+    rec = record or {}
+    seen = {str(rec.get("dataset_id") or "")}
+    todo = [rec]
+    lists: list[list[str]] = []
+    origins: list[str] = []
+    missing: list[str] = []
+    while todo:
+        cur = todo.pop(0)
+        got = readers_of(cur)
+        if got is not None:
+            lists.append(got)
+            origins.append(str(cur.get("dataset_id") or ""))
+        for parent in parents_of(cur):
+            if parent in seen:
+                continue
+            seen.add(parent)
+            f = record_file(parent, data)
+            try:
+                todo.append(_common.read_json(f) if _store.is_file(f) else {})
+            except (OSError, ValueError):
+                todo.append({})
+            if not todo[-1]:
+                todo.pop()
+                missing.append(parent)
+            else:
+                todo[-1].setdefault("dataset_id", parent)
+    return meet(*lists), origins, missing
+
+
+def effective_readers(record: dict[str, Any] | None, data: Path | None = None) -> list[str] | None:
+    """A dataset's readers, its own met with every ancestor's (`lineage_readers`); None: any system."""
+    return lineage_readers(record, data)[0]
+
+
+def may_read(record: dict[str, Any] | None, reader: str | None, data: Path | None = None) -> bool:
+    """Whether `reader` (a system id, or `judge:<scorer_id>/<judge_id>`) may have a dataset's items called on it: the
+    dataset's readers, its own met with every ancestor's, name none, or one of them (an id or a glob) matches. A reader
+    that is None calls nothing. A dataset with a missing ancestor and no readers of its own is read by no one; with
+    readers of its own, they are met with the ancestors that are there."""
+    readers, _origins, missing = lineage_readers(record, data)
+    if missing and readers_of(record) is None:
+        return reader is None
+    return readers is None or reader is None or any(fnmatch.fnmatchcase(reader, p) for p in readers)
+
+
+def _is_glob(pattern: str) -> bool:
+    return any(c in pattern for c in "*?[")
+
+
+def covers(parent: str, child: str) -> bool:
+    """Whether every name `child` (an id or a glob) matches is one `parent` matches. Decided only where it is sure:
+    a literal by matching it, a glob by being the same or by lying under a parent of the form `prefix*`."""
+    if child == parent:
+        return True
+    if not _is_glob(child):
+        return fnmatch.fnmatchcase(child, parent)
+    if parent.endswith("*") and not _is_glob(parent[:-1]):
+        fixed = child[: min(i for i, c in enumerate(child) if c in "*?[")]
+        return fixed.startswith(parent[:-1])
+    return False
+
+
+def narrows(child: list[str] | None, parent: list[str] | None) -> bool:
+    """Whether `child` readers admit no one `parent`'s do not. A parent that names none admits anyone; a child that
+    names none admits anyone, so it narrows only a parent that names none."""
+    if parent is None:
+        return True
+    return child is not None and all(any(covers(p, c) for p in parent) for c in child)
+
+
+def meet(*lists: list[str] | None) -> list[str] | None:
+    """The readers a dataset made from several datasets may have: those every one of them admits (None: all of them
+    admit anyone). Empty: no one."""
+    named = [x for x in lists if x is not None]
+    if not named:
+        return None
+    out = named[0]
+    for nxt in named[1:]:
+        both = [x for x in out if any(covers(y, x) for y in nxt)]
+        both += [y for y in nxt if y not in both and any(covers(x, y) for x in out)]
+        out = both
+    return list(dict.fromkeys(out))
+
+
+#: What a dataset made from another keeps of it: who may read it, whether its text is hidden, what its items are.
+INHERITED = ("readers", "text", "content")
+
+
+def inherited(parent: dict[str, Any] | None) -> dict[str, Any]:
+    """The keys of INHERITED that the parent's record holds (`content` may not exist yet)."""
+    return {k: parent[k] for k in INHERITED if parent and k in parent}
+
+
+def parents_of(record: dict[str, Any]) -> list[str]:
+    """The datasets a record says it was made from: its lineage, the side of a split it is, the version it extends."""
+    got = [
+        (record.get("derived_from") or {}).get("dataset_id"),
+        (record.get("split") or {}).get("from"),
+        (record.get("extended_from") or {}).get("dataset"),
+    ]
+    return list(dict.fromkeys(str(x) for x in got if x))
+
+
+def readers_line(dataset_id: str | None, data: Path | None = None) -> str:
+    """ "read only by a_v1, b_*" for a dataset whose readers are named, and where they come from when an ancestor names
+    them ("(from tk_v1)"); "" when any system may read it."""
+    f = record_file(dataset_id, data) if dataset_id else None
+    if f is None or not _store.is_file(f):
+        return ""
+    rec = _common.read_json(f)
+    rec.setdefault("dataset_id", dataset_id)
+    names, origins, missing = lineage_readers(rec, data)
+    if missing and readers_of(rec) is None:
+        return f"read by no one: {', '.join(missing)} is not in this project"
+    if names is None:
+        return ""
+    where = [o for o in origins if o != dataset_id]
+    notes = []
+    if missing:
+        notes.append(f"set on {dataset_id}; its parent {', '.join(missing)} is not in this project")
+    if where:
+        notes.append(f"from {', '.join(where)}")
+    return f"read only by {', '.join(names)}" + (f" ({'; '.join(notes)})" if notes else "")
 
 
 def source_dir(record: dict[str, Any], data: Path | None = None) -> Path:

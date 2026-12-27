@@ -86,7 +86,14 @@ def public_profile(p: dict) -> dict:
     return {
         **{k: v for k, v in p.items() if k not in ("rows", "source")},
         "rows": [
-            {"item_id": r["item_id"], "words": r.get("words"), "reference": {}} for r in p.get("rows") or []
+            {
+                "item_id": r["item_id"],
+                "words": r.get("words"),
+                "reference": {},
+                # a byte item's length is its size, and its kind (not its hash): what its words are for text (RFC-044 B)
+                **({"bytes": r["bytes"], "media_type": r.get("media_type")} if "bytes" in r else {}),
+            }
+            for r in p.get("rows") or []
         ],
         "text_hidden": True,
     }

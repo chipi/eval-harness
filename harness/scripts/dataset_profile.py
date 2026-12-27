@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _common, _store
+from evaluation_harness import _common, _items, _store
 from evaluation_harness._common import die, read_json, write_json
 from evaluation_harness._fingerprint import items_digest
 from evaluation_harness._version import __version__
@@ -168,6 +168,8 @@ def profile(dataset_id: str, with_text: bool) -> dict:
     items = ds.get("items") or []
     mat = _common.MATERIALIZED / dataset_id
     texts: dict[str, str] = {}
+    sizes: dict[str, int] = {}
+    reader = _items.Reader(ds)
     for it in items:
         p = mat / (it.get("source_path") or it["item_id"])
         if not _store.is_file(p):
@@ -177,9 +179,13 @@ def profile(dataset_id: str, with_text: bool) -> dict:
                 "this repository `make data EXP=<eval>`).",
                 "not-materialized",
             )
-        texts[it["item_id"]] = _store.read_text(p, encoding="utf-8", errors="replace")
+        sizes[it["item_id"]] = _items.item_size(p)
+        texts[it["item_id"]] = reader.text(p, it["item_id"])
+    reader.warn()
     if with_text and ds.get("text") == "hidden":
         die(f"{dataset_id} is `text: hidden`: its profile carries no text (RFC-019)", "not-public")
+    if with_text and _items.is_bytes(ds):
+        die(f"{dataset_id}'s items are bytes: there is no text for --with-text to carry", "bad-argument")
     if with_text:
         src_dir = _datasets.source_dir(ds)
         files = [src_dir / (it.get("source_path") or it["item_id"]) for it in items]
@@ -212,11 +218,31 @@ def profile(dataset_id: str, with_text: bool) -> dict:
         refs.append({"id": ref_id, "items": len(got), **shape})
         per_item[ref_id] = desc
     source, urls = source_links(ds)
-    kind = "json" if all(t.lstrip()[:1] in "{[" for t in texts.values()) else "text"
+    bytes_ = _items.is_bytes(ds)
+    kind = (
+        (
+            "pictures"
+            if all(_items.is_picture(it.get("source_path") or it["item_id"]) for it in items)
+            else "bytes"
+        )
+        if bytes_
+        else "json"
+        if all(t.lstrip()[:1] in "{[" and t.strip() for t in texts.values())
+        else "text"
+    )
     rows = []
     for it in items:
         k = it["item_id"]
         row = {"item_id": k, "words": words[k], "reference": {r: d[k] for r, d in per_item.items() if k in d}}
+        if bytes_:  # a size and a hash, never a word count: what a view says of a picture without having it
+            from evaluation_harness._adapter import media_type_of  # noqa: PLC0415
+
+            row |= {
+                "words": None,
+                "bytes": sizes[k],
+                "media_type": media_type_of(Path(str(it.get("source_path") or k))),
+                "sha256": it.get("source_sha256"),
+            }
         if k in urls:
             row["source_url"] = urls[k]
         if with_text:
@@ -228,7 +254,12 @@ def profile(dataset_id: str, with_text: bool) -> dict:
         "made_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "harness": __version__,
         "source": source,
-        "items": {"n": len(items), "kind": kind, "words": stats(list(words.values()))},
+        "items": {
+            "n": len(items),
+            "kind": kind,
+            "words": {} if bytes_ else stats(list(words.values())),
+            **({"bytes": stats(list(sizes.values()))} if bytes_ else {}),
+        },
         "references": refs,
         "rows": rows,
     }
@@ -251,12 +282,12 @@ def _shape_line(r: dict) -> str:
 def render(p: dict, item: str | None) -> str:
     """The profile as `evh dataset items` prints it; with `item`, that item and its text when here."""
     w = p["items"]["words"]
-    out = [
-        (
-            f"{p['dataset_id']}: {p['items']['n']} items ({p['items']['kind']}), "
-            f"{w.get('min', 0)}–{w.get('max', 0)} words, median {w.get('median', 0)}"
-        )
-    ]
+    if p["items"].get("bytes"):  # a dataset of bytes: sizes, not words (RFC-044 B)
+        b = p["items"]["bytes"]
+        shape = f"{b.get('min', 0):,}–{b.get('max', 0):,} bytes, median {b.get('median', 0):,}"
+    else:
+        shape = f"{w.get('min', 0)}–{w.get('max', 0)} words, median {w.get('median', 0)}"
+    out = [f"{p['dataset_id']}: {p['items']['n']} items ({p['items']['kind']}), {shape}"]
     if p.get("source"):
         src = p["source"]
         out.append(
@@ -270,10 +301,14 @@ def render(p: dict, item: str | None) -> str:
     out.append("")
     for r in rows:
         ref = "; ".join(f"{v}" for v in r["reference"].values())
-        out.append(f"{r['item_id'][:16]}  {r['words']:>6} words  {ref}  {r.get('source_url', '')}".rstrip())
-        if item:
+        size = _items.described_row(r) if "bytes" in r else f"{r['words']:>6} words"
+        out.append(f"{r['item_id'][:16]}  {size}  {ref}  {r.get('source_url', '')}".rstrip())
+        if (
+            item and "bytes" not in r
+        ):  # a byte item's line above is all of it: its bytes are never printed as text
             local = _common.item_path(p["dataset_id"], r["item_id"])
-            text = _store.read_text(local, encoding="utf-8", errors="replace") if local else r.get("text")
+            record = _items.meta(p["dataset_id"]).get("record") or {"dataset_id": p["dataset_id"]}
+            text = _items.text_of(local, record, r["item_id"]) if local else r.get("text")
             out.append("")
             out.append(
                 text if text else "(its text is not on this machine, and the profile does not carry it)"

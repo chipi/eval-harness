@@ -268,7 +268,7 @@ _SCORE_PREVIEW = {
 #: A paired bootstrap of one arm against a family: a row per opponent, with its interval, p and Holm verdict.
 _BOOTSTRAP = {
     "type": "object",
-    "required": ["a", "against", "metric", "draws", "seed", "cluster", "alpha", "rows"],
+    "required": ["a", "against", "metric", "draws", "seed", "cluster", "alpha", "reference", "tier", "rows"],
     "properties": {
         "a": {"type": "string", "description": "the arm tested"},
         "against": {"type": "string", "description": "the family it is tested against"},
@@ -277,6 +277,14 @@ _BOOTSTRAP = {
         "seed": {"type": "integer"},
         "cluster": {"type": ["string", "null"], "description": "the field items are resampled together by"},
         "alpha": {"type": "number"},
+        "reference": {
+            "type": "string",
+            "description": "what the interval is against, <tier>/<name>: gold/<dataset> unless --reference named another",
+        },
+        "tier": {
+            "enum": ["gold", "silver"],
+            "description": "its tier; against silver the interval ranks arms against each other, not correctness",
+        },
         "rows": {
             "type": "array",
             "description": "one per opponent, lowest p first",
@@ -447,12 +455,28 @@ _SMOKE = {
 #: run-rescore's answer: what it wrote, what the goals read of it, and what it says beside.
 _RESCORE = {
     "type": "object",
-    "required": ["rescored", "labels", "recorded", "cut_off", "closing"],
+    "required": ["rescored", "skipped", "labels", "recorded", "cut_off", "closing"],
     "properties": {
         "rescored": {
             "type": "array",
             "items": {"type": "string"},
             "description": "the score directories written, or the ones already held and not written again",
+        },
+        "skipped": {
+            "type": "array",
+            "description": "with --skip-refused: the runs left out because they already hold a score under the same key with other rows (would-overwrite); empty otherwise. The command then exits 5",
+            "items": {
+                "type": "object",
+                "required": ["run_id", "key", "cause"],
+                "properties": {
+                    "run_id": {"type": "string"},
+                    "key": {"type": "string", "description": "the score's key, <scorer>@<reference>"},
+                    "cause": {
+                        "type": "string",
+                        "description": "why the held score's rows differ from this re-score's",
+                    },
+                },
+            },
         },
         "labels": {
             "type": "array",
@@ -495,6 +519,7 @@ OPS = (
            "repeat": {"type": "integer", "default": 1, "description": "run N times to measure the arm's spread"},
            "purpose": {"type": "string", "enum": ["run", "repeat", "pair", "retime"], "default": "run", "description": "what the run is for (RFC-032): run (default), repeat (another measurement of a system's run: needs --of, and is read in that run's arm when it is the same measurement, else under `repeats`), retime (the same on another machine), pair (a run for a paired test); a retime and a pair are read under labels of their own"},
            "of": {"type": "string", "x-metavar": "RUN_ID", "description": "the run a re-run (--purpose repeat, retime, pair) re-does: a run of the same system and dataset; required by --purpose repeat"},
+           "as_new_arm": {"type": "boolean", "description": "with --purpose repeat: run it though it is not the same measurement as the run in --of (a changed setting, adapter, data or deployment), as an arm of its own under `repeats`, and say so on the run, so `evh check` (V8) counts it as a deliberate second arm. Without it such a repeat is refused (mismatch) before any call, with what differs"},
            "scratch": {"type": "boolean", "description": "a throwaway pass: written under .build/scratch/runs, where nothing that reads runs looks"},
            "run_id": {"type": "string", "description": "the id the run is written under (default: the job's, <system>_<job id>; on the command line <system>_<timestamp>)"},
            "items": {"type": "string", "format": "path", "x-metavar": "FILE", "description": "run only these item ids (one per line) of the dataset: a study's confirmation leaves out the items its study saw (RFC-029). The fingerprint's items are then these; a test set's looks are still the whole set's. A subset is other data than the whole dataset: a --purpose repeat of a run joins that run's arm only if the run ran exactly these items, else it is read under `repeats` (its line says so, and --dry-run too)", "x-file": "upload"},
@@ -534,6 +559,7 @@ OPS = (
        }),
     Op("run-rescore", "work", "re-score stored outputs, a round's or a dataset's, for $0",
        "POST", "/runs/rescore", "evaluation_harness.rescore:body", "evaluation_harness.rescore:say_rescore",
+       status="evaluation_harness.rescore:rescore_status",
        locks=(), locks_fn="evaluation_harness.ops.locks:rescore_locks", required=(), output=_RESCORE, inputs={
            "dataset_id": {"type": "string", "description": "the dataset whose runs to re-score (or --goal and --round)"},
            "match": {"type": "string", "description": "only runs whose system_id contains this substring"},
@@ -544,6 +570,7 @@ OPS = (
            "round": {"type": "string", "description": "the round whose arms (its own and those it carried) to re-score"},
            "why": {"type": "string", "default": "", "description": "with --round: why the scoring changed, recorded on the round"},
            "unfaithful": {"type": "boolean", "description": "re-score a replay (RFC-030) whose faithfulness record does not agree with production, as a person (an agent is refused); the record says so"},
+           "skip_refused": {"type": "boolean", "description": "when some runs already hold a score under the same key with other rows (would-overwrite), write the others and list these as skipped, exit 5 (without it nothing is written for any run, and every refused run is named, RFC-044 J)"},
        }),
     Op("arm-smoke", "work", "smoke an arm on a few items before its full run: checks, projection, flags",
        "POST", "/systems/{system}/smoke", "evaluation_harness.arm_smoke:smoke",
@@ -619,6 +646,7 @@ OPS = (
            "exclude_dataset": {"type": "string", "description": "drop items this dataset also contains"},
            "items": {"type": "string", "format": "path", "description": "file of item_ids; restrict to exactly these"},
            "cluster": {"type": "string", "x-metavar": "FIELD", "description": "an item field whose items are not independent: resample whole clusters (values of it), not items"},
+           "reference": {"type": "string", "x-metavar": "TIER/NAME", "description": "the reference the interval is against, e.g. silver/my_rule (default: gold/<dataset>). Against silver it ranks arms against each other, not correctness: the interval describes, it never decides (ADR-0037)"},
        }),
     Op("stats-holdout", "work", "tune on a pilot slice, confirm on the rest",
        "POST", "/datasets/{dataset}/holdout", "evaluation_harness.holdout_significance:body",

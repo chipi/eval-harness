@@ -456,6 +456,7 @@ try:
         "heldout-looks": ({}, ("sets",)),
         "baseline-list": ({}, ("baselines",)),  # run-promote above made one
         "run-list": ({}, ("runs",)),
+        "run-show": ({"run": runs["one_v1"]}, ("run_id", "state")),
         "data-list": ({}, ("overview",)),
         "data-show": ({"path": f"runs/{runs['one_v1']}/run.json"}, ("file",)),
         "search": ({"text": "one_v1"}, ("hits",)),

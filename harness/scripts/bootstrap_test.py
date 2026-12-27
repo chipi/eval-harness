@@ -67,11 +67,14 @@ import random
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _exposure
+from evaluation_harness import _common, _exposure, _store
 from evaluation_harness._common import (
     die,
     item_clusters,
     item_selection,
+    plain_id_ok,
+    reference_dir,
+    reference_texts,
 )
 from evaluation_harness._labels import per_class, reference_labels, repeats_of
 from evaluation_harness._runs import warn_on_ambiguous_runs
@@ -108,6 +111,47 @@ def _shared(dataset_id: str, items: set[str], drop: set[str], keep: set[str] | N
     return sorted(chosen if unread is None else chosen & unread)
 
 
+SILVER_WORDS = "ranks arms against each other, not correctness"
+
+
+def _references_of(dataset_id: str) -> str:
+    """The references there are for a dataset, as a refusal names them."""
+    from evaluation_harness.model import dataset_views  # noqa: PLC0415
+
+    rows = [r for r in dataset_views.list_references() if r["dataset"] == dataset_id]
+    if not rows:
+        return f"there is no reference for {dataset_id} (evh reference promote makes one from a label set)"
+    return "the references there are: " + ", ".join(f"{r['reference']} ({r['tier']})" for r in rows)
+
+
+def _named_reference(dataset_id: str, reference: str | None) -> tuple[str, str, dict]:
+    """(`<tier>/<name>`, tier, {item: label}) of the reference the interval is against: the one named, else the gold one of
+    this dataset. Refused, naming the references there are, when it is not there."""
+    if reference is None:
+        if not _store.is_dir(_common.REFERENCES / "gold" / dataset_id):
+            there = _references_of(dataset_id)
+            die(
+                f"no gold reference for {dataset_id}, which an interval is against by default: {there}. "
+                "Name one with --reference <tier>/<name>"
+                + (f" (against silver it {SILVER_WORDS})" if "silver/" in there else ""),
+                "not-found",
+            )
+        return f"gold/{dataset_id}", "gold", reference_labels(dataset_id, "gold")
+    tier, _, name = reference.partition("/")
+    if tier not in ("gold", "silver") or not name or "/" in name:
+        die(
+            f"--reference {reference!r}: a reference is <tier>/<name> (gold/{dataset_id}, silver/<name>); "
+            f"{_references_of(dataset_id)}",
+            "bad-argument",
+        )
+    plain_id_ok(name, "--reference")
+    root = reference_dir(reference)
+    if not _store.is_dir(root):
+        die(f"--reference {reference}: not found; {_references_of(dataset_id)}", "not-found")
+    texts = reference_texts(root, dataset_id, tier)
+    return reference, tier, {p.stem: _store.read_text(p, encoding="utf-8").strip() for p in texts}
+
+
 def body(
     *,
     dataset_id: str,
@@ -120,20 +164,21 @@ def body(
     exclude_dataset: str | None,
     items: Path | None,
     cluster: str | None,
+    reference: str | None = None,
 ) -> dict[str, Any]:
     """Run bootstrap resampling test."""
     # Two runs sharing a system_id are averaged together below without
     # saying so. See _runs.warn_on_ambiguous_runs.
     warn_on_ambiguous_runs("", dataset_id)
 
-    gold = reference_labels(dataset_id, "gold")
+    ref_id, tier, gold = _named_reference(dataset_id, reference)
     labels = sorted(set(gold.values()))
     # FOR CLASSIFICATION ONLY. Its gold is one label per item from a small set; a gold set of
     # free text (summaries, answers) makes every item its own "class", and macro-F1 over that
     # is a number with no meaning. Refused rather than computed.
     if len(gold) >= 4 and len(labels) > len(gold) / 2:
         die(
-            f"bootstrap-test is for classification: {dataset_id}'s gold has {len(labels)} distinct "
+            f"bootstrap-test is for classification: {ref_id} ({dataset_id}'s {tier}) has {len(labels)} distinct "
             f"labels over {len(gold)} items, so it reads as free text, not labels. For a per-item "
             "score, pair-test and family-test are the exact tests.",
             "not-allowed",
@@ -209,6 +254,8 @@ def body(
         "seed": seed,
         "cluster": cluster,
         "alpha": alpha,
+        "reference": ref_id,
+        "tier": tier,
         "rows": rows,
     }
 
@@ -220,6 +267,8 @@ def say_bootstrap(r: dict[str, Any]) -> str:
         f"  {r['a']}  vs family '{r['against']}'   metric={r['metric']}  {rows[0]['n']} items",
         f"  paired bootstrap, {r['draws']} draws, seed {r['seed']}",
     ]
+    if r.get("tier") == "silver":
+        lines.append(f"  against {r['reference']}: {SILVER_WORDS}")
     if r["cluster"]:
         lines.append(
             f"  resampling clusters by {r['cluster']}: {rows[0]['units']} clusters, items of one cluster drawn together"

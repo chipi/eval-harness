@@ -4,7 +4,10 @@
 python tests/test_arm_smoke.py
 """
 
+import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -164,5 +167,47 @@ check(
     ]
     == "novita",
 )
+
+# a smoke row goes into the model record, a committed file: a provider that quotes the key in its error must not put it there
+SECRET = "Zq7!xW"  # six characters: the key the system names, redacted at any length
+os.environ["SMOKE_TEST_KEY"] = SECRET
+scratch = Path(tempfile.mkdtemp(prefix="evh-smoke-key-"))
+try:
+    (scratch / "i1").write_text("an item", encoding="utf-8")
+
+    def fails(text, params, *given):
+        raise ValueError(f"the provider refused {SECRET} for {text}")
+
+    def scores_badly(output, reference):
+        raise ValueError(f"cannot score with {SECRET}")
+
+    def works(text, params, *given):
+        return SimpleNamespace(output="ok", latency_ms=1, tokens_in=1, tokens_out=1, cost_usd=0.0, meta={})
+
+    params = {"api_key_env": "SMOKE_TEST_KEY"}
+    kw: dict[str, Any] = {
+        "mat": scratch,
+        "params": params,
+        "once": True,
+        "score": scores_badly,
+        "ref_dir": None,
+        "tally": arm_smoke._Tally(),
+        "calls": [],
+        "lines": [],
+    }
+    row = arm_smoke._smoke_item(1, {"item_id": "i1"}, call_system=fails, **kw)
+    check(
+        "a smoke row for a failed call quotes no key: the error says [key], whatever the key's length",
+        row is not None and "[key]" in row.get("error", "") and SECRET not in str(row),
+        row,
+    )
+    row = arm_smoke._smoke_item(1, {"item_id": "i1"}, call_system=works, **kw)
+    check(
+        "... nor a scorer's failure on the reply (`score_error`)",
+        row is not None and "[key]" in row.get("score_error", "") and SECRET not in str(row),
+        row,
+    )
+finally:
+    shutil.rmtree(scratch, ignore_errors=True)
 
 sys.exit(summary())

@@ -520,9 +520,18 @@ def contested(dataset_id: str, tier: str = "gold") -> dict[str, Any] | None:
     }
 
 
+def made_by_words(kind: str, made_by: str) -> str:
+    """What a generator's labels are called (RFC-044 D): a dataset's are "known by construction (made by X)", a rule's
+    "made by X"."""
+    return f"known by construction (made by {made_by})" if kind == "dataset" else f"made by {made_by}"
+
+
 def source_line(source: dict[str, Any]) -> str:
-    """A source in words: "person · owner", "model · <run>", "rule · <capture>", "dataset · <provider> <column>"."""
+    """A source in words: "person · owner", "model · <run>", "rule · <capture>", "dataset · <provider> <column>"; a
+    set a generator made says so ("dataset · known by construction (made by <script @ commit>)")."""
     kind = source.get("kind", "?")
+    if source.get("made_by"):
+        return f"{kind} · {made_by_words(kind, str(source['made_by']))}"
     who = (
         source.get("by")
         or source.get("run_id")

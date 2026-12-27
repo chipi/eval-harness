@@ -38,7 +38,7 @@ PURPOSES = ("run", "repeat", "pair", "retime")
 PURPOSE_LABEL = {"run": "", "repeat": "repeats", "pair": "pair"}
 #: Run fields that the record of a scored run did not hold before step 4 (what a folder meant, when the pass
 #: started, the prompt versions it sent, the settings its rows share): facts of the pass, never a score's to unset.
-RUN_ONLY = ("purpose", "machine", "of", "started_at", "prompt_versions", "call")
+RUN_ONLY = ("purpose", "machine", "of", "as_new_arm", "started_at", "prompt_versions", "call")
 #: Of a measured run's first record, what belongs to the score it made rather than to the pass.
 SCORE_KEYS = (
     "scores",

@@ -393,6 +393,19 @@ def load_recorded_adapter(spec: str) -> tuple | None:
     return load_adapter(None, None) if path == BUNDLED else load_adapter(str(path), None)
 
 
+def _takes_third(fn: Any) -> bool:
+    """Whether `fn` takes a third positional argument, by arity: a third parameter (with or without a default) or
+    `*args`. A callable whose signature cannot be read is given two."""
+    import inspect  # noqa: PLC0415
+
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    positional = [p for p in params.values() if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+    return len(positional) >= 3 or any(p.kind is p.VAR_POSITIONAL for p in params.values())
+
+
 def score_wants_source(score: Any) -> bool:
     """Whether this adapter's `score()` takes the source text as a third argument.
 
@@ -401,14 +414,91 @@ def score_wants_source(score: Any) -> bool:
     Inspected once per run rather than guessed, so an adapter that does not want it is
     never handed an argument it cannot take.
     """
-    import inspect  # noqa: PLC0415
+    return _takes_third(score)
 
-    try:
-        params = inspect.signature(score).parameters
-    except (TypeError, ValueError):
-        return False
-    positional = [p for p in params.values() if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
-    return len(positional) >= 3 or any(p.kind is p.VAR_POSITIONAL for p in params.values())
+
+def call_wants_item(call_system: Any) -> bool:
+    """Whether this adapter's `call_system()` takes the item as a third argument (RFC-044 A): the arity test of
+    `score_wants_source`, so a two-argument adapter is called as it always was."""
+    return _takes_third(call_system)
+
+
+#: Media types by suffix: the pictures and the text kinds a project holds. `mimetypes` answers the rest; nothing it does
+#: not know is guessed to be anything but text.
+_MEDIA = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".txt": "text/plain",
+    ".json": "application/json",
+    ".md": "text/markdown",
+}
+
+
+def media_type_of(path: Path) -> str:
+    """An item file's media type, from its suffix; "text/plain" when the suffix is none or unknown."""
+    import mimetypes  # noqa: PLC0415
+
+    suffix = Path(path).suffix.lower()
+    return _MEDIA.get(suffix) or mimetypes.guess_type(f"x{suffix}")[0] or "text/plain"
+
+
+def _on_disk(path: Path, sha256: str | None = None, verified: set[str] | None = None) -> Path:
+    """The file an adapter can open. In the files store the materialized item itself. In the database's store the
+    item is a row, not a file: its bytes are copied to `.build/items/` (outside data/; the copy stays there, gitignored
+    and never released) and that is the path, so an adapter that opens its item finds it in either store. The copy is
+    known good by its size (the row's, asked of the database without reading it) and the item record's `source_sha256`,
+    hashed once for each `verified` set (a pass); the row is read, and the copy written, only when they differ."""
+    key = _store.rel(path)
+    if key is None:
+        return path
+    mine = _common.ROOT / ".build" / "items" / key
+    if verified is not None and key in verified:
+        return mine
+    good = False
+    if _store.is_file(mine):
+        if sha256:
+            good = (
+                _store.stat(mine).st_size == _store.stat(path).st_size
+                and hashlib.sha256(_store.read_bytes(mine)).hexdigest() == sha256
+            )
+        else:  # a record that names no hash: the bytes themselves
+            good = _store.read_bytes(mine) == _store.read_bytes(path)
+    if not good:
+        _store.mkdir(mine.parent, parents=True, exist_ok=True)
+        _store.write_bytes(mine, _store.read_bytes(path))
+    if verified is not None:
+        verified.add(key)
+    return mine
+
+
+def item_maker(call_system: Any, dataset_id: str, mat: Path) -> Any:
+    """`item(record) -> Item` for the dataset's items when `call_system` takes the item, else None (it gets two
+    arguments). `mat` is the dataset's materialized folder."""
+    if not call_wants_item(call_system):
+        return None
+    from evaluation_harness.adapter import Item  # noqa: PLC0415
+
+    verified: set[str] = set()  # one pass's items, each checked once
+
+    def make(record: dict[str, Any]) -> Any:
+        path = _on_disk(
+            Path(mat) / (record.get("source_path") or record["item_id"]),
+            record.get("source_sha256"),
+            verified,
+        )
+        return Item(
+            item_id=record["item_id"],
+            dataset_id=dataset_id,
+            path=path,
+            media_type=media_type_of(path),
+            fields=record.get("fields") or {},
+            tags=tuple(record.get("tags") or ()),
+        )
+
+    return make
 
 
 def _portable_id(path: Path) -> str:

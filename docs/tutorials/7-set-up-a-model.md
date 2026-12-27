@@ -139,7 +139,7 @@ server sends no bill, so its spend is unknown, not $0. A `SMOKE CHECK` lists wha
 | no answer | a call failed or came back empty | the server, the model's format, or a call limit too short |
 | long reply | past half the reply cap (with no cap, far past the arm's usual reply) | a cap too tight, or a model that rambles |
 | slow call | over half its time limit | raise `call_timeout_s`, or a smaller model |
-| determinism | the same item twice gave different outputs | expected for a hosted model; repeats will vary |
+| determinism | the same item twice gave different outputs, on a local model at temperature 0 (or with none set) | a bug worth stopping on; a hosted model, or one at a temperature above 0, gets a note ("repeats will vary") and no flag |
 
 A passed smoke makes the model **vetted**: onboarded, and shown to work on a task's own items.
 

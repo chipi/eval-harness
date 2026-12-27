@@ -745,8 +745,11 @@
     const hasText = Object.values(d.views).some(v => v && v.kind === 'text');
     const toggle = hasText ? `<label class="tick small"><input type="checkbox" id="difft" ${DIFF ? 'checked' : ''}> mark what each run <ins>adds</ins> and <del>drops</del> against the baseline (useful between near-identical outputs, noisy between independent ones)</label>` : '';
     // The item itself, what every arm read (the local inspector only); folded when it is long.
-    const src = d.source && d.source.kind !== 'none' && d.source.text
-      ? `<details class="srcbox"${d.source.text.length <= 1500 ? ' open' : ''}><summary>the ${ITEM} itself <small class="muted">${d.source.text.length.toLocaleString()} characters, what every arm read</small></summary><div class="outtext">${esc(d.source.text)}</div></details>` : '';
+    // A picture or other bytes (RFC-044 B): the picture itself where it is served (up to 10 MB), else what it is in words.
+    const bytesSrc = d.source && (d.source.kind === 'picture' || d.source.kind === 'bytes')
+      ? `<details class="srcbox" open><summary>the ${ITEM} itself <small class="muted">${esc(d.source.note || '')}, what every arm read</small></summary>${d.source.url ? `<img class="itempic" src="${esc(d.source.url)}" alt="${esc(d.source.note || 'the item')}">` : ''}</details>` : '';
+    const src = bytesSrc || (d.source && d.source.kind !== 'none' && d.source.text
+      ? `<details class="srcbox"${d.source.text.length <= 1500 ? ' open' : ''}><summary>the ${ITEM} itself <small class="muted">${d.source.text.length.toLocaleString()} characters, what every arm read</small></summary><div class="outtext">${esc(d.source.text)}</div></details>` : '');
     box.innerHTML = `<p class="eyebrow gap"><span class="num">04</span>${ITEM} · ${esc(ep)}</p>${fieldsTable(d.fields)}${src}${labs}${judged}${toggle}<div class="outgrid">${refcol}${cols}</div>`;
     const t = document.getElementById('difft');
     if (t) t.onchange = () => { DIFF = t.checked; drill(ep, arms, baseline, label, ref, tr, scores); };
@@ -826,7 +829,7 @@
     const cols = [
       [r => `<td class="sel"><input type="checkbox" class="ssel" value="${esc(r.item)}" aria-label="select ${esc(r.item)}"${picked.has(r.item) ? ' checked' : ''}></td>`, () => ''],
       [r => `<td class="item mono" title="${esc(r.item)}">${esc(r.item.length > 28 ? r.item.slice(0, 27) + '…' : r.item)}</td>`, r => r.item],
-      [r => `<td class="small start" title="${esc(r.text)}">${esc(r.text.length > 60 ? r.text.slice(0, 59) + '…' : r.text)}</td>`, r => r.text],
+      [r => `<td class="small start" title="${esc(r.text)}">${r.picture ? `<img class="sheetpic" src="${esc(r.picture)}" alt="${esc(r.text)}" loading="lazy">` : ''}${esc(r.text.length > 60 ? r.text.slice(0, 59) + '…' : r.text)}</td>`, r => r.text],
       ...(hasSignals ? [[r => `<td>${Object.entries(r.signals).map(([s, x]) => `<span class="chip sig sig-${s}" title="${esc(x)}">${signame(s)}</span>`).join(' ')}</td>`, r => Object.keys(r.signals).join(' ')]] : []),
       ...arms.flatMap(a => [
         [r => `<td class="small outc"${r.cells[a.token].full ? ` title="${esc(r.cells[a.token].full)}"` : ''}>${dash(r.cells[a.token].output)}</td>`, r => r.cells[a.token].output ?? ''],

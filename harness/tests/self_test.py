@@ -964,8 +964,36 @@ def test_example_scorer_suites_pass() -> None:
             "one decision (RFC-042 B): a goal's axis limits rule round-evidence, round-close --promote and run-promote as the goal page; --override-guard is recorded; limit baseline reads the round's baseline in a round",
         ),
         (
+            "test_dirt_read.py",
+            "a promotion refuses a dirty run only when it read a changed file (RFC-044 H, ADR-0038): `build.dirt_read` observed by an audit hook, READS declared by the adapter, a resume adds its reads, a re-score carries its parent's, a run without the field is refused as before",
+        ),
+        (
             "test_guard_reasons.py",
             "run-promote reads the limits of the arm the goal page reads (a re-score's in place of the measured arm) and refuses a run whose limits cannot be read, never taking it as within them",
+        ),
+        (
+            "test_stop_error.py",
+            "a stopped run's record keeps the whole error (type, message, an HTTP error's status and body, 4,000 characters) with the run's keys [key]; the STOPPED line stays short and names `evh run show`; a failed item keeps 4,000; a hidden dataset's release carries neither (RFC-044 F)",
+        ),
+        (
+            "test_dataset_readers.py",
+            "a dataset's `readers` (RFC-044 C): refused not-allowed before any call or write by run create (a sweep's arms, a study's trials), arm smoke and model onboard --system, a faithfulness replay, scorer judge and validate for each judge, publish; a study's sampler gets ids and scores, never text; rescore not refused; a split, create --from, --force and extend keep them and text and cannot widen them",
+        ),
+        (
+            "test_adapter_item.py",
+            "the adapter call takes the item (RFC-044 A): a `call_system(text, params, item)` (also `*args`, or a third parameter with a default) gets a read-only `Item` (id, dataset, the materialized file whose bytes are `read()`, media type, fields, tags) from run create, both of arm smoke's calls and a faithfulness replay; a two-argument adapter is called as before",
+        ),
+        (
+            "test_byte_items.py",
+            "byte items (RFC-044 B): `dataset create` sets `content: text` (an item that is not UTF-8 is refused, naming it and its first bad byte's offset) or `--content bytes`; `dataset set --content` (text refused on a bad item; recorded; not an identity change); derived datasets inherit it; a run gives an item-taking adapter the file's exact bytes, text and source text '', a two-argument adapter is refused before any call, the dry run counts bytes, scorer judge and validate refuse; a text dataset refuses a bad item at run and smoke; a dataset with no `content` replaces, warns naming the items and the run records their count",
+        ),
+        (
+            "test_picture_views.py",
+            "pictures where the items are (RFC-044 B): the local server serves a picture with its media type up to 10 MB (larger: 'picture, N MB, not shown'; other bytes 'N bytes'); the item view, sheet row, `dataset items`, the label sheet and the catalog page say 'picture, N KB, sha256 …'; a public server answers the picture route not-public and a hidden dataset shows size without hash; a local MCP server adds an image block",
+        ),
+        (
+            "test_smoke_determinism.py",
+            "arm smoke (RFC-044 G): determinism is a note, exit 0, when the deployment is hosted or the temperature is above 0; a local temperature-0 model keeps the flag and exit 6; the note reaches notes, the deployment's check and the onboarding through an arm",
         ),
         (
             "test_cost_cap_empty.py",
@@ -1058,6 +1086,14 @@ def test_example_scorer_suites_pass() -> None:
         (
             "test_label_sets.py",
             "label sets: from a run, a sheet and its import, a capture's outcomes; never edited; they follow the item; V19",
+        ),
+        (
+            "test_label_construction.py",
+            "labels known by construction: label import --kind dataset|rule --made-by, the refusals, promoted with it, shown",
+        ),
+        (
+            "test_bootstrap_silver.py",
+            "stats bootstrap --reference silver/NAME: labelled, --json names it, gold by default, the refusals, free text refused",
         ),
         (
             "test_dataset_version.py",
@@ -1299,6 +1335,14 @@ def test_example_scorer_suites_pass() -> None:
         (
             "test_repeat_dry_run.py",
             "evh run create --purpose repeat --dry-run says where the repeat is read, and what differs with its value then and now; a dry run refuses an unmaterialized dataset; --items is a subset",
+        ),
+        (
+            "test_repeat_refused.py",
+            "a repeat that is not the same measurement is refused before any call (mismatch), naming what differs; --as-new-arm runs it as an arm of its own and V8 counts it as deliberate; a same-measurement or harness-only repeat joins",
+        ),
+        (
+            "test_rescore_atomic.py",
+            "evh run rescore works out every run before it writes any: one refused run (first or last) stops all, naming every refused run; --skip-refused writes the others and exits 5; a round's re-score the same",
         ),
         (
             "test_store_matrix_shard.py",

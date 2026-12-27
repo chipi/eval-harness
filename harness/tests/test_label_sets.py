@@ -911,6 +911,7 @@ try:
         "repeat",
         "--of",
         lead,
+        "--as-new-arm",
     )
     _runstore.write_text(proj, "systems/tickets_lead1_v1.yaml", lead_yaml)
     made = sorted(set(runs_named("tickets_lead1_v1_")) - before_ids)

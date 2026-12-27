@@ -521,6 +521,7 @@ def main() -> int:
                 "ok",
             ),
             ("run-list", [], "ok"),
+            ("run-show", ["nonesuch"], "no run 'nonesuch'"),
             (
                 "run-rescore",
                 ["--dataset", "tickets_v1", "--reference", "gold/tickets_v1"],

@@ -247,6 +247,11 @@ _RUN_COMPARE = {
             "type": ["boolean", "null"],
             "description": "a build was dirty; null: git could not say",
         },
+        "dirt": {
+            "type": "object",
+            "description": "for each side whose build was dirty, which files: the ones it read, or how many it did not (RFC-044 H)",
+            "additionalProperties": _STR,
+        },
         "fingerprint": {
             "type": "object",
             "description": "what moved between the runs' fingerprints",
@@ -643,6 +648,43 @@ _DEPLOY_SHEET = {
         },
     },
 }
+_STOPPED = {
+    "type": "object",
+    "required": ["type", "message"],
+    "properties": {
+        "type": {"type": "string", "description": "the error's type"},
+        "message": {
+            "type": "string",
+            "description": "its whole message, up to 4,000 characters, the keys the run used [key]",
+        },
+        "status": {"type": "integer", "description": "an HTTP error's status, from the provider's client"},
+        "body": {"type": "string", "description": "an HTTP error's response body, up to 4,000 characters"},
+    },
+}
+#: run-show's answer.
+_RUN_SHOW = {
+    "type": "object",
+    "required": ["run_id", "state"],
+    "properties": {
+        "run_id": _STR,
+        "system_id": _STR,
+        "dataset_id": _STR,
+        "purpose": _STR,
+        "started_at": _STR,
+        "state": {
+            "type": "string",
+            "description": "finished (it has a score), or unfinished: stopped before it finished, or still running",
+        },
+        "build_ref": {"type": ["string", "null"]},
+        "scores": {"type": "integer", "description": "how many scores the run has"},
+        "stopped": {**_STOPPED, "description": "why the run stopped, when it did and said so (RFC-044 F)"},
+        "failed_items": {
+            "type": "array",
+            "description": "the items whose call raised, each with its error (up to 4,000 characters)",
+            "items": {"type": "object", "properties": {"item_id": _STR, "error": _STR}},
+        },
+    },
+}
 _RUNS = {
     "type": "object",
     "required": ["label", "labels", "count", "runs"],
@@ -679,6 +721,16 @@ _RUNS = {
                     "created_at": _NSTR,
                     "build_ref": {"type": ["string", "null"], "description": "the harness build it ran on"},
                     "dirty": {"type": ["boolean", "null"], "description": "whether that build had changes"},
+                    "dirt_read": {
+                        "type": ["array", "null"],
+                        "items": _STR,
+                        "description": "a dirty run: the changed paths it read; null when that was not recorded (a run made before 0.9.0, or one the audit hook could not observe). Absent for a run that was not dirty",
+                    },
+                    "dirt_read_count": {
+                        "type": ["integer", "null"],
+                        "description": "a public server's answer for a dirty run: how many changed files it read (null: not recorded), in place of `dirt_read`",
+                    },
+                    "dirt": {"type": "string", "description": "a dirty run: which files, in a sentence"},
                     "directory": _STR,
                     "scores": shapes.keyed("its scores by metric", _SCORES_VALUE),
                     "coverage": shapes.keyed(
@@ -852,8 +904,8 @@ _DATASET_ITEMS = {
             "additionalProperties": True,
         },
         "items": shapes.record(
-            "the item count, kind (text or json) and word statistics",
-            {"n": _INT, "kind": _STR, "words": _WORDS},
+            "the item count, kind (text, json, pictures or bytes) and word statistics (size statistics for bytes)",
+            {"n": _INT, "kind": _STR, "words": _WORDS, "bytes": _WORDS},
         ),
         "references": {
             "type": "array",
@@ -881,7 +933,19 @@ _DATASET_ITEMS = {
                 "required": ["item_id", "words", "reference"],
                 "properties": {
                     "item_id": _STR,
-                    "words": {"type": ["integer", "null"]},
+                    "words": {"type": ["integer", "null"], "description": "null for an item that is bytes"},
+                    "bytes": {
+                        "type": "integer",
+                        "description": "a byte item's size (RFC-044 B): present for a dataset whose items are bytes",
+                    },
+                    "media_type": {
+                        "type": ["string", "null"],
+                        "description": "a byte item's media type, from its suffix",
+                    },
+                    "sha256": {
+                        "type": ["string", "null"],
+                        "description": "a byte item's hash; left out of a hidden dataset's public answer",
+                    },
                     "reference": shapes.keyed("per reference id, how it reads", _STR),
                     "source_url": _STR,
                     "text": {"type": "string", "description": "the item's text, when it is here"},
@@ -997,6 +1061,9 @@ OPS = (
     Op("run-list", "read", "the runs, each with the three things that make a number mean something: its id, its build and its scores (the baselines: evh baseline list)",
        "GET", "/runs", f"{_R}:runs_list", f"{_R}:say_runs_list", output=_RUNS,
        inputs={"label": {"type": "string", "description": 'the arm label to list (default: "", the plain runs; the labels present are named in the answer)'}}),
+    Op("run-show", "read", "one run: what it ran, whether it finished, and for a run that stopped the whole error it stopped with (its type, message, and an HTTP error's status and body), and each failed item's error",
+       "GET", "/runs/{run}", f"{_R}:run_show", f"{_R}:say_run_show", output=_RUN_SHOW,
+       public_dropped="a run's error may quote the item it was sent, and the record is the project's own"),
     Op("data-list", "read", "what the project keeps under data/, in either store: the overview, one folder, or the files a name matches (UXS-004)",
        "GET", "/data", f"{_R}:data_ls", f"{_R}:say_data_ls", output=_DATA_LIST,
        inputs={
@@ -1541,6 +1608,19 @@ _RUN_COLUMNS = (
 )
 
 
+def _dirt_of(build: dict[str, Any]) -> dict[str, Any]:
+    """Which files a dirty run read (RFC-044 H): `dirt_read` the paths (null: not recorded), `dirt` the sentence. A public
+    server's answer names no path (a project's file names are its own): `dirt_read_count`, and a sentence of the count."""
+    from evaluation_harness import _reads, _visibility  # noqa: PLC0415
+
+    if build.get("dirty") is not True:
+        return {}
+    read = build.get("dirt_read")
+    if _visibility.public():
+        return {"dirt_read_count": len(read) if isinstance(read, list) else None, "dirt": _reads.says(build)}
+    return {"dirt_read": read if isinstance(read, list) else None, "dirt": _reads.says(build)}
+
+
 def runs_list(label: str | None = None) -> dict[str, Any]:
     """The runs read under `label` (the plain runs by default), each with its build and its scores; the labels present."""
     from evaluation_harness._common import BOOKKEEPING_PREFIXES, data_rel  # noqa: PLC0415
@@ -1567,6 +1647,7 @@ def runs_list(label: str | None = None) -> dict[str, Any]:
                 "created_at": m.get("created_at"),
                 "build_ref": (m.get("build") or {}).get("ref"),
                 "dirty": (m.get("build") or {}).get("dirty"),
+                **_dirt_of(m.get("build") or {}),
                 "directory": data_rel(model_runs.run_of(d)),
                 "scores": {
                     k: v for k, v in sorted(m["scores"].items()) if not k.startswith(BOOKKEEPING_PREFIXES)
@@ -1577,6 +1658,48 @@ def runs_list(label: str | None = None) -> dict[str, Any]:
             for d, m in metrics
         ],
     }
+
+
+def run_show(run: str) -> dict[str, Any]:
+    """One run's record as run.json holds it, with its state, the number of its scores and, of a stopped run, `stopped`."""
+    from evaluation_harness._common import die  # noqa: PLC0415
+    from evaluation_harness.model import runs as model_runs  # noqa: PLC0415
+
+    rec = model_runs.run(run)
+    if not rec:
+        die(f"no run {run!r} (`evh run list` names them)", "not-found")
+    scores = len(model_runs.scores_of(run))
+    out: dict[str, Any] = {
+        "run_id": run,
+        "state": "finished" if scores else "unfinished",
+        "scores": scores,
+        "build_ref": (rec.get("build") or {}).get("ref"),
+    }
+    for k in ("system_id", "dataset_id", "purpose", "started_at", "stopped", "failed_items"):
+        if rec.get(k) is not None:
+            out[k] = rec[k]
+    return out
+
+
+def say_run_show(r: dict[str, Any]) -> str:
+    """run-show's answer as text: the run's lines, then the whole error of a run that stopped and of each failed item."""
+    no_score = " (no score: stopped before it finished, or still running)"
+    lines = [
+        f"run {r['run_id']}: {r['state']}" + (f" ({r['scores']} score(s))" if r["scores"] else no_score),
+        f"  system {r.get('system_id')}  dataset {r.get('dataset_id')}  build {r.get('build_ref')}  started {r.get('started_at')}",
+    ]
+    if st := r.get("stopped"):
+        lines += [
+            "",
+            f"stopped: {st['type']}" + (f" (HTTP {st['status']})" if "status" in st else ""),
+            st["message"],
+        ]
+        if "body" in st:
+            lines += ["", "response body:", st["body"]]
+    if r.get("failed_items"):
+        lines += ["", f"{len(r['failed_items'])} failed item(s):"]
+        lines += [f"  {f['item_id']}: {f['error']}" for f in r["failed_items"]]
+    return "\n".join(lines)
 
 
 def _stopped_runs() -> list[dict[str, Any]]:
@@ -1666,7 +1789,10 @@ def say_runs_list(r: dict[str, Any]) -> str:
             for k, v in m["scores"].items()
         )
         dirty = "?" if m["dirty"] is None else "*" if m["dirty"] else " "
-        out.append(f"{m['run_id']:44} {m['dataset_id']:18} {(m['build_ref'] or '?')[:12]}{dirty} {scores}")
+        out.append(
+            f"{m['run_id']:44} {m['dataset_id']:18} {(m['build_ref'] or '?')[:12]}{dirty} {scores}"
+            + (f"  [{m['dirt']}]" if m.get("dirt") else "")
+        )
     if any(m["dirty"] for m in r["runs"]):
         out.append("\n  * = produced by a dirty tree; its build ref does not describe what ran")
     if any(m["dirty"] is None for m in r["runs"]):
@@ -1904,7 +2030,7 @@ def print_dataset_card(dataset: str, format: str = "text", creator: str | None =
 def dataset_items(dataset: str, item: str | None = None) -> dict[str, Any]:
     """A dataset's profile (data/profiles/<id>.json): its shape and a row an item; one item and its text when it is here.
     A public server's call on a `text: hidden` dataset: ids and lengths only."""
-    from evaluation_harness import _common, _exposure, _store, _visibility  # noqa: PLC0415
+    from evaluation_harness import _common, _exposure, _items, _visibility  # noqa: PLC0415
     from evaluation_harness.dataset_profile import load_profile  # noqa: PLC0415
     from evaluation_harness.model.entity import Problem  # noqa: PLC0415
 
@@ -1928,10 +2054,13 @@ def dataset_items(dataset: str, item: str | None = None) -> dict[str, Any]:
     rows = [dict(r) for r in p["rows"] if r["item_id"].startswith(item)]
     if not rows:
         raise Problem(f"no item {item!r} in {p['dataset_id']}", "not-found")
-    for r in rows:  # its text when it is here, as the printed form shows it
+    record = _items.meta(p["dataset_id"]).get("record") or {"dataset_id": p["dataset_id"]}
+    for r in (
+        rows
+    ):  # its text when it is here, as the printed form shows it; a byte item says what it is, never its bytes
         local = _common.item_path(p["dataset_id"], r["item_id"])
-        if local:
-            r["text"] = _store.read_text(local, encoding="utf-8", errors="replace")
+        if local and "bytes" not in r and not _items.is_bytes(record):
+            r["text"] = _items.text_of(local, record, r["item_id"])
     return {**p, "rows": rows, "item": item}
 
 

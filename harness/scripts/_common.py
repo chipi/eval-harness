@@ -658,7 +658,7 @@ def build_info() -> dict[str, Any]:
     ref = git("rev-parse", "HEAD")
     # The same rule as the instrument's flag: untracked run output is not code, so a
     # previous run's directory no longer marks the next run dirty. One rule, one place.
-    from evaluation_harness._fingerprint import tree_dirt  # noqa: PLC0415
+    from evaluation_harness._fingerprint import _git, tree_dirt  # noqa: PLC0415
 
     dirt = tree_dirt(project_root(), _paths()["DATA"])
     return {
@@ -666,6 +666,13 @@ def build_info() -> dict[str, Any]:
         # None when git could not say (a timeout, no repository): not False, which claims a clean tree
         "dirty": bool(dirt) if dirt is not None else None,
         "source": "git",
+        # Private to the run in progress (RFC-044 H): what was changed when it started, for `_reads.settle` to match
+        # against what the run read. Never written; `_reads.public` takes it off.
+        **(
+            {"dirt": {"top": _git(project_root(), "rev-parse", "--show-toplevel"), "lines": dirt}}
+            if dirt
+            else {}
+        ),
     }
 
 
@@ -1099,7 +1106,9 @@ EXIT_REFUSED = 1  # refused: `ERROR: <why>` on stderr, nothing done
 EXIT_USAGE = 2  # an unknown command or argument; the usage is printed
 EXIT_UNVALIDATED = 3  # a judge scorer that is not validated (--unvalidated runs it, labelled)
 EXIT_STOPPED = 4  # stopped early (the cost cap, a failing judge call): partial results kept, resumable
-EXIT_PARTLY = 5  # some of several runs failed (sweep); the others are kept
+EXIT_PARTLY = (
+    5  # some of several runs failed (sweep) or were skipped (rescore --skip-refused); the others are kept
+)
 EXIT_PROBLEMS = 6  # the command's checks ran and some failed (validate, importer-check, arm-smoke, ...)
 EXIT_NOTHING = 7  # it ran and measured nothing
 EXIT_INTERNAL = 70  # an error nothing caught, in the harness or the project's code: a traceback on stderr

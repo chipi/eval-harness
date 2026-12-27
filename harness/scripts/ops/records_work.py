@@ -321,7 +321,15 @@ _LABEL_IMPORT = {
         "n_items": {"type": "integer", "description": "the labels in it"},
         "rows": {"type": "integer", "description": "the sheet's rows (a sheet)"},
         "files": {"type": "integer", "description": "the folder's answer files (a folder)"},
-        "by": {"type": ["string", "null"], "description": "who labelled"},
+        "by": {"type": ["string", "null"], "description": "who imported it"},
+        "kind": {
+            "enum": ["person", "rule", "dataset"],
+            "description": "the set's source: a person, or a generator's rule or dataset labels",
+        },
+        "made_by": {
+            "type": "string",
+            "description": "the generator (a script and its commit), for a rule's or a dataset's labels",
+        },
     },
 }
 
@@ -346,6 +354,8 @@ OPS = (
            "dataset_id": {"type": "string", "description": "the dataset the labels are on"},
            "set": {"type": "string", "description": "the label set's name (lowercase, _ . -)"},
            "guideline": {"type": "string", "format": "path", "description": "a file: the instructions the labeller followed (its path and sha256 are recorded)", "x-file": "upload"},
+           "kind": {"type": "string", "enum": ["person", "rule", "dataset"], "default": "person", "description": "who made the labels: a person (default), or a script: `rule` (a mapping over recorded outcomes) or `dataset` (a planted defect's label, known by construction); the last two need --made-by"},
+           "made_by": {"type": "string", "description": "with --kind rule or dataset: the generator, a script and its commit (recorded as source.made_by; --by stays who imported it)"},
        }),
     Op("sheet-import", "work", "a sheet filled elsewhere, read back: labels as a label set, picks or scores as judged runs",
        "POST", "/datasets/{dataset}/sheets/import", "evaluation_harness.sheet_import:body",

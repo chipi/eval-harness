@@ -24,8 +24,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from evaluation_harness import _common, _models, _providers, _store
-from evaluation_harness._adapter import call_once, load_adapter, score_wants_source
+from evaluation_harness import _common, _items, _models, _providers, _store
+from evaluation_harness._adapter import call_once, item_maker, load_adapter, score_wants_source
 from evaluation_harness._common import DATA, EXIT_PROBLEMS, die, load_dataset, now
 from evaluation_harness._record import non_number
 
@@ -84,6 +84,32 @@ def route_of(deployment: dict[str, Any] | None) -> list[str]:
     if isinstance(routing, dict):
         routing = routing.get("only") or routing.get("order")
     return [str(x) for x in routing] if isinstance(routing, list) else []
+
+
+def hosted_by(params: dict[str, Any], deployment: dict[str, Any] | None) -> bool:
+    """Whether the arm's calls leave this machine, as the record or the params say: the deployment is the hosted
+    backend or has a provider id, or the system's provider is a bundled one whose base address is not local
+    (`_providers.keyless`: localhost, 127.x, ::1, Ollama's port). A provider with no base to read (litellm with
+    none set), a custom adapter and a deployment that says nothing are local: unknown keeps the flag."""
+    dep = deployment or {}
+    if dep.get("backend") == "hosted" or dep.get("provider_id"):
+        return True
+    if params.get("provider") not in _providers.SPECS:
+        return False
+    try:
+        base = _providers.route(params, "arm").base_url
+    except ValueError:
+        return False
+    return not _providers.keyless(base) if base else params["provider"] != "litellm"
+
+
+def variation_note(params: dict[str, Any]) -> str | None:
+    """Why item 1's two outputs may differ without a bug (the parenthesis of the determinism note), or None.
+    A temperature that is not set is not above 0: on a local model it is unknown, and unknown keeps the flag."""
+    temperature = params.get("temperature")
+    if isinstance(temperature, (int, float)) and not isinstance(temperature, bool) and temperature > 0:
+        return f"temperature {temperature:g}"
+    return "hosted deployment" if params.get("_hosted") else None
 
 
 def _llm_flags(calls: list[dict[str, Any]], params: dict[str, Any], limit: float | None) -> list[str]:
@@ -148,7 +174,7 @@ def flags_for(items: list[dict[str, Any]], calls: list[dict[str, Any]], params: 
         out.append(
             f"valid output: the scorer could not read {len(unscored)} output(s) ({unscored[0].get('score_error', '')[:80]})"
         )
-    if items and items[0].get("deterministic") is False:
+    if items and items[0].get("deterministic") is False and not variation_note(params):
         out.append("determinism: item 1 twice gave different outputs (repeats will vary)")
     if not params.get("_build_pinned", True):
         out.append(
@@ -164,6 +190,14 @@ def flags_for(items: list[dict[str, Any]], calls: list[dict[str, Any]], params: 
     if calls:
         out.extend(_llm_flags(calls, params, limit))
     return out
+
+
+def notes_for(items: list[dict[str, Any]], params: dict[str, Any]) -> list[str]:
+    """What the smoke saw that is not a flag: item 1's outputs differed where variation is expected (RFC-044 G)."""
+    why = variation_note(params)
+    if items and items[0].get("deterministic") is False and why:
+        return [f"determinism: item 1 twice gave different outputs; repeats will vary ({why})"]
+    return []
 
 
 def bill_of(res: Any) -> float | None:
@@ -261,12 +295,16 @@ def _load_arm(
         cfg = _models.resolve(cfg, DATA)
     except ValueError as exc:
         die(f"{config}: {exc}", "invalid-file")
+    from evaluation_harness import _readers  # noqa: PLC0415
+
+    _readers.refuse_reader(cfg["dataset_id"], _readers.reader_of(cfg), "a smoke test")
     _providers.check_key_file(dict(cfg.get("params") or {}), str(cfg["system_id"]))
     call_system, score, _aid, adapter_path, *_ = load_adapter(cfg.get("adapter"), config)
     ds = load_dataset(cfg["dataset_id"])
     from evaluation_harness.run import _refuse_unmaterialized  # noqa: PLC0415
 
     mat = _refuse_unmaterialized(ds["dataset_id"])
+    _items.refuse_untaken(ds, call_system)  # a bytes dataset needs an adapter that takes the item (RFC-044 B)
     from evaluation_harness import _seal  # noqa: PLC0415
 
     _seal.refuse_if_sealed(cfg["dataset_id"], "a smoke test", cfg.get("system_id"))
@@ -316,6 +354,7 @@ def _smoke_params(
         "_build_pinned": (not rec)
         or any(d.get("digest") or d.get("revision") or d.get("file_hash") for d in deployments),
         "_route": route_of(named),
+        "_hosted": hosted_by(params, named or (deployments[0] if len(deployments) == 1 else None)),
     }
     return params, rec, params_for_flags
 
@@ -385,7 +424,13 @@ class _Tally:
 
 
 def _score_reply(
-    row: dict[str, Any], res: Any, item: dict[str, Any], text: str, score: Any, ref_dir: Any
+    row: dict[str, Any],
+    res: Any,
+    item: dict[str, Any],
+    text: str,
+    score: Any,
+    ref_dir: Any,
+    secrets: list[str] | None = None,
 ) -> None:
     """Score one reply against its reference: `row` gains `scored`, and `score_error` when the scorer failed."""
     ref = None
@@ -400,7 +445,9 @@ def _score_reply(
         else:
             row["scored"] = bool(scored)
     except Exception as exc:  # noqa: BLE001
-        row.update(scored=False, score_error=f"{type(exc).__name__}: {exc}")
+        row.update(
+            scored=False, score_error=f"{type(exc).__name__}: {_providers.redact(str(exc), secrets or [])}"
+        )
 
 
 def _check_determinism(
@@ -412,6 +459,7 @@ def _check_determinism(
     call_system: Any,
     tally: _Tally,
     lines: list[str],
+    given: tuple[Any, ...] = (),
 ) -> None:
     """Call item 1 a second time, unless the arm calls once: `row` gains `deterministic` (None when not checked)."""
     from evaluation_harness import _spend  # noqa: PLC0415
@@ -423,7 +471,7 @@ def _check_determinism(
     try:
         if _spend.exhausted(params):
             raise _common.CostCapExceeded("the cap is reached: item 1 is not called twice")
-        again = call_system(text, params)
+        again = call_system(text, params, *given)
         tally.pay(again)
         row["deterministic"] = again.output == res.output
     except Exception:  # noqa: BLE001
@@ -443,24 +491,32 @@ def _smoke_item(
     tally: _Tally,
     calls: list[dict[str, Any]],
     lines: list[str],
+    item_of: Any = None,
+    reader: Any = None,
 ) -> dict[str, Any] | None:
     """One item smoked: its row (its calls added to `calls`), or None when the cost cap leaves it uncalled."""
     from evaluation_harness import _spend  # noqa: PLC0415
 
-    text = _store.read_text(
-        mat / (item.get("source_path") or item["item_id"]), encoding="utf-8", errors="replace"
+    text = (reader or _items.Reader(None)).text(
+        mat / (item.get("source_path") or item["item_id"]), item["item_id"]
     )
     row: dict[str, Any] = {"item": item["item_id"]}
+    # the row goes into the model record, a committed file: a provider may quote the key it was sent in its error
+    secrets = _providers.secret_values(params)
+    given = (item_of(item),) if item_of else ()  # the Item, for an adapter that takes it (RFC-044 A)
     if _spend.exhausted(params):  # the cap (EVAL_MAX_COST_USD, or the round's share): no further call
         return None
     t0 = time.perf_counter()
     try:
-        res = call_system(text, params)
+        res = call_system(text, params, *given)
         wall = time.perf_counter() - t0
     except _common.CostCapExceeded:  # the provider layer's own count reached the cap
         return None
     except Exception as exc:  # noqa: BLE001  (a smoke reports a failure, it does not stop on it)
-        row.update(s=round(time.perf_counter() - t0, 2), error=f"{type(exc).__name__}: {exc}")
+        row.update(
+            s=round(time.perf_counter() - t0, 2),
+            error=f"{type(exc).__name__}: {_providers.redact(str(exc), secrets)}",
+        )
         if found := artifact_of(getattr(exc, "meta", None)):  # what the failed call left to open
             row["artifact"] = found
         return row
@@ -471,14 +527,14 @@ def _smoke_item(
     row["cost_usd"] = getattr(res, "cost_usd", None)
     if found := artifact_of(getattr(res, "meta", None)):
         row["artifact"] = found
-    _score_reply(row, res, item, text, score, ref_dir)
+    _score_reply(row, res, item, text, score, ref_dir, secrets)
     item_calls = calls_of(res, wall)
     calls += item_calls
     row["calls"] = item_calls
     facts = {k: v for k, v in (getattr(res, "meta", None) or {}).items() if k in ML_FACTS}
     row["facts"] = facts
     if n == 0:
-        _check_determinism(row, res, text, params, once, call_system, tally, lines)
+        _check_determinism(row, res, text, params, once, call_system, tally, lines, given)
     return row
 
 
@@ -568,6 +624,11 @@ def smoke(
     price without `allow_unpriced`. `say_smoke` prints it; `smoke_status` exits 6 when it flags something.
     """
     cfg, config, call_system, score, _aid, adapter_path, ds, mat = _load_arm(system, dataset, goal, round_)
+    reader = _items.Reader(
+        ds
+    )  # the items it will read: UTF-8 if the dataset is text, said if it is not and says nothing
+    reader.scan(ds["items"][:items], mat)
+    reader.warn()
     _reserve_round_share(cfg, _aid, allow_unpriced)
     params, rec, params_for_flags = _smoke_params(cfg, config, adapter_path)
 
@@ -580,6 +641,7 @@ def smoke(
     calls: list[dict[str, Any]] = []
     tally = _Tally()
     capped = None
+    item_of = item_maker(call_system, ds["dataset_id"], mat)
     for n, item in enumerate(ds["items"][:items]):
         row = _smoke_item(
             n,
@@ -593,6 +655,8 @@ def smoke(
             tally=tally,
             calls=calls,
             lines=lines,
+            item_of=item_of,
+            reader=reader,
         )
         if row is None:
             capped = item["item_id"]
@@ -607,6 +671,7 @@ def smoke(
     if capped:
         _cap_lines(lines, flags, capped, params, len(smoked))
     status = "pass" if not flags else "check"
+    notes = notes_for(smoked, params_for_flags)
     spent, billed = tally.spent, tally.billed
     basis = "none" if spent <= 0 else "bill" if billed >= spent else "price" if billed <= 0 else "mixed"
     cost = {
@@ -617,6 +682,7 @@ def smoke(
     }
     lines.append("SMOKE PASS" if not flags else "SMOKE CHECK")
     lines.extend(f"  - {f}" for f in flags)
+    lines.extend(f"  note: {n}" for n in notes)
     acc = _accepted_rows(accepted, rec, cfg)
     lines.extend(f"  accepted: {a['flag']} ({a['why']})" for a in acc)
     if rec is not None and not no_record:
@@ -632,6 +698,7 @@ def smoke(
                 "calls": calls,
                 "projection": proj,
                 "settings": shown,
+                **({"notes": notes} if notes else {}),
                 **cost,
             },
         }
@@ -645,6 +712,7 @@ def smoke(
     return {
         "status": status,
         "flags": flags,
+        "notes": notes,
         **cost,
         "projection": proj,
         "items": smoked,

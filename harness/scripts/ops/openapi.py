@@ -853,6 +853,7 @@ def _sheet_schema() -> dict[str, Any]:
         {
             "item": _STR,
             "text": _STR,
+            "picture": _STR_OR_NULL,  # the url that serves a picture item (RFC-044 B), else null
             "fields": _map({}, "the dataset's field names"),
             "cells": _map(cell, "arm ids"),
             "labels": texts,

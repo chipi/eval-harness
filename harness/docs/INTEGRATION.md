@@ -61,15 +61,85 @@ def call_system(text: str, params: dict) -> Result:
 [Tutorial 9](../../docs/tutorials/9-custom-adapter.md) writes one end to end, offline, and runs the loop through it
 (`make -C harness guide-check` runs it).
 
+**The item, when you want it** (RFC-044 A). Give `call_system` a third parameter and the harness passes the item the call is
+for, an `Item` (`from evaluation_harness.adapter import Item, Result`):
+
+```python
+def call_system(text: str, params: dict, item: Item) -> Result:
+    data = item.read()                      # the item's bytes, whatever its kind
+    ...
+```
+
+| `Item` | |
+| --- | --- |
+| `item_id`, `dataset_id` | the item and the dataset the run is on |
+| `path` | the materialized file (not the source it came from), a real file in either store |
+| `media_type` | from the suffix: `image/png`, `image/jpeg`, `image/webp`, `image/gif`, `text/plain`, `application/json`, `text/markdown`; `text/plain` for a suffix it does not know |
+| `fields` | the item's fields, a read-only mapping (it never shapes the item's identity, ADR-0003) |
+| `tags` | the item's tags, a tuple |
+| `read()` | the file's bytes |
+
+Which call gets it is decided by arity, as `score()` gets `source_text`: a third positional parameter (with or without a
+default) or `*args` is passed the item; a callable whose signature cannot be read, and an adapter of two parameters, are called
+as always with `(text, params)`. Every call the harness makes passes it: `evh run create` (and so a sweep's arms, a study's trials
+and confirmations, and the API's and MCP's jobs), both calls of `evh arm smoke` (the item, and item 1 again for the determinism
+check) and a faithfulness replay. `score()` and `score_run()` are unchanged.
+
+**Items that are not text: pictures** (RFC-044 B). A dataset made with `evh dataset create D --source-dir pics --content bytes`
+has items the harness never decodes. Its adapter must take the item: a two-argument `call_system` is refused before any call
+(`not-allowed`: "D's items are bytes: its adapter must take the item"). The `text` it is given, and `score`'s `source_text`, are
+`""`; the item is `item.read()` (the file's exact bytes) and `item.media_type` (`image/png`, `image/jpeg`, ...). The adapter
+decides what to do with them: the bundled adapter's providers do not send pictures in 0.9, so a picture goes to a model through
+your own `call_system`:
+
+```python
+import base64
+
+def call_system(text, params, item):
+    data = base64.b64encode(item.read()).decode()
+    url = f"data:{item.media_type};base64,{data}"
+    ...   # an OpenAI-shaped message: {"type": "image_url", "image_url": {"url": url}}
+```
+
+A dataset of text (`content: text`, the default from 0.9.0) gives `call_system` the item's text as before, now decoded
+strictly: an item that is not valid UTF-8 is refused (`invalid-file`, naming the item and the offset of its first bad byte), at
+`dataset create` and before a run's first call, not read with the replacement character. A dataset made before 0.9.0 has no
+`content`; it keeps the replacement and each run and reader says which items it replaced (a run records the count as
+`items_replaced`). `evh dataset set D --content text|bytes` settles it. The harness does not judge a bytes dataset
+(`evh scorer judge`, `evh scorer validate`: `not-allowed`).
+
+"Read-only" is a promise the harness checks, not a lock: `fields` and the `Item` refuse assignment, but `path` is a file you
+could open for writing. Nothing stops that, and `evh check` (V4) re-hashes every materialized item and fails on one that changed.
+In the database store the harness copies the item's bytes to `.build/items/` and gives you that path, so a file you change there is
+never read back as the item (the copy is checked against the item's `source_sha256` and written again when it differs). The copies stay
+there: the folder is gitignored and never released, and a hidden dataset's items are copied there too, in clear, on the machine that ran.
+
 A call that failed (the provider could not be reached, a transport error) is reported by raising:
 let the exception out of `call_system`, or wrap it keeping its text: `raise RuntimeError(f"provider call failed: {exc}")
 from exc`. `Result` has no error field, and a returned output, `Result(output="call failed")` included, is scored as the
 model's answer, so `evh stats pair` and every mean would count a transport failure as a decision the model made. What the
-run does with a raised exception depends on its type name and message: one the harness reads as transient (a 429 or
-5xx status, a timeout, a connection error) is retried (`EVAL_MAX_RETRIES`), and if it still fails the run stops there,
-so `--resume` calls the item again later; any other makes a failed item, listed in `failed_items` and scored as an
-empty answer (or by the adapter's `score_failure`), and the run goes on, unless most of the items called have failed,
-which stops it as an adapter or configuration error.
+run does with a raised exception depends on its type name and message: one the harness reads as transient (a
+429, 500, 502, 503 or 504 status, a timeout, a connection error; a 501 or a 400 is not) is retried (`EVAL_MAX_RETRIES`),
+and if it still fails the run stops there, so `--resume` calls the item again later; any other makes a failed item, listed
+in `failed_items` and scored as an empty answer (or by the adapter's `score_failure`), and the run goes on, unless most of
+the items called have failed, which stops it as an adapter or configuration error.
+
+What a stop records: the STOPPED line gives the error's first sentence and ends "(the whole error: evh run show RUN)". The
+run's `run.json` gains `stopped`: `type` and `message` of the error that stopped it, and, when it is an HTTP error from the
+bundled provider layer (or was raised from one), its `status` and its response `body`, each kept to 4,000 characters; a
+failed item's `error` in `failed_items` keeps 4,000 too (it kept 300 before 0.9.0). An error a provider quotes the request
+in (a content filter, a gateway's 400) can hold an item's text, so a release of a dataset marked `text: hidden` keeps only
+the type and status of `stopped` and the mark in place of each `error`. Before either is written, every credential value the
+run used (the values of the system's `key_file`, or of `EVH_KEY_FILE`, and the key the provider reads from the environment)
+is replaced by `[key]`, at any length; the one exception is a key file's other variables (a port, a flag), which are left alone under 8 characters so a one-digit setting does not blank every digit of an error. A project adapter that reads its own key from somewhere else
+is not known to the harness: keep it out of what the adapter raises.
+
+**A dataset can say which systems may be called on it** (RFC-044 C): `readers: [a_v1, b_*]` on its record, set with `evh dataset
+set D --readers a_v1,b_*`. The harness refuses any other system (and any judge not named `judge:<scorer_id>/<judge_id>`) before
+your `call_system` runs. That is a rule about *which system*, by name: the harness cannot know where an adapter sends an item (a
+local model, a hosted one, a pipeline that calls one), so **your adapter's own check stays**: if an item must never leave the
+machine, `call_system` must refuse to send it, whatever the dataset's readers say. `readers` names who may call, never a
+property such as "local", and it does not say who may see the dataset (`text: hidden` and the seal do).
 
 That is the integration. Everything else — freezing the dataset, hashing it,
 recording which build ran, timing the call, aggregating, refusing bad
@@ -238,6 +308,20 @@ so a rebuilt cache is a new scorer and `evh run rescore` writes it beside the ol
 that leaves the project and a value that is not a list are refused (`invalid-file`). An adapter that declares nothing keeps the
 hash of its file alone: the harness cannot see a file the code reads, so one left undeclared can change under the same scorer.
 
+**What splits an arm, and how to keep an edit from splitting it.** The adapter's fingerprint is the whole adapter file, by what
+its code does (comments and docstrings are left out: a reworded comment changes nothing): `score()` is in it, so its code is part of
+what a number means (RFC-001). Any edit to the file's code therefore gives the runs after it another adapter hash, and a
+`--purpose repeat --of RUN` made after it is refused as not the same measurement (`evh run create` names "adapter code hash …
+then, … now"; `--as-new-arm` runs it as an arm of its own). Code that neither shapes a request nor scores (a report, a plot, a
+helper for your own use) belongs in a module beside the adapter, outside the adapter file, where an edit does not split an arm.
+A rule applied at scoring is the scorer, and splits the arm, as it should.
+A change to what reaches the model is named as such when `fingerprint(params)` declares it. Beside the model's identity it may
+return `prompt_sha256` and `system_prompt_sha256` (a hash of the prompt text and of the system prompt the adapter sends), and
+`temperature`, `reasoning`, `reasoning_effort` and `max_tokens`: the harness records these as the run's settings, under
+`settings.declared`, so a changed prompt moves the settings' hash and a repeat's refusal says `settings.declared.prompt_sha256
+<then> then, <now> now`, instead of naming only an adapter hash. Any other key the hook returns is kept as the deployment's
+(`deployment.declared`), and moves the deployment's hash.
+
 **A metric of the whole run**, which no mean of per-item scores can be (precision and recall over the pairs a
 grouping makes, a calibration error, a coverage of distinct answers): define `score_run(items)` beside `score()`.
 It is called once, after every item is scored, with each item's `item_id`, `output`, `reference` (or None) and
@@ -341,7 +425,7 @@ decides where its calls go. A judge with its own `key_file` uses that file's key
 credentials (`<VAR>`), so you can run judges on separate budgets or the same one
 ([RUNBOOK §12](RUNBOOK.md#12-re-measure-with-a-validated-judge)).
 
-A judge's `min_interval_s` (seconds between the starts of its calls) and `max_attempts` (1 = a 429 or 5xx is not retried and stops the pass) pace a rate-limited plan; they are in no identity hash and are not sent to the provider.
+A judge's `min_interval_s` (seconds between the starts of its calls) and `max_attempts` (1 = a 429, 500, 502, 503 or 504 is not retried and stops the pass) pace a rate-limited plan; they are in no identity hash and are not sent to the provider.
 
 ---
 
@@ -401,6 +485,29 @@ re-authoring what you have.
 | a catalog and an inspector | pages over your runs, and a local server that tests any arms against a baseline and shows outputs beside references; every view is also an `evh` command |
 | labels and references | what is right for an item and who said it (a person, a model, a rule), in sets that follow an item by its bytes; a reference set is only ever labels promoted on purpose, with a reason |
 | production, evaluated | what your system did, kept as a capture; its decisions scored as an arm against labels; the rows where it was wrong picked for the next version of a dataset you govern ([tutorial 6](../../docs/tutorials/6-datasets-from-production.md)); the deploy sheet says what production must match to run what you promoted |
+
+### What a promotion reads: your own files, and `READS`
+
+A run records `build.dirty`, what the tree's history says of it, and `build.dirt_read`, the changed files among the ones the run read.
+A promotion of a dirty run is refused only when `dirt_read` is not empty (RFC-044 H, [ADR-0038](../../docs/adr/ADR-0038-a-promotion-refuses-only-dirt-a-run-read.md)):
+a reporting script beside your adapter that the run never opened can be edited, or added, without costing you `--allow-dirty`
+(the run says "dirty: 1 file it did not read"). The harness watches the run's own process: every file it opens, imports or
+executes, and the program and arguments of every process it starts. A modified config your adapter opens, a module it imports, or a
+script it runs is read, and the promotion names it.
+
+**The limit: a child process's own reads are not seen.** If `call_system` runs another program (a compiler, a model server, a
+shell script) and that program reads a project file that is not in its command line, the harness cannot know. Declare it in the
+adapter, paths from the project's root; a directory counts every changed file under it:
+
+```python
+READS = ["tools/prompts/", "config/judge.yaml"]
+```
+
+An adapter that declares nothing, and runs a program that reads a changed file by a path it was not given, is promoted as a
+run that read nothing changed. A path is matched loosely against the command's arguments (the word, the part after `=`), which
+catches most programs that take their input as a path. An argument that is the project itself (`.`, its own path) is not matched: it names no file, and read as a directory it would put every changed file down as read. A subdirectory (`tools`) still counts for every changed file under it; declare in `READS` what a program reads in the project's top folder. When the harness could not observe a run at all, or the run predates
+the field, the run records that and a dirty one is refused as before; `--allow-dirty` stays for the rest. Code that neither
+shapes a request nor scores belongs in its own files, where editing it leaves your arm and your promotion alone.
 
 ---
 
@@ -519,7 +626,7 @@ a team sharing one project.
 `evh mcp serve` serves the project's reads to an agent over MCP (the official SDK): one tool for each read
 operation, named by the operation's id, `<domain>-<verb>` (`goal-list`, `dataset-show`,
 `comparison-show`, `dataset-leaderboard`, `stats-pair`, `stats-family`, `stats-rank-stability`, `run-compare`, `check`, `data-list`,
-`search`, ...; the tool list names them all). There are 73 on your machine, 61 on a public server: the 71 reads,
+`search`, ...; the tool list names them all). There are 74 on your machine, 61 on a public server: the 72 reads,
 and on your machine the agent sampler's `study-ask` and `study-tell`, the only tools that write the
 study (`study-tell` runs a study's next trial and spends); a public server never has them. A call is answered in the
 server's own process, from the same operation the command and the API are made from, so the agent sees the same numbers
@@ -573,7 +680,7 @@ annotated read-only, and a call to either is refused as an unknown tool. On a `-
 
 `--allowed-host` is required beyond the loopback (the server checks the Host against DNS
 rebinding); `--public` leaves out the tools that answer with an item's text, an output or a label, or read the project's files
-(the `comparison-items`, `sheet-show`, `check`, `data-list`, `data-show` tools and the like: 10 of the 71 reads), and the
+(the `comparison-items`, `sheet-show`, `check`, `data-list`, `data-show` tools and the like: 11 of the 72 reads), and the
 inputs that would (`group` and `group_match` of `comparison-crosstab`, `item` of `dataset-items`, `items` of
 `label-show`), `svg` of `view-chart`, and the ones that set how long a test runs (`permutations`, `draws`); `--rate`
 (per caller), `--rate-total` (everyone together), `--concurrent` and `--timeout` bound the load, and a

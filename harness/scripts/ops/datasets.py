@@ -999,8 +999,18 @@ def say_dataset(r: dict[str, Any]) -> str:
         lines.append(f"  {rec['description']}")
     if rec.get("fieldset"):
         lines.append(f"  fieldset     {rec['fieldset']}")
+    lines.append(
+        f"  content      {rec['content']}"
+        if rec.get("content")
+        else f"  content      not said (made before 0.9.0: read as text, with the replacement character; "
+        f"evh dataset set {r['dataset']} --content text|bytes settles it)"
+    )
     if rec.get("sealed"):
         lines.append(f"  sealed       held out at {rec['sealed'].get('at', '?')}")
+    from evaluation_harness.model.datasets import readers_line  # noqa: PLC0415
+
+    if shown := readers_line(r["dataset"]):
+        lines.append(f"  readers      {shown}")
     p = r["lineage"]["parent"]
     if p:
         lines.append(
@@ -1221,6 +1231,10 @@ def say_reference(r: dict[str, Any]) -> str:
         lines.append(f"  label set    {r['label_set']}")
     if src:
         lines.append(f"  from         {src.get('kind')}" + (f", {src['by']}" if src.get("by") else ""))
+        if src.get("made_by"):
+            from evaluation_harness._label_sets import made_by_words  # noqa: PLC0415
+
+            lines[-1] += f"; {made_by_words(str(src.get('kind')), str(src['made_by']))}"
     for k in ("reason", "caveat", "promoted_by", "created_at", "source"):
         if rec.get(k):
             lines.append(f"  {k.replace('_', ' '):<12} {rec[k]}")

@@ -303,7 +303,19 @@ try:
     r = evh("run", "create", "--system", "drift_v1", "--dataset", DS, "--repeat", "2")
     d1 = run_ids("drift_v1")[0]
     system("drift_v1", n=30)
-    r = evh("run", "create", "--system", "drift_v1", "--dataset", DS, "--purpose", "repeat", "--of", d1)
+    r = evh(
+        "run",
+        "create",
+        "--system",
+        "drift_v1",
+        "--dataset",
+        DS,
+        "--purpose",
+        "repeat",
+        "--of",
+        d1,
+        "--as-new-arm",
+    )
     lines = [ln for ln in out(r).splitlines() if ln.strip()]
     changed = next((x for x in run_ids("drift_v1") if x not in (d1, run_ids("drift_v1")[1])), "")
     check(
@@ -428,7 +440,18 @@ try:
         "lab-a", "run", "create", "--system", "decl_v1", "--dataset", DS, "--purpose", "repeat", "--of", g1
     )
     other_ref = evh_on(
-        "lab-b", "run", "create", "--system", "decl_v1", "--dataset", DS, "--purpose", "repeat", "--of", g1
+        "lab-b",
+        "run",
+        "create",
+        "--system",
+        "decl_v1",
+        "--dataset",
+        DS,
+        "--purpose",
+        "repeat",
+        "--of",
+        g1,
+        "--as-new-arm",
     )
     g_same = next((x for x in run_ids("decl_v1") if x != g1), "")
     g_other = next((x for x in run_ids("decl_v1") if x not in (g1, g_same)), "")
@@ -508,9 +531,33 @@ try:
     evh("run", "create", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", c1)
     c2 = next(x for x in run_ids("chain_v1") if x not in (x0, c1))
     system("chain_v1", n=30)
-    evh("run", "create", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", x0)
+    evh(
+        "run",
+        "create",
+        "--system",
+        "chain_v1",
+        "--dataset",
+        DS,
+        "--purpose",
+        "repeat",
+        "--of",
+        x0,
+        "--as-new-arm",
+    )
     d0 = next(x for x in run_ids("chain_v1") if x not in (x0, c1, c2))
-    evh("run", "create", "--system", "chain_v1", "--dataset", DS, "--purpose", "repeat", "--of", d0)
+    evh(
+        "run",
+        "create",
+        "--system",
+        "chain_v1",
+        "--dataset",
+        DS,
+        "--purpose",
+        "repeat",
+        "--of",
+        d0,
+        "--as-new-arm",
+    )
     e0 = next(x for x in run_ids("chain_v1") if x not in (x0, c1, c2, d0))
     arms = arms_of("chain_v1")
     check(
@@ -530,13 +577,8 @@ try:
         why and "is itself read under repeats" in why[0] and "settings" in why[0],
         why,
     )
-    # d0 and e0 are two measurements of chain_v1 under `repeats` (neither joins an arm): what validate fails, as it
-    # failed any two runs of one arm; the project allows them, and the checks below are about the other arms
-    _runstore.write_text(
-        proj,
-        "validate.json",
-        json.dumps({"committed": ["runs", "repeats"], "duplicate_ok": [[DS, "chain_v1"]]}),
-    )
+    # d0 and e0 are two measurements of chain_v1 under `repeats` (neither joins an arm), each run --as-new-arm: validate
+    # counts them as deliberate arms, so the project needs no `duplicate_ok` for them (RFC-044 I)
     system("gone_v1")
     evh("run", "create", "--system", "gone_v1", "--dataset", DS)
     (z0,) = run_ids("gone_v1")

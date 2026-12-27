@@ -244,9 +244,10 @@ def _probe_by_arm(
     from evaluation_harness.arm_smoke import say_smoke  # noqa: PLC0415
 
     text = say_smoke(result)
-    probe = {"smoke_text": text}
+    notes = result.get("notes") or []
+    probe = {"smoke_text": text, "notes": notes}
     flags = result["flags"]
-    report = {"via_arm": system, "smoke": (text + "\n")[-4000:]}
+    report = {"via_arm": system, "smoke": (text + "\n")[-4000:], **({"notes": notes} if notes else {})}
     where = "via " + system
     deployments = rec.setdefault("deployments", [])
     dep = _models.deployment_of(rec, deployment) if deployment else None

@@ -78,7 +78,7 @@ def _download_once(url: str) -> Path:
 
 def _download(url: str) -> Path:
     """The URL's bytes in a temporary file inside the cache directory. A transient failure
-    (429, 5xx, a timeout, a dropped connection) is retried as the harness retries a provider
+    (429, 500, 502, 503, 504, a timeout, a dropped connection) is retried as the harness retries a provider
     (_retry.py: EVAL_MAX_RETRIES, EVAL_RETRY_MAX_DELAY); a 404 or 403 is not."""
     _store.mkdir(ITEM_CACHE, parents=True, exist_ok=True)
     try:

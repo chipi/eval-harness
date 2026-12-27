@@ -24,9 +24,13 @@ from pathlib import Path as _Path
 if not __package__:  # run as a file (a checkout's python scripts/x.py, or an installed copy by path)
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
+import copy
 import random
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Callable
 
 # The hosted providers, shared with the judges: one way to call them, read their keys and cost
@@ -38,6 +42,34 @@ from evaluation_harness._label_sets import answers  # adapters import it from he
 
 # An adapter that calls its model itself reads its system's key file through this (`key_file`, else EVH_KEY_FILE).
 from evaluation_harness._providers import credentials  # noqa: F401  adapters import it from here
+
+
+@dataclass(frozen=True)
+class Item:
+    """The item `call_system(text, params, item)` was called for (RFC-044 A); a two-argument `call_system` is not given it.
+
+    `path` is the materialized file, never the source, and `read()` its bytes. Nothing here is a lock: the item's files
+    and fields are read-only because the harness re-hashes the materialized items (`evh check`, V4) and an item an
+    adapter changed fails it."""
+
+    item_id: str
+    dataset_id: str
+    path: Path
+    media_type: str  # from the suffix: "text/plain", "image/jpeg", ...
+    # read-only, whatever mapping it was made from; never the item's identity (ADR-0003)
+    fields: Mapping[str, Any]
+    tags: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        # a copy all the way down: a nested value an adapter changes is not the one the harness holds
+        object.__setattr__(self, "fields", MappingProxyType(copy.deepcopy(dict(self.fields))))
+        object.__setattr__(self, "tags", tuple(self.tags))
+
+    def read(self) -> bytes:
+        """The item's bytes, as materialized."""
+        from evaluation_harness import _store  # noqa: PLC0415
+
+        return _store.read_bytes(self.path)
 
 
 @dataclass

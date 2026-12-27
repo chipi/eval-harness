@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from evaluation_harness import _common, _events, _ids, _store, stats
+from evaluation_harness import _common, _events, _ids, _items, _store, stats
 from evaluation_harness.model import runs as _model_runs
 from evaluation_harness.model.entity import Problem
 from evaluation_harness.model.studies import (
@@ -548,9 +548,49 @@ def _runs_of(dataset: str, cid: str) -> list[str]:
 # ── samplers ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
+def withheld(goal: str, sid: str) -> str | None:
+    """Why the sampler is shown no text: the study's validation dataset names its readers (RFC-044 C), and a sampler is
+    not a system that may be called on it. None: its text is shown."""
+    from evaluation_harness import _seal  # noqa: PLC0415
+    from evaluation_harness.model import datasets as _datasets  # noqa: PLC0415
+
+    dataset = str(spec(goal, sid)["dataset"])
+    own = _seal.record_of(dataset)
+    names, origins, missing = _datasets.lineage_readers({**own, "dataset_id": dataset})
+    never = "the sampler is shown its items' ids and scores, never their text"
+    if missing and _datasets.readers_of(own) is None:
+        return f"{dataset} is made from {', '.join(missing)}, which is not in this project: {never}"
+    if names is None:
+        return None
+    where = [o for o in origins if o != dataset]
+    return (
+        f"{dataset} may be read only by {', '.join(names)}"
+        + (f" (readers it has from {', '.join(where)})" if where else "")
+        + f": {never}"
+    )
+
+
+def why_withheld(state_: dict[str, Any]) -> dict[str, Any]:
+    """The log's line of why a sampler was shown no text, when it was not."""
+    return {"text_withheld": state_["text_withheld"]} if state_.get("text_withheld") else {}
+
+
+def shown_of(goal: str, sid: str, state_: dict[str, Any]) -> list[dict[str, Any]]:
+    """The items a sampler's state shows, as the log records them: each one's id and content hash (the dataset's own, so
+    it is recorded even where the sampler is not sent it)."""
+    from evaluation_harness._common import load_dataset  # noqa: PLC0415
+
+    items = {it["item_id"]: it for it in load_dataset(spec(goal, sid)["dataset"]).get("items") or []}
+    return [
+        {"item_id": x["item_id"], "sha256": (items.get(x["item_id"]) or {}).get("source_sha256")}
+        for x in state_["weakest_items"]
+    ]
+
+
 def weakest(goal: str, sid: str, best_cid: str, n: int) -> list[dict[str, Any]]:
     """The best so far's n weakest validation items on the measure: each one's id, score, text and content hash,
-    what a sampler is shown so it can see where the arm fails (and what a confirmation then leaves out)."""
+    what a sampler is shown so it can see where the arm fails (and what a confirmation then leaves out). On a dataset
+    that names its readers: id and score only."""
     from evaluation_harness import _runs  # noqa: PLC0415
     from evaluation_harness._common import MATERIALIZED, load_dataset  # noqa: PLC0415
 
@@ -568,13 +608,18 @@ def weakest(goal: str, sid: str, best_cid: str, n: int) -> list[dict[str, Any]]:
             v = row.get(metric)
             if isinstance(v, (int, float)):
                 scores.setdefault(row["item_id"], []).append(float(v))
-    items = {it["item_id"]: it for it in load_dataset(s["dataset"]).get("items") or []}
+    record = load_dataset(s["dataset"])
+    items = {it["item_id"]: it for it in record.get("items") or []}
     ranked = sorted(((sum(v) / len(v), i) for i, v in scores.items() if i in items), reverse=lower)[:n]
     out = []
+    keep_text = withheld(goal, sid) is None
     for score, iid in ranked:
         it = items[iid]
+        if not keep_text:
+            out.append({"item_id": iid, metric: score})
+            continue
         path = MATERIALIZED / s["dataset"] / (it.get("source_path") or iid)
-        text = _store.read_text(path, encoding="utf-8", errors="replace") if _store.is_file(path) else ""
+        text = _items.text_of(path, record, iid) if _store.is_file(path) else ""
         out.append({"item_id": iid, "sha256": it.get("source_sha256"), metric: score, "text": text[:4000]})
     return out
 
@@ -585,8 +630,10 @@ def sampler_state(goal: str, sid: str) -> dict[str, Any]:
     s, st = spec(goal, sid), state(goal, sid)
     best_cid = (st["best"] or {}).get("system_id") or st["baseline"]
     _p, best_cfg = system_of(best_cid)
+    why = withheld(goal, sid)
     return {
         "weakest_items": weakest(goal, sid, best_cid, int(s.get("show_items", 5))),
+        **({"text_withheld": why} if why else {}),
         "study": f"{goal}/{sid}",
         "measure": s.get("measure"),
         "baseline": st["baseline"],
@@ -886,9 +933,9 @@ def run_loop(goal: str, sid: str, sampler: Any) -> str:
             proposal = grid_next(goal, sid)
         else:
             seen = sampler_state(goal, sid)
-            shown = [{"item_id": x["item_id"], "sha256": x.get("sha256")} for x in seen["weakest_items"]]
+            shown = shown_of(goal, sid, seen)
             # Recorded before it is shown: a sampler that then stops, or a trial cut off, has seen the items all the same.
-            append(goal, sid, {"event": "shown", "k": k, "shown": shown})
+            append(goal, sid, {"event": "shown", "k": k, "shown": shown, **why_withheld(seen)})
             proposal = sampler.ask(seen)
         if proposal is None:
             return "the space is exhausted" if sampler == "grid" else "the sampler stopped"

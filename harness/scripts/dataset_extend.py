@@ -9,7 +9,8 @@ DATASET:ITEM when two datasets hold that id), whatever its target. Each picked i
 was picked (its sha256 is checked), and V2 records where every added item came from (`extended_from`: V1, and per
 item its dataset, capture and note), with the lineage dataset-create --from records. The picks used leave the
 waiting list. V2 keeps V1's field set, tags and selection-only mark (a picked item keeps its fields only when its dataset has the same
-field set), and its text is hidden when V1's or any picked item's is. Nothing is promoted: an item's labels follow
+field set), and its text is hidden when V1's or any picked item's is. Its `readers` are those V1 and every dataset a pick
+comes from admit (RFC-044 C); with none in common it is refused. Nothing is promoted: an item's labels follow
 it by its sha256; promote the ones you choose (evh reference promote).
 """
 
@@ -17,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness import _events, _store
+from evaluation_harness import _events, _items, _store
 from evaluation_harness._common import (
     DATASETS,
     SOURCES,
@@ -114,6 +115,38 @@ def _add_picked(
     return added, hidden
 
 
+def _readers_of_extension(
+    dataset_id: str, v1: dict[str, Any], chosen: list[dict[str, Any]]
+) -> list[str] | None:
+    """Who may read the next version (RFC-044 C): those V1 and every dataset a pick comes from admit; refused, before
+    anything is copied, when no one is. Items come into a dataset only with the readers they had."""
+    readers = _datasets.meet(
+        _datasets.effective_readers(v1),
+        *(_datasets.effective_readers(load_dataset(p["from"])) for p in chosen),
+    )
+    if readers is not None and not readers:
+        die(
+            f"{dataset_id}: {v1['dataset_id']} and the datasets the picks come from may be read by no system in "
+            "common: the extension's readers would be none",
+            "not-allowed",
+        )
+    return readers
+
+
+def _content_of_extension(
+    dataset_id: str, v1: dict[str, Any], chosen: list[dict[str, Any]], items: list[dict], src: Any
+) -> str | None:
+    """What the next version's items are (RFC-044 B): bytes when V1 or any dataset a pick comes from is; else V1's, which
+    `_write` takes from its lineage. A text version is refused an added item that is not UTF-8 (a pick from a dataset
+    made before 0.9.0 may hold one)."""
+    kinds = {_items.content_of(v1), *(_items.content_of(load_dataset(p["from"])) for p in chosen)}
+    if _items.BYTES in kinds:
+        return _items.BYTES
+    if _items.content_of(v1) == _items.TEXT:
+        _items.Reader({"content": _items.TEXT, "dataset_id": dataset_id}).scan(items, src)
+    return None
+
+
 def body(
     *,
     dataset: str,
@@ -131,13 +164,20 @@ def body(
     if _store.exists(src) and any(_store.iterdir(src)):
         die(f"{src} exists and is not empty", "would-overwrite")
     chosen = _chosen_picks(dataset, picks, pick)
+    readers = _readers_of_extension(dataset_id, v1, chosen)
     v1_items = {it["item_id"]: it for it in v1.get("items") or []}
+    # `src` is empty or absent (checked above): this command's own. A refusal past here leaves nothing behind.
     _store.mkdir(src, parents=True, exist_ok=True)
-    items = _copy_v1(v1, dataset, src)
-    added, hidden = _add_picked(v1, dataset, chosen, v1_items, src, items)
-    if not added:
-        die("no item to add: every chosen pick is already in V1", "not-enough")
-    lineage = _lineage(dataset, dataset_id, items)
+    try:
+        items = _copy_v1(v1, dataset, src)
+        added, hidden = _add_picked(v1, dataset, chosen, v1_items, src, items)
+        if not added:
+            die("no item to add: every chosen pick is already in V1", "not-enough")
+        lineage = _lineage(dataset, dataset_id, items)
+        content = _content_of_extension(dataset_id, v1, chosen, items, src)
+    except SystemExit:
+        _store.rmtree(src, ignore_errors=True)
+        raise
     _write(
         out,
         dataset_id,
@@ -151,10 +191,12 @@ def body(
             "extended_from": {"dataset": dataset, "picks": added},
             **({"tags": v1["tags"]} if v1.get("tags") else {}),
             **({"text": "hidden"} if hidden else {}),
+            **({"readers": readers} if readers is not None else {}),
             **({"use": "selection"} if _datasets.selection_only(dataset) else {}),
         },
         licence=v1.get("licence"),
         source=v1.get("source") or {},
+        content=content,
     )
     append([{"action": "used", "item": a["item_id"], "from": a["from"], "into": dataset_id} for a in added])
     return {

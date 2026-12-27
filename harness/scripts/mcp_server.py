@@ -276,6 +276,34 @@ def _answer(types, envelope: dict | None, text: str):
     return types.CallToolResult(content=[types.TextContent(text=text)], structured_content=envelope)
 
 
+def _add_pictures(types, res, envelope: dict | None, arguments: dict) -> None:
+    """An image content block for each picture a local `dataset-items --item` answer is about (RFC-044 B): its bytes, base64,
+    with the media type its suffix gives, up to 10 MB in all; a larger picture, and any other byte item, is only in the text
+    block's description. A public server never has one: it has no item input."""
+    import base64  # noqa: PLC0415
+
+    from evaluation_harness import _items, _store  # noqa: PLC0415
+    from evaluation_harness._adapter import media_type_of  # noqa: PLC0415
+    from evaluation_harness._common import item_path  # noqa: PLC0415
+
+    dataset = arguments.get("dataset")
+    rows = ((envelope or {}).get("result") or {}).get("rows") or []
+    if not arguments.get("item") or not isinstance(dataset, str):
+        return
+    total = 0
+    for r in rows:
+        if (
+            _items.picture_of(dataset, r["item_id"]) is None
+            or (path := item_path(dataset, r["item_id"])) is None
+        ):
+            continue
+        total += _items.item_size(path)
+        if total > _items.MAX_PICTURE:
+            break
+        data = base64.b64encode(_store.read_bytes(path)).decode("ascii")
+        res.content.append(types.ImageContent(type="image", data=data, mime_type=media_type_of(path)))
+
+
 def use_project(project: Path) -> None:
     """Make this process the project's: its working directory, EVAL_HOME, the paired tests' cache and its .env, as a command
     run in the project had them. A relative path the caller set is made absolute from where the caller stands first."""
@@ -682,6 +710,8 @@ async def _call_tool(calls: _Calls, ctx, params):
         except ValueError:
             envelope = None
     res = _answer(types, envelope, out)
+    if not calls.public and name == "dataset-items":
+        _add_pictures(types, res, envelope, arguments)
     if calls.public and name in calls.ops:
         calls.remember(answer_key, res)
     return res

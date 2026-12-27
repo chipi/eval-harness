@@ -47,6 +47,7 @@ HERE = Path(__file__).resolve().parent
 from evaluation_harness import (  # noqa: E402
     _artifact,
     _common,
+    _items,
     _label_sets,
     _outputs,
     _picks,
@@ -1102,7 +1103,12 @@ class HarnessAdapter:
         )
         f = self._materialized(dataset) / rel if rel else None
         if f and _store.is_file(f):
-            return {"kind": "text", "text": _store.read_text(f, encoding="utf-8", errors="replace")}
+            if _items.is_bytes(
+                ds
+            ):  # a picture is served, not decoded (RFC-044 B): its words, size and hash here
+                sha = next((it.get("source_sha256") for it in ds["items"] if it["item_id"] == item), None)
+                return _items.byte_view(f, dataset, item, sha)
+            return {"kind": "text", "text": _items.text_of(f, ds, item)}
         return {
             "kind": "none",
             "note": f"Not on this machine: evh dataset materialize {dataset}",

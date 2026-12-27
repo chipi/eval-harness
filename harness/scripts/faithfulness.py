@@ -25,6 +25,7 @@ from evaluation_harness import (
     _events,
     _faith,
     _outputs,
+    _providers,
     _replay,
 )
 from evaluation_harness._common import (
@@ -151,6 +152,10 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
         cfg = _models.resolve(cfg, DATA)
     except ValueError as exc:
         die(f"{config}: {exc}", "invalid-file")
+    from evaluation_harness import _readers  # noqa: PLC0415
+
+    # before the replay unpacks any commit or the dry run plans: who may read the dataset (RFC-044 C)
+    _readers.refuse_reader(cfg["dataset_id"], _readers.reader_of(cfg), "a faithfulness replay")
     if not _replay.is_replay(cfg):
         die(f"{system} is not a replay system (it has no replay:)", "invalid-file")
     call_system, score, adapter_id, adapter_path, warmup, _hook = load_adapter(cfg.get("adapter"), config)
@@ -196,7 +201,8 @@ def _faithfulness(*, system: str, dataset: str, production: str, dry_run: bool) 
                 once=True,
             )
     except (_run.SystematicFailure, _run.ServerUnreachable) as exc:
-        die(f"the replay stopped: {exc}; nothing was recorded", "failed")
+        said = _providers.redact(str(exc), _providers.secret_values(dict(call_cfg.get("params") or {})))
+        die(f"the replay stopped: {said}; nothing was recorded", "failed")
     finally:
         shutil.rmtree(live, ignore_errors=True)
     if result["capped_at"]:

@@ -22,7 +22,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from evaluation_harness import _outputs, _store
+from evaluation_harness import _items, _outputs, _store
 from evaluation_harness._common import die, item_path, load_dataset
 from evaluation_harness._label_sets import labels_for, sets, text_of
 from evaluation_harness._runs import runs_on
@@ -80,7 +80,12 @@ def view(dataset_id: str, item_id: str, limit: int | None = VIEW) -> str:
     p = item_path(dataset_id, item_id)
     if p is None:
         return ""
-    text = _store.read_text(p, encoding="utf-8", errors="replace")
+    got = _items.meta(dataset_id)
+    if _items.is_bytes(
+        got.get("record")
+    ):  # a picture or other bytes: said in words, as a cell of a CSV can hold no picture
+        return _items.described(p, _items.item_size(p), (got.get("sha") or {}).get(item_id))
+    text = _items.text_of(p, got.get("record") or {"dataset_id": dataset_id}, item_id)
     if p.suffix == ".json":
         try:
             text = json.dumps(json.loads(text), ensure_ascii=False)
