@@ -28,6 +28,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # tests/: _runstore
 import _runstore  # noqa: E402
 
 try:
+    import asyncio
+
     import anyio
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
@@ -161,7 +163,7 @@ try:
                 [r.content[0].text[:80] for r in results],
             )
 
-    anyio.run(session)
+    asyncio.run(session())
     lines = [json.loads(ln) for ln in seen.read_text(encoding="utf-8").splitlines()] if seen.is_file() else []
     starts = [x for x in lines if x["kind"] == "start"]
     calls = [x for x in lines if x["kind"] == "request"]
@@ -285,7 +287,7 @@ try:
                 again.content[0].text[:80],
             )
 
-    anyio.run(total)
+    asyncio.run(total())
     told = [json.loads(ln) for ln in seen.read_text(encoding="utf-8").splitlines() if ln.strip()]
     mine = [
         x for x in told if x.get("kind") == "request" and x.get("tool") == "dataset-items" and "exit" in x
@@ -457,7 +459,9 @@ async def slow_body() -> int:
     return statuses[0] if statuses and not gate.open else -1
 
 
-check("a request whose body stalls is cut at the deadline: 408, its slot freed", anyio.run(slow_body) == 408)
+check(
+    "a request whose body stalls is cut at the deadline: 408, its slot freed", asyncio.run(slow_body()) == 408
+)
 check(
     "an IPv4-mapped IPv6 caller is counted by its IPv4, not a /64 shared with every other",
     caller_key("::ffff:203.0.113.7") == "203.0.113.7" != caller_key("::ffff:203.0.113.8"),
@@ -468,7 +472,7 @@ check(
     "a public server offers fewer tools than a local one, and none of the agent sampler's",
     set(tools_for(True)) < set(tools_for(False)) and not {"study-ask", "study-tell"} & set(tools_for(True)),
 )
-got = anyio.run(held_open)
+got = asyncio.run(held_open())
 check(
     f"a caller has at most {Gate.OPEN_PER_CALLER} requests open: the next is 429, another caller's is served",
     sorted(st for ip, st in got if ip == "198.51.100.1") == [200] * Gate.OPEN_PER_CALLER + [429]

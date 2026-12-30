@@ -23,7 +23,8 @@ from evaluation_harness import _format  # noqa: E402
 from evaluation_harness._check import check, summary  # noqa: E402
 
 try:
-    import anyio
+    import asyncio
+
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
 except ImportError as exc:  # the package depends on mcp; a checkout's venv may predate it
@@ -106,7 +107,7 @@ async def session():
 
 
 try:
-    anyio.run(session)
+    asyncio.run(session())
     lines = [ln for ln in starts.read_text(encoding="utf-8").splitlines() if ln.strip()]
     check(
         "no process was started for a read: the server's interpreter is the only one that ran",

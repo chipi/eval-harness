@@ -29,7 +29,8 @@ from evaluation_harness._version import __version__  # noqa: E402
 from evaluation_harness.mcp_server import AGENT_TOOLS  # noqa: E402
 
 try:
-    import anyio
+    import asyncio
+
     from mcp.client.session import ClientSession
     from mcp.client.streamable_http import streamable_http_client
 except ImportError as exc:
@@ -81,7 +82,7 @@ for label, flags, public in CASES:
                 break
             except OSError:
                 time.sleep(0.2)
-        names = anyio.run(listed, base)
+        names = asyncio.run(listed(base))
         counts[label] = len(names)
         try:
             health = json.loads(body)

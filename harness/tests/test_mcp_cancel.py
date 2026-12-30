@@ -22,6 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluation_harness._check import check, summary  # noqa: E402
 
 try:
+    import asyncio
+
     import anyio
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
@@ -111,11 +113,11 @@ def fresh() -> None:
 
 
 try:
-    anyio.run(session, 1, [], "one slot")
+    asyncio.run(session(1, [], "one slot"))
     fresh()
-    anyio.run(session, 2, [], "two slots")
+    asyncio.run(session(2, [], "two slots"))
     fresh()
-    anyio.run(session, 1, ["--timeout", "1"], "timeout")
+    asyncio.run(session(1, ["--timeout", "1"], "timeout"))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 sys.exit(summary())

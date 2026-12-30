@@ -33,7 +33,8 @@ from evaluation_harness.cli import COMMANDS  # noqa: E402
 from evaluation_harness.mcp_server import AGENT_TOOLS, NOT_TOOLS, tools_for  # noqa: E402
 
 try:
-    import anyio
+    import asyncio
+
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
 except ImportError as exc:  # the package depends on mcp; a checkout's venv may predate it
@@ -489,7 +490,7 @@ try:
                 )
             await _refusal_checks(s, ids)
 
-    anyio.run(session)
+    asyncio.run(session())
 
     async def public_session():
         params = StdioServerParameters(
@@ -563,7 +564,7 @@ try:
                 res.content[0].text[:300],
             )
 
-    anyio.run(public_session)
+    asyncio.run(public_session())
     from evaluation_harness._cmdline import public_error
 
     tb = "Traceback (most recent call last):\n  File \"/srv/evals/releases/abc/pkg/x.py\", line 1\nKeyError: 'x'"
