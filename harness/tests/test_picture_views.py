@@ -337,7 +337,8 @@ try:
     )
 
     # ── a local MCP server: an image content block ───────────────────────────────────────────────────────────────
-    import anyio
+    import asyncio
+
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
@@ -351,7 +352,7 @@ try:
             await s.initialize()
             return await s.call_tool("dataset-items", {"dataset": "pics_v1", "item": item})
 
-    res = anyio.run(ask, [], "a")
+    res = asyncio.run(ask([], "a"))
     images = [c for c in res.content if c.type == "image"]
     texts = [c for c in res.content if c.type == "text"]
     check(
@@ -364,19 +365,19 @@ try:
         and "image/png" in texts[0].text,
         [c.type for c in res.content],
     )
-    res = anyio.run(ask, [], "big")
+    res = asyncio.run(ask([], "big"))
     check(
         "... a picture over 10 MB: no image block",
         not res.is_error and not [c for c in res.content if c.type == "image"],
         [c.type for c in res.content],
     )
-    res = anyio.run(ask, [], "c")
+    res = asyncio.run(ask([], "c"))
     check(
         "... a file that is not a picture: no image block",
         not res.is_error and not [c for c in res.content if c.type == "image"],
         [c.type for c in res.content],
     )
-    res = anyio.run(ask, ["--public"], "a")
+    res = asyncio.run(ask(["--public"], "a"))
     check(
         "a public MCP server: no image block (and the item input is refused, as for text)",
         not [c for c in res.content if c.type == "image"],

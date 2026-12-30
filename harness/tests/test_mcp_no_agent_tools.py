@@ -30,7 +30,8 @@ from evaluation_harness._check import check, store_under_test, summary  # noqa: 
 from evaluation_harness.mcp_server import AGENT_TOOLS, tools_for  # noqa: E402
 
 try:
-    import anyio
+    import asyncio
+
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
     from mcp.client.streamable_http import streamable_http_client
@@ -122,7 +123,7 @@ async def stdio() -> None:
         await check_session("stdio", (rd, wr))
 
 
-anyio.run(stdio)
+asyncio.run(stdio())
 
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
@@ -156,7 +157,7 @@ try:
         async with streamable_http_client(base + "/mcp") as streams:
             await check_session("http", streams)
 
-    anyio.run(http)
+    asyncio.run(http())
 finally:
     srv.terminate()
     try:

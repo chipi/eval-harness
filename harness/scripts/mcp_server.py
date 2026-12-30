@@ -964,7 +964,8 @@ def main(argv: list[str] | None = None) -> int:
 
 def serve_stdio(server) -> int:
     """The stdio transport, until the client closes it."""
-    import anyio  # noqa: PLC0415
+    import asyncio  # noqa: PLC0415
+
     from mcp.server.stdio import stdio_server  # noqa: PLC0415
 
     async def serve() -> None:
@@ -976,7 +977,7 @@ def serve_stdio(server) -> int:
             with contextlib.redirect_stdout(sys.stderr):
                 await server.run(read, write, server.create_initialization_options())
 
-    anyio.run(serve)
+    asyncio.run(serve())
     return 0
 
 
