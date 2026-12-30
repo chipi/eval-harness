@@ -16,6 +16,27 @@ Every change follows [CONTRIBUTING.md](CONTRIBUTING.md): the workflow, which gat
 - **`docs/wip/` holds notes and the session handover, never instructions.** No briefs, checklists or rules there; a
   rule goes in CONTRIBUTING.md, this file, or an ADR.
 
+## Models on the owner's gateway
+
+The owner's gateway serves Alibaba twins of some `eval-*` aliases at no cost to the owner (a token plan; owner,
+2026-12-30). A **new** system that calls the gateway uses the twin where there is one:
+
+| Instead of | Use |
+|---|---|
+| `eval-deepseek-pro` | `ali-deepseek-v4-pro` |
+| `eval-deepseek-41flash` | `ali-deepseek-v41-flash` |
+| `eval-qwen-37max` | `ali-qwen37-max` |
+| `eval-qwen-37plus` | `ali-qwen37-plus` |
+| `eval-qwen-flash` | `ali-qwen38-flash` |
+
+- **An existing system keeps its alias.** The provider that serves a run is part of what it measures (RFC-042 G): a
+  system moved to a twin starts a new arm, apart from its results. Move one only on the owner's ask, as a new system.
+- **A system that pins a provider on purpose keeps it.**
+- **The cost cap does not bound a twin:** it costs $0, so `EVAL_MAX_COST_USD` never stops a run. Bound it by its items
+  and its calls.
+- **A public doc or example names the `eval-*` alias,** whose model `examples/litellm.config.yaml` declares: the
+  `ali-*` aliases exist only on the owner's gateway.
+
 ## Observability: dev and prod
 
 Dev and prod observability are kept apart (the contract: agentic-ai-homelab `docs/recipes/o11y-dev.md`).
