@@ -378,6 +378,24 @@ try:
         and calls() == before + 6,
         (out(r)[-600:], calls() - before),
     )
+    check(
+        "sweep: with an arm that ran, a failed one is followed by 'The rest still ran'",
+        "The rest still ran" in out(r),
+        out(r)[-400:],
+    )
+    before = calls()
+    r = evh("run", "sweep", "--systems", "d_v1", "--dataset", "tk_v1")
+    check(
+        "sweep: a lone refused arm has no rest, and the command does not say the rest still ran",
+        r.returncode != 0 and "d_v1 is not one" in out(r) and "The rest still ran" not in out(r) and calls() == before,
+        out(r)[-500:],
+    )
+    r = evh("run", "sweep", "--systems", "d_v1", "c_v1", "--dataset", "tk_v1")
+    check(
+        "sweep: every arm refused: there is no rest either",
+        r.returncode != 0 and "c_v1 is not one" in out(r) and "The rest still ran" not in out(r),
+        out(r)[-500:],
+    )
     before = calls()
 
     # ── route 2: arm smoke, and model onboard --system ───────────────────────────────────────────────────────────

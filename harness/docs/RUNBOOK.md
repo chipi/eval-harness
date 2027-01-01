@@ -2572,7 +2572,7 @@ Every command, `make` target and `evh` subcommand, for scripts and CI that branc
 | `2` | a usage error: an unknown command or argument (the usage is printed) | `evh`, every command's argument parser |
 | `3` | the judge scorer is not validated; `--unvalidated` runs it labelled as such | `evh scorer judge` |
 | `4` | stopped early: the cost cap, or a judge call that kept failing; the partial results are kept and the same command resumes | `evh run create`, `evh scorer judge` |
-| `5` | some of several runs failed; the others are kept | `evh run sweep` |
+| `5` | some of several runs failed; the others are kept (`evh run sweep` says "The rest still ran" only when an arm did) | `evh run sweep` |
 | `6` | the command's checks ran and some failed; the output lists them | `evh check`, `evh self-test`, `evh check --env`, `evh capture check-importer`, `evh arm smoke`, `evh model onboard`, `evh system deploy-sheet --capture`, `evh label mutants`, `evh heldout check` |
 | `7` | it ran and measured nothing | `evh run create`, `evh scorer judge`, `evh dataset leaderboard --goal` (a goal whose measure no run records) |
 | `70` | an error nothing caught: a traceback on stderr, from the harness or the project's own code (an adapter, a scorer) | `evh` |
