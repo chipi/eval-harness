@@ -1135,7 +1135,7 @@ REFUSALS = {
     "not-enough": "too little to work on: too few items, arms or outputs",
     "nothing-measured": "the thing named is there and nothing it reads was measured (exit 7)",
     "not-public": "the text asked for is not shown on a public server or for a hidden dataset",
-    "not-allowed": "a rule refuses it: a dirty build, a closed round, a bind beyond this machine",
+    "not-allowed": "a rule refuses it: a run that read a changed file, a closed round, a bind beyond this machine",
     "not-configured": "a key, a cost cap, a build ref, an endpoint or the project's store is not set",
     "failed": "something outside the command failed: an importer, a server, a hook, the warm-up",
     "missing-dependency": "a package or a part of the installation is missing",
