@@ -206,6 +206,12 @@ try:
         ok and "duplicate_ok" not in (_runstore.read_text(proj, "validate.json") or ""),
         line,
     )
+    board = out(evh("dataset", "leaderboard", DS))
+    check(
+        "D: the leaderboard does not warn of ambiguous runs for --as-new-arm runs, which V8 does not fail",
+        "claim system_id" not in board,
+        [ln for ln in board.splitlines() if "claim system_id" in ln],
+    )
     check(
         "D: --help names --as-new-arm",
         "--as-new-arm" in evh("run", "create", "--help").stdout,
@@ -293,6 +299,25 @@ try:
         "I: `as_new_arm` on a run that is not a repeat of another does not exempt it: V8 still fails",
         not ok,
         line,
+    )
+    board = out(evh("dataset", "leaderboard", DS))
+    check(
+        "I: the leaderboard warns of the two plain runs of dup_v1",
+        "claim system_id 'dup_v1'" in board,
+        board[-400:],
+    )
+    _runstore.write_text(
+        proj,
+        "validate.json",
+        json.dumps({"committed": ["runs", "repeats"], "duplicate_ok": [[DS, "dup_v1"]]}),
+    )
+    _store.close()
+    board = out(evh("dataset", "leaderboard", DS))
+    ok, line = v8()
+    check(
+        "I: with the pair in duplicate_ok, V8 passes and the leaderboard no longer says `evh check` fails it",
+        ok and "claim system_id 'dup_v1'" not in board,
+        (line, [ln for ln in board.splitlines() if "claim system_id" in ln]),
     )
 finally:
     _store.close()

@@ -1489,7 +1489,7 @@ What it holds *your* project to is yours to declare, in `data/validate.json` (al
 `committed` is the arm label prefixes (`runs`, `pair`, `repeats`, `adjudicated`, `judged-<scorer>`, etc.) your reports cite, each with its `floors`; every other arm with a score git tracks is checked too, so one re-allowed in `.gitignore` is never
 skipped. `floors` makes deleting cited runs fail. `scorer_sources` lets V10 check that derived
 runs carry the current scorer's hash; each has `arms` (the label prefix its runs are under), `glob`, `path`, `module` (from project root), and `callable`. `duplicate_ok`
-names the (dataset, system) pairs allowed to repeat. `systems` adds globs (from the project root)
+names the (dataset, system) pairs allowed to repeat; the leaderboard's "runs claim system_id" warning skips them, and skips runs recorded `as_new_arm`, as V8 does. `systems` adds globs (from the project root)
 of systems kept outside `data/systems`, so every check of systems (V1's schema, V5, V18, V20) sees them.
 
 The duplicate-score check catches a specific and nasty failure: two
