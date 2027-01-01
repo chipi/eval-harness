@@ -178,9 +178,9 @@ def body(
     # is a number with no meaning. Refused rather than computed.
     if len(gold) >= 4 and len(labels) > len(gold) / 2:
         die(
-            f"bootstrap-test is for classification: {ref_id} ({dataset_id}'s {tier}) has {len(labels)} distinct "
+            f"stats bootstrap is for classification: {ref_id} ({dataset_id}'s {tier}) has {len(labels)} distinct "
             f"labels over {len(gold)} items, so it reads as free text, not labels. For a per-item "
-            "score, pair-test and family-test are the exact tests.",
+            "score, `evh stats pair` and `evh stats family` are the exact tests.",
             "not-allowed",
         )
     preds = _over_repeats(dataset_id)
@@ -191,7 +191,8 @@ def body(
             die(
                 f"no prediction of {arm} parses: every item of {dataset_id} is <unparsed>, so a score over them measures "
                 "nothing. A custom adapter reads its outputs into labels with TASK.parse_label (INTEGRATION, "
-                "'Classification'); without it the runs' _meta.predicted must hold the label.",
+                "'A classification metric needs the label of each output'); without it the runs' _meta.predicted "
+                "must hold the label.",
                 "not-allowed",
             )
 

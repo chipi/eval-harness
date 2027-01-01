@@ -75,7 +75,7 @@ def call_system(text: str, params: dict, item: Item) -> Result:
 | `item_id`, `dataset_id` | the item and the dataset the run is on |
 | `path` | the materialized file (not the source it came from), a real file in either store |
 | `media_type` | from the suffix: `image/png`, `image/jpeg`, `image/webp`, `image/gif`, `text/plain`, `application/json`, `text/markdown`; `text/plain` for a suffix it does not know |
-| `fields` | the item's fields, a read-only mapping (it never shapes the item's identity, ADR-0003) |
+| `fields` | a deep copy of the item's fields, a read-only mapping: a nested value you change is not the one the harness holds (it never shapes the item's identity, ADR-0003) |
 | `tags` | the item's tags, a tuple |
 | `read()` | the file's bytes |
 
@@ -141,7 +141,7 @@ is not known to the harness, and a key the harness does not know is not redacted
 `api_key_env`, or a secret param) and it is, otherwise keep it out of what the adapter raises.
 
 **A dataset can say which systems may be called on it** (RFC-044 C): `readers: [a_v1, b_*]` on its record, set with `evh dataset
-set D --readers a_v1,b_*`. The harness refuses any other system (and any judge not named `judge:<scorer_id>/<judge_id>`) before
+set D --readers a_v1,b_*`; `--readers open` clears it, and `--readers ""` and `--readers none` are refused, so an unset shell variable cannot open a dataset. The harness refuses any other system (and any judge not named `judge:<scorer_id>/<judge_id>`) before
 your `call_system` runs. That is a rule about *which system*, by name: the harness cannot know where an adapter sends an item (a
 local model, a hosted one, a pipeline that calls one), so **your adapter's own check stays**: if an item must never leave the
 machine, `call_system` must refuse to send it, whatever the dataset's readers say. `readers` names who may call, never a
@@ -488,7 +488,7 @@ re-authoring what you have.
 | provenance | every run records which build produced it |
 | noise floor | `--repeat 3` reports the arm's own spread, so you stop promoting jitter |
 | cost and speed | per item and totalled, alongside quality |
-| refusals | cross-dataset comparisons, dirty-tree promotions and unreasoned baselines are blocked, not warned about |
+| refusals | cross-dataset comparisons, promotions of a run that read a changed file and unreasoned baselines are blocked, not warned about |
 | integrity | `evh check` fails CI on a tree that has drifted |
 | re-measurement | stored outputs scored again for a new reference or scorer at $0, or by validated LLM judges, without re-running an arm |
 | goals | what each evaluation is for, named by each run (`evh run create --goal`) and checked by `evh check` |
@@ -719,7 +719,8 @@ pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.9
 evh init --store files                        # folders, config.yaml, .gitignore, AGENTS.md for an agent, an example judge prompt
 export EVAL_MAX_COST_USD=2                    # a run stops when it has spent this; with none, no cap
 
-cp some/real/items/* data/sources/            # your data
+cp some/real/items/* data/sources/            # your data: text, and valid UTF-8 (another file is refused; pictures and
+                                              # other bytes need `--content bytes` and an adapter that takes the item)
 evh dataset create pilot_v1 --limit 10
 evh dataset materialize pilot_v1
 evh dataset profile pilot_v1              # what is inside, for its catalog page

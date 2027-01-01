@@ -73,7 +73,7 @@ it would leave a new dataset as the only fix): every reader of it (`evh run crea
 number as `items_replaced` in its metrics. Settle it, once, with `evh dataset set D --content text` (refused while an item is not
 UTF-8: the refusal names it) or `evh dataset set D --content bytes` (the items are not text: the adapter must take the item,
 `call_system(text, params, item)`, or a run is refused before any call). It is not a new version, and no run measured on the
-dataset changes. To find the datasets that need it: `evh dataset show D` says "content: not said" for each. A dataset whose items
+dataset changes. To find the datasets that need it: `evh dataset show D` prints `content      not said (made before 0.9.0: …)` for each. A dataset whose items
 are all valid UTF-8 warns about nothing and only needs `--content text` to say so.
 
 **The judge's item file, for a hand-made dataset with no `source_path`, is `<item_id>`** (RFC-044 B): `evh scorer judge` and `validate`
@@ -140,9 +140,9 @@ read its pointer. Look in:
   already print `0.9.0` and take the old names. Try the old name: `catalog-serve --help` (after `evh`) exits 0 on those and on 0.8.x,
   and 2 on 0.9.0 (`evh catalog serve --help` exits 0 on both, as the old build reads `serve` as an argument).
 
-The first five items, the tenth and the last four before "No action needed" can stop a run that worked before; the fourth and
-fifth, the four after them and the last two can move a result (a run read in one place before is read in another, or a round's
-verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
+Counting the items below, items 1 to 6, 9, 11, 12, 13, 15 and 16 can stop a run that worked before; items 7 to 10, 12 and
+14 can move a result (a run read in one place before is read in another, or a round's verdict reads another baseline). Item
+17 changes what a public server shows. This section lists what moves a result or stops a run; the rest is in the release notes.
 
 - **Every command is `evh <domain> <verb>`, and the 0.8.3 names are gone** ([RFC-043](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-043-commands-by-domain.md)).
   A script, a Makefile or a doc that calls an old name stops (exit 2), and the refusal names the new command (`validate`: use `evh check`) or option (`--dataset-id`:

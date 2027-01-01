@@ -45,7 +45,7 @@ T = TypeVar("T")
 #: The most the kept values may weigh, in per-item scores (a dict slot, a float and its key: ~72 bytes measured, 1.39
 #: million scores of this repository's 266 arms are ~100 MB of a 162 MB process). A catalog that does not fit gets no
 #: speed from it, LRU being the worst policy for a view that reads every arm in turn, and is still answered right;
-#: `EVH_VIEW_CACHE_VALUES` sets it for a process with less room (the public inspector's 384 MB container).
+#: `EVH_VIEW_CACHE_VALUES` sets it for a process with less room (the public inspector's 768 MB container keeps the default).
 BUDGET = int(os.environ.get("EVH_VIEW_CACHE_VALUES", "2000000"))
 #: Off for a process that asks it (tests that compare a view with and without the cache; EVH_VIEW_CACHE=0).
 ON = os.environ.get("EVH_VIEW_CACHE", "1") != "0"

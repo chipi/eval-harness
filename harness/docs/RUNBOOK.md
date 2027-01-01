@@ -613,7 +613,7 @@ evh reference promote my_v1 --labels best_v1 --tier silver \
 Promoted as **silver**: a model's answers, consistent rather than correct, enough to rank
 arms against each other; not a claim about truth. `evh label from-run` calls nothing, and the set names
 the run, system, fingerprint and build it came from. It refuses a run from a dirty tree or of an
-unknown build (as `evh run promote` does), an unfinished or derived run, and an empty output or one that
+unknown build (`label from-run` refuses every dirty run; `evh run promote` refuses one only when it read a changed file), an unfinished or derived run, and an empty output or one that
 stopped at `max_tokens` (raise `max_tokens` in a new system_id; `--allow-cut-off` for outputs that end
 at the cap by design). The reference records which set it was promoted from, by whom, when and why.
 Commit both before the next run: an uncommitted reference makes every later run dirty.
@@ -785,7 +785,7 @@ The last line is per item: `per item, on overlap_f1: 3 runs, the same score on 3
 that score nearly every item the same are one observation, not three: count items, never item-runs. `evh stats pair` does: an arm's repeats are averaged per item,
 and its `repeats` line (JSON `repeats`) names each arm's runs and how many items they agree on.
 
-`--repeat N` is refused (`would-overwrite`) when the system already has a measured run on the dataset (a previous repeat set counts too). To measure the arm's noise, repeat the run it has: `evh run create --system S --dataset D --purpose repeat --of <run_id>` once per repeat (the refusal names the system's latest run), or delete it first with `evh data delete runs/<run_id>`. A repeat run as that run was run (the same data, deployment, settings and adapter in the two fingerprints; a later build of the harness does not matter, and is named) joins that run's arm, which is then read as one measurement over all its runs. `evh run create` says before its first call, and in its last line, whether the repeat joins, and what differs when it does not: that run is read under `repeats`, as another measurement. `--purpose repeat` with no `--of` is refused (`bad-argument`; `--scratch` excepted), and so is an `--of` that names another system's or dataset's run (`mismatch`). Not refused: `--resume`, `--scratch`, `--labels`, another `--purpose`, a pair listed in validate.json `duplicate_ok`.
+`--repeat N` is refused (`would-overwrite`) when the system already has a measured run on the dataset (a previous repeat set counts too). To measure the arm's noise, repeat the run it has: `evh run create --system S --dataset D --purpose repeat --of <run_id>` once per repeat (the refusal names the system's latest run), or delete it first with `evh data delete runs/<run_id>`. A repeat run as that run was run (the same data, deployment, settings and adapter in the two fingerprints; a later build of the harness does not matter, and is named) joins that run's arm, which is then read as one measurement over all its runs. `evh run create` says before its first call, and in its last line, whether the repeat joins. When something differs it is refused (`mismatch`) before any call, naming what differs; `--as-new-arm` runs it as an arm of its own under `repeats`. A repeat served by another model or provider than the run it repeats is the one case that runs and is read under `repeats`. `--purpose repeat` with no `--of` is refused (`bad-argument`; `--scratch` excepted), and so is an `--of` that names another system's or dataset's run (`mismatch`). Not refused: `--resume`, `--scratch`, `--labels`, another `--purpose`, a pair listed in validate.json `duplicate_ok`.
 
 When the command spent anything it prints the total over every run it wrote, so nobody adds
 up `total_cost_usd` by hand across repeats (§4 says where the number comes from). The basis is one of: "(the provider's bill)", "(the system's price table: tokens x usd_per_mtok_in / usd_per_mtok_out, the provider sent no bill)", "$x the provider's bill, $y…", or the adapter's own figure:
@@ -1175,7 +1175,7 @@ Three things worth knowing:
   by this version of the harness.
 
 Exit codes: `0` complete, `4` stopped early by the cost cap with usable partial
-results, `7` nothing was measured at all, `75` a server could not be reached (run the same
+results, `7` nothing was measured at all, `75` a server could not be reached, or a provider kept answering with a transient error past every retry (run the same
 command again; it resumes). The full table: [Exit codes](#exit-codes).
 
 A run that stops prints one `STOPPED:` line: the error's first sentence, cut near 160 characters, ending "(the whole error:
@@ -2587,11 +2587,11 @@ Every command, `make` target and `evh` subcommand, for scripts and CI that branc
 | `2` | a usage error: an unknown command or argument (the usage is printed) | `evh`, every command's argument parser |
 | `3` | the judge scorer is not validated; `--unvalidated` runs it labelled as such | `evh scorer judge` |
 | `4` | stopped early: the cost cap, or a judge call that kept failing; the partial results are kept and the same command resumes | `evh run create`, `evh scorer judge` |
-| `5` | some of several runs failed; the others are kept (`evh run sweep` says "The rest still ran" only when an arm did) | `evh run sweep` |
+| `5` | some of several runs failed or were skipped; the others are kept (`evh run sweep` says "The rest still ran" only when an arm did; `evh run rescore --skip-refused` writes the others and exits 5) | `evh run sweep`, `evh run rescore --skip-refused` |
 | `6` | the command's checks ran and some failed; the output lists them | `evh check`, `evh self-test`, `evh check --env`, `evh capture check-importer`, `evh arm smoke`, `evh model onboard`, `evh system deploy-sheet --capture`, `evh label mutants`, `evh heldout check` |
 | `7` | it ran and measured nothing | `evh run create`, `evh scorer judge`, `evh dataset leaderboard --goal` (a goal whose measure no run records) |
 | `70` | an error nothing caught: a traceback on stderr, from the harness or the project's own code (an adapter, a scorer) | `evh` |
-| `75` | a server could not be reached: nothing is wrong with the command; run it again later and it resumes | `evh run create` |
+| `75` | a server could not be reached, or a provider kept answering with an error it treats as transient, past every retry: nothing is wrong with the command; run it again later and it resumes | `evh run create` |
 | `130` | interrupted (Ctrl-C) | `evh` |
 | `141` | the reader of its output closed the pipe (output piped to `head`, for example); nothing more is written and there is no traceback | `evh` |
 
@@ -2617,7 +2617,7 @@ the rest.
 | `not-enough` | too little to work on: too few items, arms or outputs |
 | `nothing-measured` | the thing named is there and nothing it reads was measured (exit 7) |
 | `not-public` | the text asked for is not shown on a public server or for a hidden dataset |
-| `not-allowed` | a rule refuses it: a dirty build, a closed round, a bind beyond this machine |
+| `not-allowed` | a rule refuses it: a run that read a changed file, a closed round, a bind beyond this machine |
 | `not-configured` | a key, a cost cap, a build ref, an endpoint or the project's store is not set |
 | `failed` | something outside the command failed: an importer, a server, a hook, the warm-up |
 | `missing-dependency` | a package or a part of the installation is missing |
@@ -2710,7 +2710,7 @@ that must run on its own key and budget keeps naming its file.
 | `EVAL_FETCH_HEADERS` | JSON `{"host": {"Header": "value"}}` for URL items behind a login |
 | `EVAL_NO_CACHE` | `1`: `evh stats family` recomputes instead of replaying an identical earlier run |
 | `EVH_P_CACHE` | a file that keeps every estimated p of the paired test between processes (one JSON line each, read back exactly); every `evh` command (and `evh mcp serve`, and `evh catalog serve`, also when started as `python catalog_serve.py`) uses `<project>/.cache/evh-p.jsonl` when it is unset; an empty value turns it off (ADR-0028). A library import (an adapter, a notebook) stores nothing unless it is set. A file that cannot be read is no cache; a read-only one is read and never written |
-| `EVH_VIEW_CACHE_VALUES` | how many per-item scores the view cache keeps in a process that answers more than one view (`evh catalog serve`, the MCP server, a notebook): default 2,000,000, ~72 bytes each (this repository's catalog is 1.4 million, ~100 MB); a catalog that does not fit is answered right and not made faster. Lower it for a process with less room, such as the public inspector's 384 MB container |
+| `EVH_VIEW_CACHE_VALUES` | how many per-item scores the view cache keeps in a process that answers more than one view (`evh catalog serve`, the MCP server, a notebook): default 2,000,000, ~72 bytes each (this repository's catalog is 1.4 million, ~100 MB); a catalog that does not fit is answered right and not made faster. Lower it for a process with less room than that; the public inspector's container (768 MB, no swap) keeps the default |
 | `EVH_FREEZE_ROWS` | `1`: every row the kept-rows cache holds is frozen (RFC-033): a view or command that changes a row it shares with other readers raises `TypeError` where it does, and a copy (`copy.deepcopy`, `dict(row)`) is a plain dict. The harness's test suite runs under it; set it when writing code that reads rows |
 | `EVH_VIEW_CACHE` | `0`: the view cache keeps nothing (every view is read from the data again); for a test that compares a view with and without it |
 | `EVH_WORKERS` | how many child processes may draw a command's resampled tests at once (the same p's); default: the CPUs the process may use, capped by its container's CPU quota, so under one whole CPU none; `1` turns it off |

@@ -54,7 +54,7 @@ A dataset can be marked for choosing, not for evidence: `use: selection` on its 
 selection`), or it is the validation side of a split. Its runs pick a checkpoint, a prompt or a setting; the views
 that compare datasets leave them out, a goal never recommends from them and no run on one is promoted.
 
-A dataset can say who may be *called* on it: `readers: [a_v1, b_*]` on its record (`evh dataset set D --readers a_v1,b_*`),
+A dataset can say who may be *called* on it: `readers: [a_v1, b_*]` on its record (`evh dataset set D --readers a_v1,b_*`; `--readers open` clears it, and `--readers ""` and `--readers none` are refused),
 systems by id or glob and judges as `judge:<scorer_id>/<judge_id>`. A rule with one hole is worse than none, so the harness
 checks it on every route by which an item's content reaches a model or leaves the machine, before any call and before anything
 is written: `evh run create` and so a sweep's arms, a study's trials and the API's and MCP's jobs; `evh arm smoke`; a
@@ -214,7 +214,9 @@ wherever a descriptive metric is, and marked **added**. `--where metric.NAME:VAL
 
 `evh run promote` refuses these:
 
-- a run from a **dirty tree** — its `build.ref` does not describe what ran
+- a run that **read a changed file** (`build.dirt_read` is not empty) — its `build.ref` does not describe what ran. A
+  dirty run that read no changed file is promoted. A run made before 0.9.0, or whose reads were not observed, is refused
+  as every dirty run was
 - a run whose **build is unknown** — a different and worse problem, so it takes
   its own flag
 - a **reason under three words** — because *"why is this the baseline?"* must have an
@@ -349,8 +351,9 @@ equal data, deployment (its `server_settings` included) and settings; the same s
 is the same; and, when both record what served their calls, the same models and providers. The harness's own build may
 differ, and is named. A scorer is its code, not its label: with a hash on both runs (`evh run import --scorer-file`, or an
 adapter's code hash) the hashes decide and the ids do not, so one script under four ids is one scorer; without a hash on
-either, the id. Where a part differs the repeat is read under `repeats` with the reason, and `evh run create` says it
-([RUNBOOK](RUNBOOK.md#scores-made-elsewhere-a-scorer-is-its-code-not-its-label),
+either, the id. Where a part differs, `evh run create --purpose repeat` refuses the repeat (`mismatch`) before any call and names the
+part; `--as-new-arm` runs it as an arm of its own under `repeats`. A repeat served by another model or provider than the
+run it repeats runs, and is read under `repeats` (`as_new_arm`) ([RUNBOOK](RUNBOOK.md#scores-made-elsewhere-a-scorer-is-its-code-not-its-label),
 [RFC-042 G and H](../../docs/rfc/RFC-042-what-a-learned-controller-needs.md)).
 
 ---
