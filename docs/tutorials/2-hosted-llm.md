@@ -35,9 +35,9 @@ place its provider's key is read from. A `key_file` that lacks the key variable 
 naming the file and the variable: the shell's or `.env`'s key is never used in its place (0.8.3; 0.8.2 fell
 through to it). That is how judging pays from its own key and budget: a judge is a system, so it names its own
 `key_file`, or names a system that does (`system: <system_id>` in the scorer). Name the system rather than
-writing `key_file` into a scorer that has judged scores: a scorer is hashed as written, and a changed scorer is
-a new scorer. Where a key is kept is in no fingerprint: the judge's is the same with its key in a file or in the
-environment.
+writing `key_file` into a scorer that has judged scores: the scorer's file is hashed as written, `key_file`
+included, so adding or moving it makes a new scorer. A judge's own fingerprint leaves the key out: it is the same
+with its key in a file or in the environment, as a system's is. `EVH_KEY_FILE` changes neither.
 
 **One key file for every system: `EVH_KEY_FILE`.** Set `EVH_KEY_FILE` to the absolute path of a key file (a path, never a
 key) and every system and judge that names no `key_file` of its own reads its key from that file, with the same checks. A
