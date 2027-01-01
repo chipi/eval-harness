@@ -5,7 +5,11 @@ says can move a result, or stop a run, and what to do.
 
 ## From 0.8.3 to 0.9.0
 
-Change the pin to `@v0.9.0` and reinstall; `evh --version` prints `0.9.0` when the upgrade took. Then run `evh migrate --by
+Change the pin to `@v0.9.0` and reinstall. From 0.8.3, `evh --version` prints `0.9.0` when the upgrade took. From a
+commit on main before the tag, it already printed `0.9.0`: a plain `pip install` (or `pip install -e .` of your project)
+then keeps that commit without a word, and `evh migrate --check` says "this release reads 7". Reinstall with
+`--force-reinstall --no-deps` (step 2 of [How to upgrade](#how-to-upgrade)) and check the installed commit is
+`f379587f0`. Then run `evh migrate --by
 NAME` once (`--dry-run` first shows what it changes): the data format moves from 7 to 8, and until it does every command
 refuses the project (`old-format`; `migrate`, `init`, `docs`, `openapi`, `self-test`, `skills`, `check --env` and `--help`
 still answer). Its step, m0008, writes every record in the current shape: `config_id` becomes
