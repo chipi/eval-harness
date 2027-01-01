@@ -641,6 +641,7 @@ records the set's source as `dataset` with `made_by` (the generator, a script an
 `--kind rule` is the same for a mapping over recorded outcomes. Both kinds need `--made-by`, and `--made-by` is refused
 without one of them. The set is promoted as any is, at the tier you choose, and the reference, `evh reference show` and the
 catalog say "known by construction (made by …)".
+`evh sheet show` heads such a set's column `label: NAME (KIND · WHO IMPORTED)` and says the generator once in a line under the table, not in the header.
 
 Gold that a script builds (a dataset's own labels, fetched from where it is published) is promoted where the
 script puts it, its manifest recording the promotion as `evh reference promote` does: whose labels they are, how they

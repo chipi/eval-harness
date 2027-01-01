@@ -337,7 +337,9 @@ def _label_cols(labels: dict[str, list[dict[str, Any]]], dataset_id: str) -> dic
                     "name": name,
                     "kind": x["source"].get("kind", ""),
                     "by": source_line(x["source"]),
-                    "header": f"label: {name} ({source_line(x['source'])})",
+                    # The generator of a set made by one (`--made-by`: a script and its commit) is said once under the table
+                    # (`catalog_views.sheet_view`), not in every header.
+                    "header": f"label: {name} ({source_line({k: v for k, v in x['source'].items() if k != 'made_by'})})",
                 },
             )
     return label_cols
