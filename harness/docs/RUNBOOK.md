@@ -2465,7 +2465,9 @@ evh model list                                       # what is onboarded, vetted
    model runs (`mac`, `dgx`, `x3`, a hosted route with its `provider_routing`). One tag name can name different builds on different
    machines (an MLX build on a Mac, an older pull on another host): compare digests across every deployment
    that will run the arm, and against the registry, before the first run. `evh model onboard <model>
-   --deployment dgx` probes one deployment and writes its onboarding. A system names the record and the
+   --deployment dgx` probes one deployment and writes its onboarding, with a fixed text through the deployment's endpoint: it
+   sends no item of any dataset, so a dataset's `readers` do not apply to it, and `--system` and `--dataset` (which onboard an
+   ML model or a baseline through an arm) are refused for an LLM (`bad-argument`) rather than ignored. A system names the record and the
    deployment (`model_record: gem`, `deployment: dgx`); its run's fingerprint then takes the weights, server
    and hardware from that entry (`source: record`), and `metrics.json` records `deployment_id`.
 2. **Smoke a few items.** `evh arm smoke --system <id> --dataset <id>` runs three with the system's own settings and writes

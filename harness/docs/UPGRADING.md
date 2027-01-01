@@ -102,6 +102,11 @@ command, declare them (`READS = ["tools/", "config.yaml"]`, paths from the proje
 process's own reads. `evh run list --json` gains `dirt` and `dirt_read` on a dirty run (a public server gives `dirt_read_count` instead, no paths), and `evh run compare --json` a `dirt` per
 dirty side. `evh label from-run` still refuses every dirty run.
 
+**`evh model onboard` of an LLM with `--system` or `--dataset` is refused** (`bad-argument`): it ignored them and sent three text
+probes through the deployment's endpoint. An LLM is probed with a fixed text and sends no item of any dataset; a script that passed them
+to check a system on a dataset runs `evh arm smoke --system <id> --dataset <id>` (the dataset's `readers` are checked there). An ML
+model or a baseline is onboarded through `--system` and `--dataset` as before.
+
 **Nothing changes until a dataset names `readers`** (RFC-044 C): a dataset with none is read by any system, as before. When you
 set them (`evh dataset set D --readers a_v1,b_*`), any other system is refused (`not-allowed`) before any call on `evh run create`
 (and a sweep's arms, a study's trials and the API's and MCP's jobs), `evh arm smoke`, `evh model onboard --system`, `evh faithfulness
