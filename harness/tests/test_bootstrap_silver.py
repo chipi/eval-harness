@@ -185,6 +185,63 @@ def main() -> int:
         r.returncode != 0 and "no reference" in out(r).lower() and "Traceback" not in out(r),
         out(r)[-400:],
     )
+    # identical arms: every difference is 0, which is no evidence of a difference
+    tmp, meta = project_with_runs("evh-bsilver-same-")
+    reference(meta, "gold", DS, lambda i: str(i % 2))
+    write_run(
+        meta,
+        "run_c",
+        DS,
+        "arm_c",
+        {"accuracy": 0.9},
+        outputs=predicted(lambda i: str(i % 2 if i > 1 else 1 - i % 2)),
+    )
+    for metric in ("accuracy", "macro_f1"):
+        r = run_script(
+            "scripts/cli.py", "stats", "bootstrap", DS, "--a", "arm_a", "--against", "arm_c",
+            "--metric", metric, "--json", env={"EVAL_HOME": str(tmp)}, cwd=tmp,
+        )  # fmt: skip
+        rows = json.loads(r.stdout)["result"]["rows"] if r.returncode == 0 else []
+        check(
+            f"identical arms ({metric}): p is 1 and the verdict is not significant",
+            len(rows) == 1 and rows[0]["p"] == 1.0 and not rows[0]["sep"],
+            (out(r)[-300:], rows),
+        )
+    r = run_script(
+        "scripts/cli.py", "stats", "bootstrap", DS, "--a", "arm_a", "--against", "arm_c",
+        "--metric", "accuracy", env={"EVAL_HOME": str(tmp)}, cwd=tmp,
+    )  # fmt: skip
+    check("identical arms: the text does not say SIGNIFICANT", "SIGNIFICANT" not in r.stdout, r.stdout[-500:])
+
+    # no prediction parses: refused, naming TASK.parse_label
+    tmp, meta = project_with_runs("evh-bsilver-unparsed-")
+    reference(meta, "gold", DS, lambda i: str(i % 2))
+    write_run(
+        meta,
+        "run_u1",
+        DS,
+        "arm_u1",
+        {"accuracy": 0.0},
+        outputs={f"i{i:02d}": {"_meta": {}} for i in range(N)},
+    )
+    write_run(
+        meta,
+        "run_u2",
+        DS,
+        "arm_u2",
+        {"accuracy": 0.0},
+        outputs={f"i{i:02d}": {"_meta": {}} for i in range(N)},
+    )
+    for a, against in (("arm_u1", "arm_u2"), ("arm_a", "arm_u2"), ("arm_u1", "arm_b")):
+        r = run_script(
+            "scripts/cli.py", "stats", "bootstrap", DS, "--a", a, "--against", against,
+            "--metric", "macro_f1", env={"EVAL_HOME": str(tmp)}, cwd=tmp,
+        )  # fmt: skip
+        check(
+            f"no prediction parses ({a} vs {against}): refused, naming TASK.parse_label",
+            r.returncode != 0 and "TASK.parse_label" in out(r) and "Traceback" not in out(r),
+            out(r)[-400:],
+        )
     return summary("bootstrap against silver")
 
 

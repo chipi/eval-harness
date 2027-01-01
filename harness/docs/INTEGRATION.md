@@ -164,6 +164,11 @@ model that answered), which `evh run create` stores under the row's `_meta`. Two
 
 Everything else in `meta` (a parser's `predicted`, `ranking`, `gates`, ...) stays in the row's `_meta`.
 
+**A classification metric needs the label of each output.** Macro-F1, a confusion matrix and `evh stats bootstrap` read one
+label per item: the adapter's `TASK.parse_label(output)` (the module's `TASK` object, as the bundled examples have), else the
+`predicted` a run stored in `meta`. A custom adapter with neither has every item `<unparsed>`: `evh stats bootstrap` then
+refuses (`not-allowed`), naming `TASK.parse_label`, rather than compute a score over nothing.
+
 **An artifact: something a person should open.** One key of `meta` is the harness's own: `artifact`, a path to a directory
 or a file inside the project (an agent's trial directory, a rendered report): `meta["artifact"] = "artifacts/<system>/<trial>"`.
 `evh run create` keeps it as a clean POSIX path relative to the project (an absolute path inside the project is made relative, a
