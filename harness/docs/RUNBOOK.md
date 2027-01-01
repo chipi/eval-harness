@@ -266,7 +266,9 @@ same words from the dataset's profile and never the picture (a release carries n
 **Who may be called on a dataset** (RFC-044 C). A dataset may name `readers`: system ids or globs (`a_v1`, `b_*`), and a
 judge as `judge:<scorer_id>/<judge_id>` (`judge:*` is every judge). With none, any system may read it, as before.
 `evh dataset set D --readers a_v1,b_*` sets them and `evh dataset set D --readers none` takes them off (as `--licence none`
-does); it is not a new version, and the command says the change (`readers (any system) -> a_v1, b_*`). `evh dataset show D`,
+does); it is not a new version, and the command says the change (`readers (any system) -> a_v1, b_*`; a clear says "readers
+a_v1, b_* cleared: any system may now read it"). `--readers ""` (an unset shell variable, a blank, a comma) is refused
+(`bad-argument`), so it cannot open a private dataset by accident: to clear them say `--readers none`. `evh dataset show D`,
 the dataset's catalog page and MCP's dataset answer say "read only by a_v1, b_*".
 
 With readers set, every route by which an item's content reaches a model or leaves the machine is checked before any call and
@@ -293,6 +295,13 @@ readers, they are the effective ones, met with the ancestors that are still ther
 not in this project)`). `readers` decides who may *call* on a dataset, not who may *see* it: that is `text: hidden` on public surfaces and
 the seal's exposure register. It names systems, never a property such as "local", because the harness cannot know where a
 custom adapter sends an item; the adapter's own check stays.
+
+A record whose `readers` cannot be read is refused for every system and judge (`not-allowed`), on every route above and
+`dataset publish`: "D: readers is malformed: "a_v1" is not a list of system or judge names (...); no one may read D until it
+is fixed". That is a value that is not a list of names (a string, a number, `null`), and a key within two edits of `readers`
+that is not it (`reader`, `readres`, `Readers`), which would otherwise leave the dataset open: the message names the key.
+Edit the record (`data/datasets/D.json`) or set them with `evh dataset set D --readers …`. An empty list is a rule, and says
+so: "D may be read by no one (its readers is an empty list)". `evh check` flags the same records (V1).
 
 **Where the items came from** is the record's `source` block, the same keys whatever the source: `provider`
 (huggingface, kaggle, openml, croissant, url, folder, or a project's own), `ref` (its name for the dataset),

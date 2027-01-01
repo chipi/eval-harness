@@ -37,6 +37,8 @@ def body(*, dataset_id: str, to: str, query: str) -> dict[str, Any]:
     record = read_json(f)
     if record.get("text") == "hidden":
         die(f"{dataset_id}: its text is hidden; a hidden dataset is never published", "not-public")
+    if why := _datasets.lineage_problem({**record, "dataset_id": dataset_id}):
+        die(f"{why}; no one may read {dataset_id} until it is fixed, so it is not published", "not-allowed")
     names, origins, missing = _datasets.lineage_readers({**record, "dataset_id": dataset_id})
     if missing and _datasets.readers_of(record) is None:
         die(

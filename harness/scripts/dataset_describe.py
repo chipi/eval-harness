@@ -16,7 +16,8 @@ states none, `LicenseRef-<name>` for a licence of its own. The card answers the 
 RAI 1.0's property names (`dataUseCases`, `dataCollection`, `dataBiases`, …); an empty answer is left out.
 
 `--readers` names who may be called on the dataset's items (RFC-044 C): system ids or globs, and a judge as
-`judge:<scorer_id>/<judge_id>`; `none` (or an empty value) takes it off and any system may read it. A dataset made from
+`judge:<scorer_id>/<judge_id>`; `none` takes it off and any system may read it (an empty value is refused: an unset shell
+variable must not open a private dataset). A dataset made from
 another may narrow its parent's readers, never widen them. It decides who may call, not who may see the dataset.
 
 `--content text|bytes` says what the items are (RFC-044 B): `text` is refused while an item is not valid UTF-8 (the first
@@ -69,12 +70,20 @@ def _set_licence(doc: dict[str, Any], licence: str, said: list[str]) -> None:
 
 
 def _readers_named(text: str) -> list[str] | None:
-    """The readers a `--readers` value names; None for `none` or an empty value (any system may read it)."""
-    if text.strip().lower() in ("", "none"):
+    """The readers a `--readers` value names; None for `none` (any system may read it). An empty value names no one and
+    is refused: an unset shell variable must not open a private dataset."""
+    if text.strip().lower() == "none":
         return None
     names = [x.strip() for x in text.split(",") if x.strip()]
     bad = [x for x in names if any(c.isspace() for c in x)]
-    if not names or bad:
+    if not names:
+        die(
+            f"--readers {text!r} names no reader, so it is refused (an unset shell variable would open the dataset): "
+            "`--readers none` clears the readers, and any system may then read it; otherwise name system ids or "
+            "globs, comma-separated (a_v1,b_*)",
+            "bad-argument",
+        )
+    if bad:
         die(f"--readers {text!r}: system ids or globs, comma-separated (a_v1,b_*)", "bad-argument")
     return list(dict.fromkeys(names))
 
@@ -94,9 +103,10 @@ def _set_readers(doc: dict[str, Any], dataset_id: str, text: str, said: list[str
     was = _datasets.readers_of(doc)
     if was == new:
         return
-    said.append(
-        f"readers {', '.join(was) if was is not None else '(any system)'} -> {', '.join(new) if new is not None else '(any system)'}"
-    )
+    if new is None:
+        said.append(f"readers {', '.join(was or [])} cleared: any system may now read it")
+    else:
+        said.append(f"readers {', '.join(was) if was is not None else '(any system)'} -> {', '.join(new)}")
     if new is None:
         doc.pop("readers")
     else:

@@ -452,7 +452,7 @@ OPS = (
            "card": {"type": "string", "format": "path", "description": "a YAML or JSON card (from --card-template): it replaces the card", "x-file": "upload"},
            "card_template": {"type": "boolean", "description": "answer the card's questions as YAML to fill"},
            "content": {"type": "string", "enum": ["text", "bytes"], "description": "what the items are: text (refused while an item is not valid UTF-8) or bytes (never decoded: pictures and other files; the adapter's call_system must take the item). Settles a dataset made before 0.9.0, which has none"},
-           "readers": {"type": "string", "description": "the systems that may be called on this dataset's items, comma-separated ids or globs (a_v1,b_*); a judge is judge:<scorer_id>/<judge_id>; none (or an empty value) lets any system read it. Decides who may call, not who may see it"},
+           "readers": {"type": "string", "description": "the systems that may be called on this dataset's items, comma-separated ids or globs (a_v1,b_*); a judge is judge:<scorer_id>/<judge_id>; none clears them and lets any system read it (an empty value is refused). Decides who may call, not who may see it"},
        }),
     Op("dataset-materialize", "work", "hash-checked working copy of a dataset",
        "POST", "/datasets/{dataset}/materialize", "evaluation_harness.materialize:body", "evaluation_harness.materialize:say_materialize",

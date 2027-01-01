@@ -17,6 +17,7 @@ The picks are one log for the project, data/picks.jsonl.
 from __future__ import annotations
 
 import fnmatch
+import json
 from pathlib import Path
 from typing import Any
 
@@ -155,17 +156,90 @@ def selection_only(dataset_id: str | None, data: Path | None = None) -> bool:
     return rec.get("use") == "selection" or (rec.get("split") or {}).get("part") == "validation"
 
 
+def _distance(a: str, b: str) -> int:
+    """The edit distance of two strings (insertions, deletions, substitutions)."""
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i]
+        for j, y in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
+        prev = cur
+    return prev[-1]
+
+
+def readers_keys(record: dict[str, Any] | None) -> list[str]:
+    """The keys of a dataset's record that are not `readers` and lie within two edits of it (`reader`, `readres`,
+    `Readers`): a misspelt rule, which would leave the dataset open."""
+    return [k for k in record or {} if isinstance(k, str) and k != "readers" and _distance(k, "readers") <= 2]
+
+
+def readers_problem(record: dict[str, Any] | None) -> str | None:
+    """Why a record's `readers` cannot be read (RFC-044 C), or None: a key that looks like a misspelt `readers`, or a
+    value that is not a list of names (`null` included). An empty list is a rule (no one), not a problem. Such a record
+    is read by no one until it is fixed."""
+    rec = record or {}
+    if near := readers_keys(rec):
+        return (
+            f"readers is malformed: the record has the key `{near[0]}`, which looks like a misspelt `readers`"
+        )
+    if "readers" in rec:
+        got = rec["readers"]
+        if not isinstance(got, list) or not all(isinstance(x, str) and x.strip() for x in got):
+            return (
+                f"readers is malformed: {json.dumps(got)} is not a list of system or judge names "
+                "(a_v1, b_*, judge:<scorer_id>/<judge_id>)"
+            )
+    return None
+
+
 def readers_of(record: dict[str, Any] | None) -> list[str] | None:
     """The systems and judges a dataset's record names as its readers (RFC-044 C), or None: any system may read it.
-    Only a record with no `readers` key is open. A value that is not a list of names, `null` included (a record edited by
-    hand), is a rule that cannot be read: [] (no one), never None, so it closes the dataset rather than opening it."""
+    Only a record with no `readers` key (and no key that looks like its misspelling) is open. A value that is not a list
+    of names, `null` included (a record edited by hand), is a rule that cannot be read: [] (no one), never None, so it
+    closes the dataset rather than opening it."""
     rec = record or {}
+    if readers_problem(rec) is not None:
+        return []
     if "readers" not in rec:
         return None
-    got = rec["readers"]
-    if not isinstance(got, list) or not all(isinstance(x, str) and x.strip() for x in got):
-        return []
-    return list(got)
+    return list(rec["readers"])
+
+
+def _walk(record: dict[str, Any] | None, data: Path | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """(the record and the records of every ancestor through `derived_from`, `split.from` and `extended_from`, each with
+    its `dataset_id`; the ancestors whose record is not there). A loop ends where it closes."""
+    rec = record or {}
+    seen = {str(rec.get("dataset_id") or "")}
+    todo = [rec]
+    docs: list[dict[str, Any]] = []
+    missing: list[str] = []
+    while todo:
+        cur = todo.pop(0)
+        docs.append(cur)
+        for parent in parents_of(cur):
+            if parent in seen:
+                continue
+            seen.add(parent)
+            f = record_file(parent, data)
+            try:
+                got = _common.read_json(f) if _store.is_file(f) else {}
+            except (OSError, ValueError):
+                got = {}
+            if got:
+                todo.append({**got, "dataset_id": got.get("dataset_id") or parent})
+            else:
+                missing.append(parent)
+    return docs, missing
+
+
+def lineage_problem(record: dict[str, Any] | None, data: Path | None = None) -> str | None:
+    """Why the readers of a dataset or of an ancestor cannot be read (`readers_problem`), naming the dataset; None when
+    they can."""
+    docs, _missing = _walk(record, data)
+    for cur in docs:
+        if (why := readers_problem(cur)) is not None:
+            return f"{cur.get('dataset_id') or 'the dataset'}: {why}"
+    return None
 
 
 def lineage_readers(
@@ -175,32 +249,14 @@ def lineage_readers(
     record's own readers met with those of every ancestor through `derived_from`, `split.from` and `extended_from`, so
     a part made before its parent named readers is as closed as the parent. A loop ends where it closes. A parent whose
     record is not there is listed in the third: what it would have said is not known."""
-    rec = record or {}
-    seen = {str(rec.get("dataset_id") or "")}
-    todo = [rec]
+    docs, missing = _walk(record, data)
     lists: list[list[str]] = []
     origins: list[str] = []
-    missing: list[str] = []
-    while todo:
-        cur = todo.pop(0)
+    for cur in docs:
         got = readers_of(cur)
         if got is not None:
             lists.append(got)
             origins.append(str(cur.get("dataset_id") or ""))
-        for parent in parents_of(cur):
-            if parent in seen:
-                continue
-            seen.add(parent)
-            f = record_file(parent, data)
-            try:
-                todo.append(_common.read_json(f) if _store.is_file(f) else {})
-            except (OSError, ValueError):
-                todo.append({})
-            if not todo[-1]:
-                todo.pop()
-                missing.append(parent)
-            else:
-                todo[-1].setdefault("dataset_id", parent)
     return meet(*lists), origins, missing
 
 
@@ -286,6 +342,8 @@ def readers_line(dataset_id: str | None, data: Path | None = None) -> str:
         return ""
     rec = _common.read_json(f)
     rec.setdefault("dataset_id", dataset_id)
+    if why := lineage_problem(rec, data):
+        return f"read by no one until it is fixed ({why})"
     names, origins, missing = lineage_readers(rec, data)
     if missing and readers_of(rec) is None:
         return f"read by no one: {', '.join(missing)} is not in this project"

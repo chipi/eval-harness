@@ -145,7 +145,8 @@ set D --readers a_v1,b_*`. The harness refuses any other system (and any judge n
 your `call_system` runs. That is a rule about *which system*, by name: the harness cannot know where an adapter sends an item (a
 local model, a hosted one, a pipeline that calls one), so **your adapter's own check stays**: if an item must never leave the
 machine, `call_system` must refuse to send it, whatever the dataset's readers say. `readers` names who may call, never a
-property such as "local", and it does not say who may see the dataset (`text: hidden` and the seal do).
+property such as "local", and it does not say who may see the dataset (`text: hidden` and the seal do). A record whose `readers`
+is not a list of names, or that has a misspelt key for it (`reader`, `readres`), is read by no one until it is fixed; the refusal says which.
 
 That is the integration. Everything else — freezing the dataset, hashing it,
 recording which build ran, timing the call, aggregating, refusing bad

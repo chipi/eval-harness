@@ -558,6 +558,8 @@ def withheld(goal: str, sid: str) -> str | None:
     own = _seal.record_of(dataset)
     names, origins, missing = _datasets.lineage_readers({**own, "dataset_id": dataset})
     never = "the sampler is shown its items' ids and scores, never their text"
+    if why := _datasets.lineage_problem({**own, "dataset_id": dataset}):
+        return f"{why}; no one may read {dataset} until it is fixed: {never}"
     if missing and _datasets.readers_of(own) is None:
         return f"{dataset} is made from {', '.join(missing)}, which is not in this project: {never}"
     if names is None:

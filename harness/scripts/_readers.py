@@ -51,6 +51,13 @@ def refuse_reader(dataset_id: str | None, reader: str | None, what: str, data: P
     readers, origins, missing = _datasets.lineage_readers(doc, data)
     if reader is None or (readers is None and not missing):
         return
+    if why := _datasets.lineage_problem(doc, data):
+        die(
+            f"{why}; no one may read {dataset_id} until it is fixed, so {what} is refused before anything is called "
+            f"or written (edit data/datasets/{dataset_id}.json, or set them: evh dataset set {dataset_id} "
+            "--readers a_v1,b_*)",
+            "not-allowed",
+        )
     if missing and _datasets.readers_of(doc) is None:
         die(
             f"{dataset_id} is made from {', '.join(missing)}, which is not in this project: who may read it cannot "
@@ -61,8 +68,11 @@ def refuse_reader(dataset_id: str | None, reader: str | None, what: str, data: P
     if _datasets.may_read(doc, reader, data):
         return
     where = [o for o in origins if o != dataset_id]
+    named = (
+        f"read only by {', '.join(readers)}" if readers else "read by no one (its readers is an empty list)"
+    )
     die(
-        f"{dataset_id} may be read only by {', '.join(readers or [])}; {reader} is not one. {what} is refused before "
+        f"{dataset_id} may be {named}; {reader} is not one. {what} is refused before "
         "anything is called or written"
         + (f" (readers it has from {', '.join(where)})" if where else "")
         + f" (who may read it: evh dataset set {dataset_id} --readers a_v1,b_*; readers decides who may call "
