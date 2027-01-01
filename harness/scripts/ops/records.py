@@ -676,6 +676,11 @@ _STOPPED = {
         },
         "status": {"type": "integer", "description": "an HTTP error's status, from the provider's client"},
         "body": {"type": "string", "description": "an HTTP error's response body, up to 4,000 characters"},
+        "chain": {
+            "type": "array",
+            "description": "the errors it was raised from or while handling, nearest first, each with its type and whole message (up to 4,000 characters)",
+            "items": {"type": "object", "properties": {"type": _STR, "message": _STR}},
+        },
     },
 }
 #: run-show's answer.
@@ -1705,6 +1710,8 @@ def say_run_show(r: dict[str, Any]) -> str:
             f"stopped: {st['type']}" + (f" (HTTP {st['status']})" if "status" in st else ""),
             st["message"],
         ]
+        for c in st.get("chain") or []:
+            lines += ["", f"caused by {c['type']}:", c["message"]]
         if "body" in st:
             lines += ["", "response body:", st["body"]]
     if r.get("failed_items"):

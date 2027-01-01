@@ -228,13 +228,33 @@ def _say_held(held: dict[str, str], recall: bool) -> None:
 ERROR_KEPT = 4000
 
 
+#: How many errors of a chain (`raise X from Y`, or one raised while handling another) a record keeps after the first.
+CHAIN_KEPT = 8
+
+
+def _chain_of(exc: BaseException) -> list[BaseException]:
+    """The errors `exc` was raised from or while handling, nearest first, each once."""
+    out: list[BaseException] = []
+    seen = {id(exc)}
+    err = exc.__cause__ or exc.__context__
+    while err is not None and id(err) not in seen and len(out) < CHAIN_KEPT:
+        seen.add(id(err))
+        out.append(err)
+        err = err.__cause__ or err.__context__
+    return out
+
+
 def _error_text(exc: BaseException, secrets: list[str]) -> str:
-    """ "Type: message" of an error as a run's record keeps it: the credentials the run used `[key]`, then cut."""
-    return f"{type(exc).__name__}: {_providers.redact(str(exc), secrets)[:ERROR_KEPT]}"
+    """ "Type: message" of an error as a run's record keeps it, then "caused by Type: message" for each error it was raised
+    from: the credentials the run used `[key]`, each message cut to ERROR_KEPT."""
+    return "\ncaused by ".join(
+        f"{type(e).__name__}: {_providers.redact(str(e), secrets)[:ERROR_KEPT]}" for e in (exc, *_chain_of(exc))
+    )
 
 
 def _stopped_record(exc: BaseException, params: dict[str, Any]) -> dict[str, Any]:
-    """What a run's record says of why it stopped: the error's type and message and, when it or the error it was raised
+    """What a run's record says of why it stopped: the error's type and message, the type and message of each error it was
+    raised from (`chain`: a run stopped for its items' failures holds the last one's whole error there) and, when it or the error it was raised
     from is an HTTP error of a provider's client (a status and a body, read from its fields, not from its text), that status
     and body, each cut to ERROR_KEPT, with every credential the run used `[key]`."""
     secrets = _providers.secret_values(params)
@@ -244,6 +264,10 @@ def _stopped_record(exc: BaseException, params: dict[str, Any]) -> dict[str, Any
         "type": type(exc).__name__,
         "message": _providers.redact(str(exc), secrets)[:ERROR_KEPT],
     }
+    if chain := _chain_of(exc):
+        out["chain"] = [
+            {"type": type(e).__name__, "message": _providers.redact(str(e), secrets)[:ERROR_KEPT]} for e in chain
+        ]
     seen: set[int] = set()
     err: BaseException | None = exc
     while err is not None and id(err) not in seen:
@@ -397,7 +421,12 @@ def _record_stopped(
     """The run's record gains `stopped` (RFC-044 F): written beside the identity it holds, never in its way, so a failure
     to write it is said and the run's own error still ends the command."""
     try:
-        _model_runs.write_run(run_id, {**identity, "stopped": _stopped_record(exc, params)}, scratch=scratch)
+        held = getattr(exc, "failed_items", None)
+        _model_runs.write_run(
+            run_id,
+            {**identity, "stopped": _stopped_record(exc, params), **({"failed_items": held} if held else {})},
+            scratch=scratch,
+        )
     except Exception as why:  # noqa: BLE001
         print(f"  (the run's record could not say why it stopped: {type(why).__name__})", file=sys.stderr)
 
@@ -756,10 +785,12 @@ def _fail_non_number(
             if not resumed and recorded is None:
                 n_failed_called += 1
                 if n_failed_called > FAILED_STOP_COUNT and n_failed_called > FAILED_STOP_SHARE * n_called:
-                    raise SystematicFailure(
+                    stop = SystematicFailure(
                         f"{n_failed_called} of the {n_called} items called failed (the last: {bad}): "
                         "an adapter or configuration error, not the items"
                     )
+                    stop.failed_items = list(failed_items)  # type: ignore[attr-defined]  # the run's record keeps them
+                    raise stop
             failed = True
             scored = (
                 score_failure(reference)
@@ -1076,10 +1107,12 @@ def _call_item(
         )
         st.n_failed_called += 1
         if st.n_failed_called > FAILED_STOP_COUNT and st.n_failed_called > FAILED_STOP_SHARE * st.n_called:
-            raise SystematicFailure(
+            stop = SystematicFailure(
                 f"{st.n_failed_called} of the {st.n_called} items called failed (the last: "
                 f"{st.failed_items[-1]['error'][:300]}): an adapter or configuration error, not the items"
-            ) from exc
+            )
+            stop.failed_items = list(st.failed_items)  # type: ignore[attr-defined]  # the run's record keeps them
+            raise stop from exc
         res = _failed_result(exc, plan.once, secrets)
     st.spent = _after_call(res, item, st.artifact_said, st.spent)
     return res, commit_here
