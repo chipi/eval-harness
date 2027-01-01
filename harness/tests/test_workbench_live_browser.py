@@ -1855,7 +1855,8 @@ try:
             page.click("#jv-go")
             page.wait_for_selector("#jv-out:has-text('Done.'), #jv-out [role=alert]", timeout=120000)
             vruns = sorted(
-                re.split(r"_\d{8}T\d{6}Z", x.name)[0] for x in (proj / "data" / "runs").glob("tickets-judge-v1__*")
+                re.split(r"_\d{8}T\d{6}Z", x.name)[0]
+                for x in (proj / "data" / "runs").glob("tickets-judge-v1__*")
             )
             check(
                 "Validate it: judge-validate as a job under the cap runs each judge and the floor as ordinary runs of systems it wrote, and shows the block",
