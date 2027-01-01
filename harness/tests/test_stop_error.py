@@ -220,7 +220,9 @@ try:
         if name == "plain":
             check(
                 "a 3,000-character message is whole in the record (type and message, in the chain), the key [key]",
-                "END-OF-PLAIN" in chain and "RuntimeError" in json.dumps(st.get("chain")) and KEY not in json.dumps(rec),
+                "END-OF-PLAIN" in chain
+                and "RuntimeError" in json.dumps(st.get("chain"))
+                and KEY not in json.dumps(rec),
                 chain[-200:],
             )
             check(
@@ -231,7 +233,10 @@ try:
         else:
             check(
                 "an error raised from another keeps the cause's message too, the key [key]",
-                "the outer wrapper" in chain and "CAUSE-END" in chain and "ConnectionError" in chain and KEY not in chain,
+                "the outer wrapper" in chain
+                and "CAUSE-END" in chain
+                and "ConnectionError" in chain
+                and KEY not in chain,
                 chain[-300:],
             )
             check(

@@ -248,7 +248,8 @@ def _error_text(exc: BaseException, secrets: list[str]) -> str:
     """ "Type: message" of an error as a run's record keeps it, then "caused by Type: message" for each error it was raised
     from: the credentials the run used `[key]`, each message cut to ERROR_KEPT."""
     return "\ncaused by ".join(
-        f"{type(e).__name__}: {_providers.redact(str(e), secrets)[:ERROR_KEPT]}" for e in (exc, *_chain_of(exc))
+        f"{type(e).__name__}: {_providers.redact(str(e), secrets)[:ERROR_KEPT]}"
+        for e in (exc, *_chain_of(exc))
     )
 
 
@@ -266,7 +267,8 @@ def _stopped_record(exc: BaseException, params: dict[str, Any]) -> dict[str, Any
     }
     if chain := _chain_of(exc):
         out["chain"] = [
-            {"type": type(e).__name__, "message": _providers.redact(str(e), secrets)[:ERROR_KEPT]} for e in chain
+            {"type": type(e).__name__, "message": _providers.redact(str(e), secrets)[:ERROR_KEPT]}
+            for e in chain
         ]
     seen: set[int] = set()
     err: BaseException | None = exc
@@ -1115,12 +1117,12 @@ def _call_item(
         )
         st.n_failed_called += 1
         if st.n_failed_called > FAILED_STOP_COUNT and st.n_failed_called > FAILED_STOP_SHARE * st.n_called:
-            stop = SystematicFailure(
+            systematic = SystematicFailure(
                 f"{st.n_failed_called} of the {st.n_called} items called failed (the last: "
                 f"{st.failed_items[-1]['error'][:300]}): an adapter or configuration error, not the items"
             )
-            stop.failed_items = list(st.failed_items)  # type: ignore[attr-defined]  # the run's record keeps them
-            raise stop from exc
+            systematic.failed_items = list(st.failed_items)  # type: ignore[attr-defined]  # the run's record keeps them
+            raise systematic from exc
         res = _failed_result(exc, plan.once, secrets)
     st.spent = _after_call(res, item, st.artifact_said, st.spent)
     return res, commit_here
