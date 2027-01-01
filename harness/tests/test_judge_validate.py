@@ -168,6 +168,22 @@ def scorer(sid, mode="grade", outputs_per_call=2, explain=False, judges=None, **
     return proj / "data" / "scorers" / f"{sid}.yaml"
 
 
+def refusal_of_load(sid):
+    """What judge_score.load_scorer (scorer judge and scorer validate both start there) dies with for a scorer."""
+    from evaluation_harness import judge_score as js  # noqa: PLC0415
+    from evaluation_harness.model.entity import Problem  # noqa: PLC0415
+
+    try:
+        js.load_scorer(proj / "data" / "scorers" / f"{sid}.yaml")
+    except Problem as exc:
+        return f"{exc.kind}: {exc}"
+    except SystemExit as exc:
+        return str(exc.code)
+    except Exception as exc:  # noqa: BLE001
+        return f"RAISED {type(exc).__name__}: {exc}"
+    return ""
+
+
 CALLS: list[str] = []
 
 
@@ -552,6 +568,24 @@ try:
         "refused: a grade prompt that does not name every dimension, as judge-score refuses",
         lambda: "dimension" in run_cmd(scorer="vj_nodims_v1", dataset="rated_v1", dry_run=True)[2],
     )
+    scorer("vj_strprompt_v1", prompt="judge_prompt.txt")
+    attempt(
+        "refused: a judge whose prompt: is a string, not {file: ...}, as invalid-file naming the field and the file",
+        lambda: (
+            lambda why: (
+                "invalid-file" in why and "prompt" in why and "vj_strprompt_v1.yaml" in why and "file" in why
+            )
+        )(run_cmd(scorer="vj_strprompt_v1", dataset="rated_v1", dry_run=True)[2]),
+        lambda: run_cmd(scorer="vj_strprompt_v1", dataset="rated_v1", dry_run=True)[2][:300],
+    )
+    attempt(
+        "refused: the same for scorer judge, which loads the scorer the same way",
+        lambda: (
+            "invalid-file" in refusal_of_load("vj_strprompt_v1")
+            or "prompt" in refusal_of_load("vj_strprompt_v1")
+        ),
+        lambda: refusal_of_load("vj_strprompt_v1"),
+    )
     scorer("vj_nocap_v1", cost_cap_usd=None)
     attempt("refused: no cost cap in the scorer or the environment, before any call, with what the dry run estimated",
             lambda: "cost cap" in run_cmd(scorer="vj_nocap_v1", dataset="rated_v1")[2])  # fmt: skip
@@ -801,7 +835,7 @@ try:
         sid = "vj_subset_v1"
         scorer(sid)
         code, text, why = run_cmd(scorer=sid, dataset="rated_v1", judges="ja")  # noqa: RUF059
-        runs = sorted({r.split("_2026")[0] for r in _model_runs.run_ids() if r.startswith(f"{sid}__")})
+        runs = sorted({re.split(r"_20\d\d", r)[0] for r in _model_runs.run_ids() if r.startswith(f"{sid}__")})
         return code == 0 and not why and runs == [f"{sid}__ja__validation", f"{sid}__random__validation"], (
             why,
             runs,

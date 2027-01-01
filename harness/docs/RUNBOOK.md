@@ -1577,6 +1577,7 @@ lists them).
      must ask for JSON with one list of n numbers per dimension. A prompt without `{n}` is
      taken to be SummEval's, whose own count phrases are rewritten instead; a prompt with both
      is refused, since its fixed phrases would keep saying 16.
+     `prompt:` is a mapping, `prompt: {file: PATH}`; a string there is refused (`invalid-file`, naming the field and the scorer's file) by `evh scorer judge` and `evh scorer validate`.
      A worked prompt is `prompts/judge_prompt_example.txt`, which `evh init` writes into every project (the tutorial
      kit's is `tutorial/judge_prompt.txt`). Copy it and match the scorer: `{n}`, each name in `task.dimensions` as a JSON
      key (`evh scorer judge` refuses a prompt that leaves one out) and `task.scale`. The prompt file is sent whole, so
