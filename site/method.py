@@ -803,7 +803,7 @@ STEPS = [
         "Set up",
         "A new folder, the harness pinned to a release, and the tutorial kit copied in.",
         'pip install "evaluation-harness @ git+{repo}@v{version}#subdirectory=harness"\nevh init --store files --tutorial',
-        "wrote    29 file(s), the tutorial kit under tutorial/",
+        "wrote    30 file(s), the tutorial kit under tutorial/",
         GUIDE,
         "0-set-up",
     ),
@@ -971,7 +971,7 @@ def use_page(H, f: dict) -> str:
       <p class="byo-sub">Five things in your project. Nothing else is yours to write.</p>
       <div class="byo-tree" role="list">
         <div class="t-row t-root" role="listitem"><span class="t-path">your-project/</span></div>
-        <div class="t-row" role="listitem"><span class="t-path">scripts/adapter.py</span><span class="t-what"><code>call_system()</code> sends one input to your system; <code>score()</code> compares an output with a reference</span></div>
+        <div class="t-row" role="listitem"><span class="t-path">adapter.py</span><span class="t-what"><code>call_system()</code> sends one input to your system; <code>score()</code> compares an output with a reference</span></div>
         <div class="t-row" role="listitem"><span class="t-path">data/sources/</span><span class="t-what">your inputs: real ones, sampled on purpose</span></div>
         <div class="t-row" role="listitem"><span class="t-path">data/labels/</span><span class="t-what">the answers: gold for a slice you can check, silver from a model you trust</span></div>
         <div class="t-row" role="listitem"><span class="t-path">data/systems/*.yaml</span><span class="t-what">one per candidate: model, prompt, settings, price</span></div>
