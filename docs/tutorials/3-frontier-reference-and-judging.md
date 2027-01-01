@@ -23,7 +23,7 @@ system_id: briefs_opus_v1
 params:
   provider: litellm
   model: eval-opus-5
-  temperature: 0.0
+  temperature: 1.0          # this model takes only 1; a provider says which temperatures a model takes
   max_tokens: 300          # room to finish: a reference cut off mid-sentence is refused
   prompt: "Summarise the following news brief in one sentence."
   usd_per_mtok_in: 5.0

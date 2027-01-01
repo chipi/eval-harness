@@ -141,7 +141,9 @@ scenario are comparable.
 Every arm's first system id ends `_v1` (the frontier summariser is `briefs_opus_v1`). Give the
 frontier arm room to finish: `max_tokens: 1500` (a frontier model that reasons spends part of it
 thinking: one `intents_opus` reply needed 272 tokens, 214 of them reasoning, and another run of the same
-item was cut off at 600; a reference refuses a reply cut off at the token limit).
+item was cut off at 600; a reference refuses a reply cut off at the token limit). Give it `temperature: 1.0`, as
+tutorial 3 does: `eval-opus-5` refuses any other (`400 ... Only temperature=1 is supported`, in full under
+`evh arm smoke --json`).
 Silence the model libraries' progress bars and warnings in the adapter as tutorial 1's does, so the
 run's output is the harness's.
 
@@ -265,6 +267,7 @@ mkdir -p sources && curl -sSLo sources/zhang.py \
     https://raw.githubusercontent.com/chipi/eval-harness/<candidate sha>/examples/judge-validation-zhang/source.py
 evh dataset create zhang2023_v1 --source sources/zhang.py:Source --query '{"answer": "ratings"}'    # 31 MB, once
 evh dataset materialize zhang2023_v1
+echo 'data/sources/zhang2023_v1/' >> .git/info/exclude    # its items stay out of git, as the licence asks
 evh reference promote zhang2023_v1 --labels answers --tier gold --reason "three crowd ratings per summary" --by me
 ```
 
@@ -566,6 +569,25 @@ system id is refused as ambiguous (the message lists the arm ids).
 - `evh check` passes at the end.
 
 ## Still open
+
+Found by the 0.9.0 run (2027-01-01, candidate `470759980`, about $0.29: $0.28 billed and $0.008 of smokes). Every
+step ran; `evh check` passed. Fixed before the tag: tutorial 3's frontier example named `temperature: 0.0`, which
+`eval-opus-5` refuses (it now says 1.0); step 6 now keeps the Zhang et al. items out of git; tutorial 2 says which
+hash a judge's `key_file` is in. Open:
+
+- Step 3: `evh arm smoke`'s console line cuts a provider's refusal short ("... does not )"); the whole reason is only
+  under `--json`.
+- Step 3: no `evh` command lists the models a key may use; with the key in a key file, the docs' `curl .../v1/models`
+  needs it in the shell. The run found them by smoking each alias.
+- Step 11: no command adds the split's two sides to the goal's `datasets:`; the goal file is edited by hand.
+- Step 14: the study round's tab says "No chart yet: goal brief_summary has no arms on briefs_v1_validation yet"
+  while "Its arms" on the same screen lists three arms with runs there.
+- Step 14: the systems screen and "Run arms in it" offer the scorer-validation systems as arms.
+- Step 15: an inspector address naming an arm with no silver score (one made after the re-score) logs a console 400.
+- Step 6: `evh scorer validate` runs recorded dirty when the systems it writes are not committed in between; no doc
+  says to commit between them.
+- `evh view overview` calls its whole sum "billed", though a run with no bill is counted at the price table.
+- Not rechecked this run: a sweep's "MEASURED none" per model, and the inspector's Conditions header.
 
 Found by the 0.8.3 run (2026-11-27, candidate `7774791ce`, $0.17 billed). The items below held where it checked them;
 it did not recheck a sweep's "MEASURED none" printed once per model, the inspector's "no model", a hidden tab asking
