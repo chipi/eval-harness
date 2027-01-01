@@ -10,7 +10,7 @@ The version lives in `scripts/_version.py`; a release is the git tag `v<version>
 release workflow refuses a tag that disagrees with that file or has no section here. A change
 that can move a result is never a patch release without saying so under **Changed**.
 
-## 0.9.0 — 2026-11-29
+## 0.9.0 — 2027-01-01
 
 What a lab training a learned controller needs ([RFC-042](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-042-what-a-learned-controller-needs.md)), and items an adapter can trust ([RFC-044](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-044-items-an-adapter-can-trust.md)): pictures as items, a dataset's readers, the whole stop error. **Some results move** (below). Data format 7 becomes 8: run `evh migrate --by NAME`, and move the pin in the same commit. Changes that can stop a run that worked on 0.8.3: every command's new name, an `EVAL_JUDGE_<NAME>` variable, a promotion over a guard or on a selection-only dataset, a paired test across references, a text item that is not UTF-8, a repeat that is not the same measurement ([UPGRADING](https://github.com/chipi/eval-harness/blob/main/harness/docs/UPGRADING.md)).
 
