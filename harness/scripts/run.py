@@ -354,6 +354,11 @@ class ServerUnreachable(RuntimeError):
     """An item's every model call failed because the server could not be reached."""
 
 
+class ProviderKeptFailing(ServerUnreachable):
+    """An item's call kept failing with an error the core (or the adapter's TRANSIENT_MARKERS) calls transient, past every
+    retry: the server answered, so it is not "unreachable", but the run stops the same way (exit 75, resume later)."""
+
+
 class SystematicFailure(RuntimeError):
     """Most items failed: an adapter or configuration error, not unlucky items, so the pass stops."""
 
@@ -1095,9 +1100,12 @@ def _call_item(
         if not plan.once and is_transient(exc, plan.extra_transient):
             # The provider kept failing past every retry: weather, not this item. Stop, as for an
             # unreachable server, so --resume calls it again later.
-            raise ServerUnreachable(
-                f"item {item['item_id']}: the provider kept failing after its retries: {type(exc).__name__}: {exc}"
-            ) from exc
+            stop = ProviderKeptFailing(
+                f"item {item['item_id']}: the provider kept answering with an error it treats as transient, and the "
+                f"retries ran out: {type(exc).__name__}: {exc}"
+            )
+            stop.failed_items = list(st.failed_items)  # type: ignore[attr-defined]  # the run's record keeps them
+            raise stop from exc
         secrets = _providers.secret_values(plan.params)
         st.failed_items.append({"item_id": item["item_id"], "error": _error_text(exc, secrets)})
         _events.say(

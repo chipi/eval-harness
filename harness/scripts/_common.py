@@ -1116,7 +1116,7 @@ EXIT_PARTLY = (
 EXIT_PROBLEMS = 6  # the command's checks ran and some failed (validate, importer-check, arm-smoke, ...)
 EXIT_NOTHING = 7  # it ran and measured nothing
 EXIT_INTERNAL = 70  # an error nothing caught, in the harness or the project's code: a traceback on stderr
-EXIT_TRY_LATER = 75  # a server could not be reached: run the same command again later, it resumes
+EXIT_TRY_LATER = 75  # try later: a server could not be reached, or a provider kept answering with an error it calls transient; the same command again resumes
 EXIT_INTERRUPTED = 130  # Ctrl-C
 EXIT_PIPE = (
     141  # the reader of its output closed the pipe (`evh … | head`): as a program ended by SIGPIPE reports

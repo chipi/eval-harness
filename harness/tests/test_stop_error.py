@@ -134,7 +134,7 @@ try:
     msg, body = str(stopped.get("message", "")), str(stopped.get("body", ""))
     check(
         "the run's record says what stopped it: the error's type and its whole message (over 300, up to 4,000 characters)",
-        stopped.get("type") == "ServerUnreachable" and BIG in msg and 300 < len(msg) <= 4000,
+        stopped.get("type") == "ProviderKeptFailing" and BIG in msg and 300 < len(msg) <= 4000,
         (stopped.get("type"), len(msg)),
     )
     check(
@@ -286,7 +286,7 @@ try:
         "the type and the status stay",
         s_out.get("message") in (None, HIDDEN_WHAT)
         and "body" not in s_out
-        and s_out.get("type") == "ServerUnreachable"
+        and s_out.get("type") == "ProviderKeptFailing"
         and s_out.get("status") == 503
         and BIG not in text,
         s_out,

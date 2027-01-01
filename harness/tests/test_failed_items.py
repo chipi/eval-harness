@@ -145,7 +145,10 @@ try:
     r = evh("run", "create", "--system", "weather_v1", "--dataset", "tickets_v1")
     check(
         "a transient error past its retries is weather: the run stops with 75, to resume later",
-        r.returncode == 75 and "kept failing after its retries" in (r.stdout + r.stderr),
+        r.returncode == 75
+        and "an error it treats as transient" in (r.stdout + r.stderr)
+        and "ServerUnreachable" not in (r.stdout + r.stderr)
+        and "could not be reached" not in (r.stdout + r.stderr),
         (r.stdout + r.stderr)[-400:],
     )
 finally:

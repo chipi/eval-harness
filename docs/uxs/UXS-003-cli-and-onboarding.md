@@ -76,7 +76,7 @@ models).
 - **Exit codes** ([Runbook: exit codes](../../harness/docs/RUNBOOK.md#exit-codes)): one meaning
   each: 0 done; 1 refused; 2 a usage error; 3 a judge scorer not validated; 4 stopped early by the cost
   cap, the partial results kept and resumable; 5 some runs of a sweep failed; 6 the checks ran and some
-  failed; 7 nothing measured; 70 an error nothing caught; 75 a server not reached; 130 interrupted.
+  failed; 7 nothing measured; 70 an error nothing caught; 75 try later (a server not reached, or a provider that kept answering with a transient error); 130 interrupted.
 - **Who acted:** a command that writes takes `--by person:NAME` (or `agent:NAME` with
   `EVH_FOR=person:NAME`); the default is `EVH_ACTOR`, else the terminal's user, and `unknown` with
   no terminal. A decision (promote, roll back, close a round, unseal) refuses `unknown`.
