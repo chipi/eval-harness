@@ -70,16 +70,24 @@ def _set_licence(doc: dict[str, Any], licence: str, said: list[str]) -> None:
 
 
 def _readers_named(text: str) -> list[str] | None:
-    """The readers a `--readers` value names; None for `none` (any system may read it). An empty value names no one and
-    is refused: an unset shell variable must not open a private dataset."""
-    if text.strip().lower() == "none":
+    """The readers a `--readers` value names; None for `open` (any system may read it). An empty value names no one and
+    is refused: an unset shell variable must not open a private dataset. `none` is refused too: it reads as "no one",
+    and clearing would let any system read the dataset."""
+    word = text.strip().lower()
+    if word == "open":
         return None
+    if word == "none":
+        die(
+            "--readers none is refused: it reads as 'no one may read', but clearing the readers lets any system read "
+            "the dataset. To clear them, say `--readers open`; to keep it private, name the systems that may read it",
+            "bad-argument",
+        )
     names = [x.strip() for x in text.split(",") if x.strip()]
     bad = [x for x in names if any(c.isspace() for c in x)]
     if not names:
         die(
             f"--readers {text!r} names no reader, so it is refused (an unset shell variable would open the dataset): "
-            "`--readers none` clears the readers, and any system may then read it; otherwise name system ids or "
+            "`--readers open` clears the readers, and any system may then read it; otherwise name system ids or "
             "globs, comma-separated (a_v1,b_*)",
             "bad-argument",
         )

@@ -638,7 +638,7 @@ try:
         and all(x.get("sha256") for x in ask_ev["shown"]),
         ask_ev,
     )
-    evh("dataset", "set", "tk_v1", "--readers", "none")
+    evh("dataset", "set", "tk_v1", "--readers", "open")
     free = evh("study", "ask", "g/s1", "--json")
     free_state = (json.loads(free.stdout)["result"] if free.returncode == 0 else {}).get("state") or {}
     free_items = free_state.get("weakest_items") or []
@@ -760,7 +760,7 @@ try:
     )
     wide = [
         evh("dataset", "set", "tk_v1_test", "--readers", x)
-        for x in ("a_v1,b_*,c_v1", "*", "b*", "c_v1", "none")
+        for x in ("a_v1,b_*,c_v1", "*", "b*", "c_v1", "open")
     ]
     check(
         "a split cannot widen its readers: another system, a wider glob, a glob it cannot show narrows, clearing: all "
@@ -797,7 +797,7 @@ try:
         r.returncode == 0 and v2.get("readers") == READERS and v2.get("text") == "hidden",
         (out(r)[-300:], v2.get("readers"), v2.get("text")),
     )
-    r = evh("dataset", "set", "tk_v2", "--readers", "none")
+    r = evh("dataset", "set", "tk_v2", "--readers", "open")
     check(
         "... and cannot clear them",
         r.returncode != 0 and "narrow that, not widen it" in out(r) and record("tk_v2")["readers"] == READERS,
@@ -1039,7 +1039,7 @@ try:
         all(
             e.returncode != 0
             and "bad-argument" in out(e)
-            and "--readers none" in out(e)
+            and "--readers open" in out(e)
             and "clears" in out(e)
             for e in empties
         )
@@ -1048,7 +1048,17 @@ try:
     )
     r = evh("dataset", "set", "clr_v1", "--readers", "none")
     check(
-        "`--readers none` clears them, and says what it did: any system may now read the dataset",
+        "`--readers none` is refused bad-argument (it reads as 'no one', and would open the dataset to any system), "
+        "naming `--readers open`; the record is as it was",
+        r.returncode != 0
+        and "bad-argument" in out(r)
+        and "--readers open" in out(r)
+        and record("clr_v1")["readers"] == READERS,
+        out(r)[-300:],
+    )
+    r = evh("dataset", "set", "clr_v1", "--readers", "open")
+    check(
+        "`--readers open` clears them, and says what it did: any system may now read the dataset",
         r.returncode == 0
         and "readers" not in record("clr_v1")
         and "any system may now read it" in out(r)

@@ -52,7 +52,7 @@ def body(*, dataset_id: str, to: str, query: str) -> dict[str, Any]:
             f"{dataset_id} may be read only by {', '.join(names)}"
             + (f" (readers it has from {', '.join(where)})" if where else "")
             + ": a dataset that names its readers is never published (it would leave the machine for anyone). "
-            f"Clear them first: evh dataset set {', '.join(where or [dataset_id])} --readers none",
+            f"Clear them first: evh dataset set {', '.join(where or [dataset_id])} --readers open",
             "not-allowed",
         )
     try:

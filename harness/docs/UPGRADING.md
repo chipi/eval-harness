@@ -118,7 +118,7 @@ script that made one and expected its text shown sets `text` by hand. A dataset 
 widen them. A dataset's readers are its own met with every ancestor's, read at each check, so readers set on a parent later close its earlier parts
 too; one made from a parent no longer in the project is refused for every system until it names readers of its own (`evh dataset set D --readers …`).
 `evh dataset set D --readers ""` (and a blank or a comma) no longer clears the readers: it is refused (`bad-argument`), so an unset
-shell variable cannot open a private dataset. A script that cleared them that way says `--readers none`. A record with a key that looks like a
+shell variable cannot open a private dataset. A script that cleared them that way says `--readers open` (`--readers none` is refused too: it reads as "no one"). A record with a key that looks like a
 misspelt `readers` (`reader`, `readres`, `Readers`: within two edits) or a `readers` that is not a list of names is refused for every
 system, naming the key or the value, and "no one may read D until it is fixed"; it was open (the key) or refused as "may be read only by ;" (the value).
 

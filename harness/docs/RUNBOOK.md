@@ -57,7 +57,7 @@ What is measured on: items, their labels and the guard on test sets.
 | fields on an existing dataset | `evh dataset create … --update-fields --fieldset … --fields …` |
 | validation and test | `evh dataset split … --test 0.3 --seed 7 [--key F]` · the split rule is `--split-by hash\|time` (hash is the default, and the seed applies to hash; the hash split's share is approximate, each item picking its side on its own: `--test 0.4` on 20 items gave 15 and 5 in the 0.8.1 newcomer run, and can give 10 and 10; read the counts it prints, since a held-out look needs at least 7 test items at its first look, and `evh study confirm` names the fewest) |
 | a dataset for choosing, never evidence | `evh dataset create … --use selection`, or `evh dataset set D --use selection\|evidence` (a mark on the record, no new version). The validation side of a split is one without a mark. A goal never decides on it (no recommendation, out of the home page's glance) and `evh run promote` and `evh round close --promote` refuse a run on it (`not-allowed`). `evh goal leaderboard`, the goal page, the glance and the arms page leave its runs out and say so in one line (`left out: N dataset(s) for selection only`; `evh goal leaderboard G --include-selection` shows them, marked `selection`); a view that names the dataset (`evh dataset leaderboard D`, `evh stats pair`, `evh stats family`, `evh comparison show`, `evh round evidence`, its catalog page) shows its runs headed `selection only: not evidence`, with `selection_only: true` in `--json` |
-| who may be called on a dataset | `evh dataset set D --readers a_v1,b_*` (system ids or globs; a judge is `judge:<scorer_id>/<judge_id>`; `--readers none` clears it; no new version). Any other system, judge, smoke, replay or publish is refused (`not-allowed`) before any call and before anything is written: see "Who may be called on a dataset" below |
+| who may be called on a dataset | `evh dataset set D --readers a_v1,b_*` (system ids or globs; a judge is `judge:<scorer_id>/<judge_id>`; `--readers open` clears it; no new version). Any other system, judge, smoke, replay or publish is refused (`not-allowed`) before any call and before anything is written: see "Who may be called on a dataset" below |
 | a sealed held-out side | `evh dataset split … --split-by time --key F --at T --seal [--count-by F,…]` · Each side gets the parent's references on its own items, promoted from the same label set at the same tier, recorded with who split it; an existing reference is kept; the sealed test side gets none and the command to run after unsealing is printed. A parent with references needs `--by` or `EVH_ACTOR` (bad-argument otherwise). `evh heldout unseal …_test --system S --reason "…"` |
 | pick for the next version | `evh dataset pick … --item … --for V` · `evh dataset picks [--for V]` |
 | the next version of a dataset | `evh dataset extend V1 --as V2 --picks` (or `--pick ITEM …`) |
@@ -265,10 +265,10 @@ same words from the dataset's profile and never the picture (a release carries n
 
 **Who may be called on a dataset** (RFC-044 C). A dataset may name `readers`: system ids or globs (`a_v1`, `b_*`), and a
 judge as `judge:<scorer_id>/<judge_id>` (`judge:*` is every judge). With none, any system may read it, as before.
-`evh dataset set D --readers a_v1,b_*` sets them and `evh dataset set D --readers none` takes them off (as `--licence none`
-does); it is not a new version, and the command says the change (`readers (any system) -> a_v1, b_*`; a clear says "readers
+`evh dataset set D --readers a_v1,b_*` sets them and `evh dataset set D --readers open` takes them off (`--readers none` is refused: it reads as "no one may read"); it is
+not a new version, and the command says the change (`readers (any system) -> a_v1, b_*`; a clear says "readers
 a_v1, b_* cleared: any system may now read it"). `--readers ""` (an unset shell variable, a blank, a comma) is refused
-(`bad-argument`), so it cannot open a private dataset by accident: to clear them say `--readers none`. `evh dataset show D`,
+(`bad-argument`), so it cannot open a private dataset by accident: to clear them say `--readers open`. `evh dataset show D`,
 the dataset's catalog page and MCP's dataset answer say "read only by a_v1, b_*".
 
 With readers set, every route by which an item's content reaches a model or leaves the machine is checked before any call and
