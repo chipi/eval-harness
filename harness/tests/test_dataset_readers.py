@@ -387,7 +387,10 @@ try:
     r = evh("run", "sweep", "--systems", "d_v1", "--dataset", "tk_v1")
     check(
         "sweep: a lone refused arm has no rest, and the command does not say the rest still ran",
-        r.returncode != 0 and "d_v1 is not one" in out(r) and "The rest still ran" not in out(r) and calls() == before,
+        r.returncode != 0
+        and "d_v1 is not one" in out(r)
+        and "The rest still ran" not in out(r)
+        and calls() == before,
         out(r)[-500:],
     )
     r = evh("run", "sweep", "--systems", "d_v1", "c_v1", "--dataset", "tk_v1")
