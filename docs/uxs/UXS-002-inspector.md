@@ -28,6 +28,8 @@ Its state lives in the URL, so every link from the catalog opens a ready compari
   `evaluation_harness.stats`; `evh comparison show` calls the same function.
 - **Refuse and say why.** Arms that cannot be tested against the baseline are set aside with a
   note, never tested anyway.
+- **Pictures.** The local inspector shows a picture item as a picture, up to 10 MB; a public server answers `not-public`. The CLI, the
+  sheet and the profile say "picture, N KB, sha256 …" and never show the bytes.
 - **Item text only here.** The static pages never carry it, unless the repository already publishes it (a profile written `--with-text`, refused unless git has committed every item's file). A public deployment never returns the
   item itself, and shows an arm's output or a reference's text only when it publishes them
   (`evh catalog serve --publish outputs,references`); otherwise the item view says which it withholds.
@@ -310,7 +312,7 @@ browser, the same model.
 | a round's arms (the goal page's **inspect** button on a round) | `evh comparison show --round rN [--goal g]`: the goal's measure, against the round's leader; arms with no score on it are named and left out |
 | filter, breakdown | `--where field:value` (repeatable), `--by field` |
 | notes, verdicts, conditions, breakdown | printed in that order (notes as `NOTE:` lines) |
-| the item view | `evh comparison items --runs A,B --item <item_id>`: fields, the item itself, the reference, each arm's output under `(run <run_id>)`, or `(run <run_id> · shown the latest of N repeats; the score is the mean of all N)` for a repeated arm; an item whose adapter left something to open (a trial's directory: `meta["artifact"]`) adds `· artifact artifacts/…` to that line, and the page draws it as a link to the directory the server serves read-only (a path not served, one not on this machine and one refused are said as text; `--json` carries `views[arm].artifact` and `artifacts`) |
+| the item view | `evh comparison items --runs A,B --item <item_id>`: fields, the item itself (a picture item as a picture on the local inspector, else "picture, N KB, sha256 …"), the reference, each arm's output under `(run <run_id>)`, or `(run <run_id> · shown the latest of N repeats; the score is the mean of all N)` for a repeated arm; an item whose adapter left something to open (a trial's directory: `meta["artifact"]`) adds `· artifact artifacts/…` to that line, and the page draws it as a link to the directory the server serves read-only (a path not served, one not on this machine and one refused are said as text; `--json` carries `views[arm].artifact` and `artifacts`) |
 | the per-item table | `evh sheet show D --runs a,b`: every item's score per arm (the sheet; `--scores-only` leaves the outputs out) |
 | only where they disagree | `--disagree 1` (an arm scored against a label set is chosen like any) |
 | the sheet | `evh sheet show D --runs A,B [--metric M\|SCORER/M] [--wrong-against SET] [--new-vs V] [--disagree] [--split] [--unlabelled] [--judge-disagrees] [--where field:value] [--by field] [--scores-only]` |

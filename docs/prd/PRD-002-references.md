@@ -102,7 +102,7 @@ against the books in [LABELS_ANALYSIS_0.6.0](https://github.com/chipi/eval-harne
   `--kind model` when a tool filled it. A filled `pick` or `score:` column is a judgement, not a label: it becomes
   unvalidated judged runs (`--scorer`, PRD-003), never a label set.
 - **FR2.4**: `evh label from-run S --run R` makes a `model` set of a finished run's outputs and calls nothing;
-  it refuses what `evh run promote` refuses (a dirty tree, an unknown build), an unfinished, derived or other-dataset
+  it refuses every dirty tree (`evh run promote` refuses one only when it read a changed file) and an unknown build, an unfinished, derived or other-dataset
   run, an empty output and outputs that stopped at `max_tokens` (`--allow-cut-off`).
 - **FR2.5**: `evh label from-capture` makes a `rule` set from a capture's recorded outcomes (PRD-014).
 - **FR2.6**: A set is never edited; a correction is a new set. Labels follow the item by its sha256.

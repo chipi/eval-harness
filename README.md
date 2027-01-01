@@ -135,7 +135,8 @@ Most eval code answers "which scored highest". That is the easy half. The hard h
 whether the answer survives being asked again, and this harness is built around that. It
 is deliberately small: it imports nothing domain-specific, and everything about your
 system lives in one file, `adapter.py`, with two functions, `call_system` and `score`
-(plus optional `warmup` and `fingerprint` hooks).
+(plus optional `warmup` and `fingerprint` hooks). `call_system` may take an optional third parameter, the item, for
+a picture or any other file that is not text.
 
 - **A frozen dataset.** Items are hashed; a run records `items_sha256`. Change the data
   and you get a different id, not a silently different number.
@@ -158,7 +159,7 @@ system lives in one file, `adapter.py`, with two functions, `call_system` and `s
   concluded.
 
 And it **refuses** to mislead: it won't compare runs measured on different data, it won't
-promote a baseline from a dirty or unknown build, and a reference set is only ever labels promoted on
+promote a baseline from a run that read a changed file or from an unknown build, and a reference set is only ever labels promoted on
 purpose, its tier (gold or silver) and its source (a person, a model, a rule) recorded beside it.
 The refusals are the product.
 

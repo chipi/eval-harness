@@ -67,7 +67,9 @@ defines no field, a project declares its own
 ### FR1: Datasets and versions
 
 - **FR1.1**: `evh dataset create … --source-dir …` freezes items with their sha256;
-  `evh dataset materialize` builds a hash-checked copy.
+  `evh dataset materialize` builds a hash-checked copy. A text item must be valid UTF-8 (`invalid-file`, naming the
+  item and the offset otherwise); `--content bytes` freezes items that are not text, and `evh dataset set D --content
+  text|bytes` settles a dataset made before 0.9.0.
 - **FR1.2**: `--from DATASET_ID` records `derived_from`: the parent and the item ids added,
   removed and changed. `evh check` V2 fails a version whose parent is gone.
 - **FR1.3**: The catalog links versions both ways with what changed, and a version no arm has run

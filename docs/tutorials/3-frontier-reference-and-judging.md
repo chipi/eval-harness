@@ -49,7 +49,7 @@ What `evh label from-run` refuses, and why:
   (`briefs_opus_v2`) and run again (`--allow-cut-off` is for outputs that end at the cap by
   design). `evh run create`
   already warns, naming the items, when outputs stop at the cap.
-- **A run from a dirty tree, or of an unknown build** (as `evh run promote` does), an unfinished run,
+- **A run from a dirty tree, or of an unknown build** (`evh run promote` is looser: it refuses a dirty run only when it read a changed file), an unfinished run,
   or a derived one (rescored or judged).
 
 The tier is yours to choose when you promote, with the reason; the reference records that its labels

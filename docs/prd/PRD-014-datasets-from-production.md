@@ -137,6 +137,11 @@ GitHub issues, every decision in a ledger, every issue closed with a comment tha
 - **FR6.1**: `text: hidden` on a dataset keeps every text derived from it (sources, outputs, label and reference
   texts, judge reasons, text and URL field values, source links) off every public surface: the catalog, the
   inspector, MCP, and a deployment's copy. Counts and scores stay.
+- **FR6.2**: `readers` on a dataset names the systems (ids or globs) and judges (`judge:<scorer_id>/<judge_id>`) that may
+  be called on it, set with `evh dataset set D --readers …`. Any other is refused before any call, on every route that
+  sends an item to a model. `--readers open` clears it; `--readers ""` and `--readers none` are refused. A dataset made from
+  it keeps its readers and may narrow them, never widen them. `text: hidden` does not do this: it keeps text off public pages
+  and stops no call (RFC-044 C).
 
 ### FR7: Production as an arm, and agreement
 

@@ -87,8 +87,10 @@ changes, make `tickets_v2`: editing a frozen item silently invalidates every num
 on it ([tutorial 4](tutorials/4-rounds-and-versions.md) makes a version).
 
 **Keep your sources under version control** (or gitignore them, if you cannot redistribute
-them: the dataset's hashes are the record either way). An untracked input makes the tree
-"dirty", and a run from a dirty tree cannot become a reference or a baseline.
+them: the dataset's hashes are the record either way). To restrict which systems may be called on a dataset, set
+`--readers` on it (`evh dataset set D --readers a_v1,b_*`). An untracked input makes the tree
+"dirty". A run from a dirty tree cannot become a reference, and cannot become a baseline if it read a file that
+changed.
 
 ## 2 · Materialize
 
@@ -142,7 +144,8 @@ cp tutorial/goals/tickets_summary.yaml data/goals/
 ## 4 · Run the best arm first
 
 Commit **before** measuring. A run records the commit it ran on; from a dirty tree that commit
-does not describe what ran, and the run cannot become a reference or a baseline. (Run
+does not describe what ran. The run cannot become a reference. It cannot become a baseline if it
+read a changed file, if it was made before 0.9.0, or if its reads were not observed. (Run
 directories themselves never count as dirt.)
 
 ```bash
@@ -344,7 +347,7 @@ tickets_summary's baseline on tickets_v1: version 1
 
 `lead2` ran three times; any of its repeats can be promoted, and the baseline records every
 repeat and their mean under `repeats`, the number the catalog, the inspector and the tests read.
-Refused if the run came from a dirty tree, if its build is unknown, or if the reason is under
+Refused if the run read a file that changed (a dirty run that read none is promoted), if it was made before 0.9.0, if its build is unknown, or if the reason is under
 three words: six months from now, "why is this the baseline?" must have an answer. The baseline
 is the goal's (`tickets_summary`), version 1; the next promotion writes version 2 beside it, with
 the paired test of the new arm against this one frozen in (when both were scored against the same reference), and `evh baseline rollback` goes back.

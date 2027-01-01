@@ -48,6 +48,10 @@ EOF
   harness times the call itself. The tokens and the cost are the adapter's to report: **the harness never prices a
   custom adapter's tokens**, so a `cost_usd` that is left out is recorded as unknown, not as zero. This one computes it
   from the prices its system declares.
+- `call_system(text, params, item)` may take a third parameter, and is passed the item when it does. `item` has
+  `item_id`, `dataset_id`, `media_type`, `fields` and `tags`, and `item.read()` gives the file's exact bytes. A dataset
+  of pictures or other non-text files (`--content bytes`) needs it: `text` is `""` for such an item. This adapter reads
+  text and needs none of it. The fields are in [INTEGRATION](../../harness/docs/INTEGRATION.md).
 - `score(output, reference)` returns numbers. It is called with `reference=None` when there is no reference, as
   here, so a measure that needs none (a length, a format check) is the one to start with.
 - Beside them, the adapter says what its metrics are. `METRIC_KINDS` gives `words_out` the kind `quality`: ranked,
