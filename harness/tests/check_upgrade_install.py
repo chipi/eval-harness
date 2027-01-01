@@ -134,16 +134,31 @@ def make_project(proj: Path, store: str, evh: Path, env: dict) -> list:
     must(["git", "init", "-q"], proj, env)
     must(["git", "add", "-A"], proj, env)
     must(["git", "commit", "-qm", "the tutorial kit"], proj, env)
-    must([evh, "dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets"], proj, env)
-    must([evh, "dataset-materialize", "--dataset-id", "tickets_v1"], proj, env)
-    for s in SYSTEMS:  # data-put works in both stores
+    # The previous release speaks its own command names: 0.9.0 renamed them (dataset-create is dataset create).
+    named = sh([evh, "dataset", "create", "--help"], proj, env)[0] == 0
+    if named:
+        must([evh, "dataset", "create", "tickets_v1", "--source-dir", "tutorial/tickets"], proj, env)
+        must([evh, "dataset", "materialize", "tickets_v1"], proj, env)
+    else:
+        must(
+            [evh, "dataset-create", "--dataset-id", "tickets_v1", "--source-dir", "tutorial/tickets"],
+            proj,
+            env,
+        )
+        must([evh, "dataset-materialize", "--dataset-id", "tickets_v1"], proj, env)
+    for s in SYSTEMS:  # data-put (data set) works in both stores
         f = f"{s}.yaml"
-        must([evh, "data-put", "--path", f"systems/{f}", "--file", f"tutorial/systems/{f}"], proj, env)
+        put = ["data", "set", f"systems/{f}"] if named else ["data-put", "--path", f"systems/{f}"]
+        must([evh, *put, "--file", f"tutorial/systems/{f}"], proj, env)
     must(["git", "add", "-A"], proj, env)
     must(["git", "commit", "-qm", "the systems", "--allow-empty"], proj, env)
     for s in SYSTEMS:
-        must([evh, "run", "--system", s, "--dataset", "tickets_v1"], proj, env)
-    out = must([evh, "runs-list"], proj, env)
+        must(
+            [evh, *(["run", "create"] if named else ["run"]), "--system", s, "--dataset", "tickets_v1"],
+            proj,
+            env,
+        )
+    out = must([evh, *(["run", "list"] if named else ["runs-list"])], proj, env)
     return re.findall(r"^(tickets_\w+_\d{8}T\d{6}Z)\s", out, re.M)
 
 
