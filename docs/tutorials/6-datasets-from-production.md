@@ -91,6 +91,10 @@ promote them, at the tier you choose and with the reason
 need engineering?") would be scored against, beside a person's labels; the six-ticket summarisers are not.
 `examples/triage-fleet/` is a full project built this way, on a real agent's decisions.
 
+Labels that a script made, from a dataset or by a rule of its own, come in with `evh label import --kind rule` or
+`--kind dataset`, and `--made-by "SCRIPT at COMMIT"` names the generator. Either kind is refused without `--made-by`, and
+`--made-by` is refused without either kind.
+
 ## 4 · Validation and test
 
 ```bash
@@ -213,3 +217,9 @@ and whether a capture shows it did ([RUNBOOK §15b](../../harness/docs/RUNBOOK.m
 `evh dataset from-capture --hide-text` marks the dataset `text: hidden`: its items, its arms' outputs, its
 references' texts and its text fields stay off every public page, the public inspector and a public `evh mcp serve`,
 while its numbers are shown.
+
+`text: hidden` keeps text off public pages. It does not stop a system from being called on the dataset. `readers` does:
+`evh dataset set tickets_desk_v1 --readers desk_router_v1,desk_*` names the systems that may be called on it, and a judge
+as `judge:<scorer_id>/<judge_id>`. Any other system is refused before any call, on every route that would send an item to
+a model. `--readers open` clears the rule; `--readers ""` and `--readers none` are refused. A dataset made from this one
+(a split, a new version) keeps its readers and may narrow them, never widen them.

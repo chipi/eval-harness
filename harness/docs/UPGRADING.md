@@ -16,6 +16,9 @@ steps that brought it forward, so run `evh migrate` with 0.8.3 first. No run is 
 A server that reads your repository as it pulls it (a catalog or MCP server on its own checkout, with the harness at your pin)
 reads the data at every commit it pulls: 0.9.0 refuses format 7 (`old-format`), and 0.8.3 refuses format 8 (`mismatch`).
 Commit the pin's move and the migrated data together, in one commit, so that no commit it pulls has one without the other.
+The data format stays 8 between the 0.9 betas, but an earlier 0.9 beta cannot read a dataset record that has `content` (or
+`readers`): it refuses it with `V1 ... Additional properties are not allowed ('content' was unexpected)`. So a project that
+sets `content` or `readers` moves its pin in the same commit as that data.
 
 `evh migrate` can stop, with nothing written (`not-materialized`), on a reference whose texts are kept out of the project
 (`redistributed: false`), are not on this machine, and whose hashed authorship the step rewrites: before migrating, put each
@@ -45,6 +48,9 @@ already held a score under the same key with other rows (`would-overwrite`) stop
 sorted before it written and the rest not. Now nothing is written and the one refusal names every refused run with its cause. A script that
 relied on the partial write adds `--skip-refused`, which writes the others, lists what it skipped (`skipped` in `--json`) and
 exits 5 (`EXIT_PARTLY`) when it skipped any; 0 when it skipped none. `evh round open --scoring` re-scores the carried arms the same way: all or none, with no `--skip-refused`.
+The refusal now names the first row and key in which the held score and the re-score differ, with both values. A run whose
+adapter reports a `cost_usd` other than its bill (`_meta.usage.cost`), or none, and an adapter whose `extra` names a key its
+`score` also returns, were refused for an unchanged adapter: they are now "already scored", the held costs standing.
 
 **A script that relied on `evh arm smoke` exiting 6 for `determinism` on a hosted model, or at a temperature above 0,
 now sees exit 0:** the smoke prints it as `note: determinism: ...` and lists it in `notes` (its `--json`), not in `flags`. A
@@ -67,7 +73,7 @@ it would leave a new dataset as the only fix): every reader of it (`evh run crea
 number as `items_replaced` in its metrics. Settle it, once, with `evh dataset set D --content text` (refused while an item is not
 UTF-8: the refusal names it) or `evh dataset set D --content bytes` (the items are not text: the adapter must take the item,
 `call_system(text, params, item)`, or a run is refused before any call). It is not a new version, and no run measured on the
-dataset changes. To find the datasets that need it: `evh dataset show D` says "content: not said" for each. A dataset whose items
+dataset changes. To find the datasets that need it: `evh dataset show D` prints `content      not said (made before 0.9.0: …)` for each. A dataset whose items
 are all valid UTF-8 warns about nothing and only needs `--content text` to say so.
 
 **The judge's item file, for a hand-made dataset with no `source_path`, is `<item_id>`** (RFC-044 B): `evh scorer judge` and `validate`
@@ -96,6 +102,11 @@ command, declare them (`READS = ["tools/", "config.yaml"]`, paths from the proje
 process's own reads. `evh run list --json` gains `dirt` and `dirt_read` on a dirty run (a public server gives `dirt_read_count` instead, no paths), and `evh run compare --json` a `dirt` per
 dirty side. `evh label from-run` still refuses every dirty run.
 
+**`evh model onboard` of an LLM with `--system` or `--dataset` is refused** (`bad-argument`): it ignored them and sent three text
+probes through the deployment's endpoint. An LLM is probed with a fixed text and sends no item of any dataset; a script that passed them
+to check a system on a dataset runs `evh arm smoke --system <id> --dataset <id>` (the dataset's `readers` are checked there). An ML
+model or a baseline is onboarded through `--system` and `--dataset` as before.
+
 **Nothing changes until a dataset names `readers`** (RFC-044 C): a dataset with none is read by any system, as before. When you
 set them (`evh dataset set D --readers a_v1,b_*`), any other system is refused (`not-allowed`) before any call on `evh run create`
 (and a sweep's arms, a study's trials and the API's and MCP's jobs), `evh arm smoke`, `evh model onboard --system`, `evh faithfulness
@@ -106,6 +117,10 @@ before), and a new version made `--from` a hidden dataset, or a dataset that nam
 script that made one and expected its text shown sets `text` by hand. A dataset made from another may narrow the readers, never
 widen them. A dataset's readers are its own met with every ancestor's, read at each check, so readers set on a parent later close its earlier parts
 too; one made from a parent no longer in the project is refused for every system until it names readers of its own (`evh dataset set D --readers …`).
+`evh dataset set D --readers ""` (and a blank or a comma) no longer clears the readers: it is refused (`bad-argument`), so an unset
+shell variable cannot open a private dataset. A script that cleared them that way says `--readers open` (`--readers none` is refused too: it reads as "no one"). A record with a key that looks like a
+misspelt `readers` (`reader`, `readres`, `Readers`: within two edits) or a `readers` that is not a list of names is refused for every
+system, naming the key or the value, and "no one may read D until it is fixed"; it was open (the key) or refused as "may be read only by ;" (the value).
 
 **Your own docs, scripts and skills name the old commands** too, and each is a one-off sweep. An old name exits 2 and
 names its replacement, so a missed one fails loudly, not wrongly. Find the hyphenated names, 139 of the 157, with
@@ -125,9 +140,9 @@ read its pointer. Look in:
   already print `0.9.0` and take the old names. Try the old name: `catalog-serve --help` (after `evh`) exits 0 on those and on 0.8.x,
   and 2 on 0.9.0 (`evh catalog serve --help` exits 0 on both, as the old build reads `serve` as an argument).
 
-The first five items, the tenth and the last four before "No action needed" can stop a run that worked before; the fourth and
-fifth, the four after them and the last two can move a result (a run read in one place before is read in another, or a round's
-verdict reads another baseline). This section lists what moves a result or stops a run; the rest is in the release notes.
+Counting the items below, items 1 to 6, 9, 11, 12, 13, 15 and 16 can stop a run that worked before; items 7 to 10, 12 and
+14 can move a result (a run read in one place before is read in another, or a round's verdict reads another baseline). Item
+17 changes what a public server shows. This section lists what moves a result or stops a run; the rest is in the release notes.
 
 - **Every command is `evh <domain> <verb>`, and the 0.8.3 names are gone** ([RFC-043](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-043-commands-by-domain.md)).
   A script, a Makefile or a doc that calls an old name stops (exit 2), and the refusal names the new command (`validate`: use `evh check`) or option (`--dataset-id`:

@@ -86,7 +86,7 @@ the [Runbook](../../harness/docs/RUNBOOK.md); the first evaluation, step by step
   reference, `scores/<scorer>@<reference>/{score.json, metrics.json, predictions.jsonl}`; each
   `metrics.json` carries the fingerprint (RFC-001).
 - **FR2.2**: `--dry-run` prints the calls, tokens and estimated cost and calls nothing; `--scratch` runs a throwaway pass under `.build/scratch/runs/`.
-- **FR2.3**: `--repeat N` measures a system's run-to-run spread; it is refused (would-overwrite) when the system already has a plain run on the dataset; use `--purpose repeat --of <run_id>` to repeat a run. `--purpose repeat` is refused without `--of`, and `--of` must name a run of the same system and dataset. A repeat that is the same measurement (equal data, deployment, settings and adapter) is read in the arm of the run it repeats; any other is read under `repeats`. A `--scratch`, `--resume` or `--labels` repeat is not refused.
+- **FR2.3**: `--repeat N` measures a system's run-to-run spread; it is refused (would-overwrite) when the system already has a plain run on the dataset; use `--purpose repeat --of <run_id>` to repeat a run. `--purpose repeat` is refused without `--of`, and `--of` must name a run of the same system and dataset. A repeat that is the same measurement (equal data, deployment, settings and adapter) is read in the arm of the run it repeats; one that differs is refused (`mismatch`) before any call, unless `--as-new-arm` runs it as an arm of its own under `repeats`; one served by another model or provider than the run it repeats runs and is read under `repeats`. A `--scratch`, `--resume` or `--labels` repeat is not refused.
 - **FR2.4**: The core times every call (`latency_ms`) for an adapter that does not report its
   own, and records billed cost when the provider reports it, else tokens times the system's
   prices.
@@ -120,7 +120,7 @@ the [Runbook](../../harness/docs/RUNBOOK.md); the first evaluation, step by step
 ### FR4: Decisions
 
 - **FR4.1**: `evh run promote … --reason "…"` makes a run the dataset's baseline; it
-  refuses a run from a dirty tree or an unknown build unless told otherwise
+  refuses a run that read a changed file, a run made before 0.9.0, or an unknown build unless told otherwise
   (`--allow-dirty`, `--allow-unknown-build`). A decision records who made it: it needs an actor, `--by person:NAME` or `EVH_ACTOR`, and is refused from a shell with no terminal and neither.
 - **FR4.2**: The baseline records the run's reference tier, adapter and fingerprint hash, and
   `evh check` (V6) fails a baseline that no longer matches its run.

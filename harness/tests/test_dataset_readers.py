@@ -378,6 +378,27 @@ try:
         and calls() == before + 6,
         (out(r)[-600:], calls() - before),
     )
+    check(
+        "sweep: with an arm that ran, a failed one is followed by 'The rest still ran'",
+        "The rest still ran" in out(r),
+        out(r)[-400:],
+    )
+    before = calls()
+    r = evh("run", "sweep", "--systems", "d_v1", "--dataset", "tk_v1")
+    check(
+        "sweep: a lone refused arm has no rest, and the command does not say the rest still ran",
+        r.returncode != 0
+        and "d_v1 is not one" in out(r)
+        and "The rest still ran" not in out(r)
+        and calls() == before,
+        out(r)[-500:],
+    )
+    r = evh("run", "sweep", "--systems", "d_v1", "c_v1", "--dataset", "tk_v1")
+    check(
+        "sweep: every arm refused: there is no rest either",
+        r.returncode != 0 and "c_v1 is not one" in out(r) and "The rest still ran" not in out(r),
+        out(r)[-500:],
+    )
     before = calls()
 
     # ── route 2: arm smoke, and model onboard --system ───────────────────────────────────────────────────────────
@@ -617,7 +638,7 @@ try:
         and all(x.get("sha256") for x in ask_ev["shown"]),
         ask_ev,
     )
-    evh("dataset", "set", "tk_v1", "--readers", "none")
+    evh("dataset", "set", "tk_v1", "--readers", "open")
     free = evh("study", "ask", "g/s1", "--json")
     free_state = (json.loads(free.stdout)["result"] if free.returncode == 0 else {}).get("state") or {}
     free_items = free_state.get("weakest_items") or []
@@ -739,7 +760,7 @@ try:
     )
     wide = [
         evh("dataset", "set", "tk_v1_test", "--readers", x)
-        for x in ("a_v1,b_*,c_v1", "*", "b*", "c_v1", "none", "")
+        for x in ("a_v1,b_*,c_v1", "*", "b*", "c_v1", "open")
     ]
     check(
         "a split cannot widen its readers: another system, a wider glob, a glob it cannot show narrows, clearing: all "
@@ -776,7 +797,7 @@ try:
         r.returncode == 0 and v2.get("readers") == READERS and v2.get("text") == "hidden",
         (out(r)[-300:], v2.get("readers"), v2.get("text")),
     )
-    r = evh("dataset", "set", "tk_v2", "--readers", "none")
+    r = evh("dataset", "set", "tk_v2", "--readers", "open")
     check(
         "... and cannot clear them",
         r.returncode != 0 and "narrow that, not widen it" in out(r) and record("tk_v2")["readers"] == READERS,
@@ -1004,6 +1025,123 @@ try:
         _runstore.write_text(proj, f"datasets/{rec['dataset_id']}.json", json.dumps(rec, indent=2) + "\n")
     got = _datasets.lineage_readers(record("cyc_a"))
     check("a lineage that loops ends, and keeps the readers it found", got[0] == ["a_v1"] and not got[2], got)
+
+    # ── issue 79: readers cannot be opened by accident ───────────────────────────────────────────────────────────
+    # (a) an unset shell variable is an empty value: it must not clear the list
+    alone = {k: v for k, v in record("tk_v1").items() if k not in ("derived_from", "split", "extended_from")}
+    _runstore.write_text(
+        proj, "datasets/clr_v1.json", json.dumps({**alone, "dataset_id": "clr_v1"}, indent=2) + "\n"
+    )
+    empties = [evh("dataset", "set", "clr_v1", "--readers", x) for x in ("", " ", ",", " , ")]
+    check(
+        "`--readers ''` (an unset shell variable), a blank and a comma are refused bad-argument, saying how to clear; the "
+        "record is as it was",
+        all(
+            e.returncode != 0
+            and "bad-argument" in out(e)
+            and "--readers open" in out(e)
+            and "clears" in out(e)
+            for e in empties
+        )
+        and record("clr_v1")["readers"] == READERS,
+        [out(e)[-200:] for e in empties],
+    )
+    r = evh("dataset", "set", "clr_v1", "--readers", "none")
+    check(
+        "`--readers none` is refused bad-argument (it reads as 'no one', and would open the dataset to any system), "
+        "naming `--readers open`; the record is as it was",
+        r.returncode != 0
+        and "bad-argument" in out(r)
+        and "--readers open" in out(r)
+        and record("clr_v1")["readers"] == READERS,
+        out(r)[-300:],
+    )
+    r = evh("dataset", "set", "clr_v1", "--readers", "open")
+    check(
+        "`--readers open` clears them, and says what it did: any system may now read the dataset",
+        r.returncode == 0
+        and "readers" not in record("clr_v1")
+        and "any system may now read it" in out(r)
+        and "readers a_v1, b_* -> (any system)" not in out(r),
+        out(r)[-300:],
+    )
+
+    # (b) a misspelt key leaves the set open: it is malformed, and refused, naming the key
+    for bad_key in ("reader", "readres", "Readers", "reders", "readerss"):
+        rec = {**alone, "dataset_id": "typo_v1"}
+        rec[bad_key] = ["a_v1"]
+        rec.pop("readers", None)
+        _runstore.write_text(proj, "datasets/typo_v1.json", json.dumps(rec, indent=2) + "\n")
+        evh("dataset", "materialize", "typo_v1")
+        before = calls()
+        for who in ("a_v1", "c_v1"):
+            r = evh("run", "create", "--system", who, "--dataset", "typo_v1")
+            check(
+                f"a record with `{bad_key}:` for `readers:` is malformed and refused for {who}, naming the key; no call",
+                r.returncode != 0
+                and "not-allowed" in out(r)
+                and f"`{bad_key}`" in out(r)
+                and "readers" in out(r)
+                and "no one may read" in out(r)
+                and calls() == before,
+                out(r)[-400:],
+            )
+    check(
+        "... the display says so",
+        "malformed" in _datasets.readers_line("typo_v1") and "no one" in _datasets.readers_line("typo_v1"),
+        _datasets.readers_line("typo_v1"),
+    )
+    r = evh("arm", "smoke", "--system", "a_v1", "--dataset", "typo_v1")
+    check(
+        "... arm smoke is refused the same",
+        "`readerss`" in out(r) and "no one may read" in out(r),
+        out(r)[-300:],
+    )
+    check(
+        "a key that is not near `readers` is no readers' typo: a record with `text` and `content` is still open",
+        _datasets.readers_problem({"text": "hidden", "content": "text", "use": "selection"}) is None
+        and _datasets.readers_of({"text": "hidden"}) is None,
+    )
+    both = {**alone, "readers": ["a_v1"], "reader": ["a_v1"]}
+    check(
+        "a record with both `readers` and a typo is malformed too: no one may read it",
+        _datasets.readers_problem(both) is not None and not _datasets.may_read(both, "a_v1"),
+        _datasets.readers_problem(both),
+    )
+
+    # (c) a malformed value says so, with what it is and what is expected, not "may be read only by ;"
+    for bad in ("a_v1", 5, None, [None], ["a_v1", 3]):
+        rec = {**alone, "dataset_id": "val_v1", "readers": bad}
+        _runstore.write_text(proj, "datasets/val_v1.json", json.dumps(rec, indent=2) + "\n")
+        evh("dataset", "materialize", "val_v1")
+        before = calls()
+        r = evh("run", "create", "--system", "a_v1", "--dataset", "val_v1")
+        check(
+            f"readers {json.dumps(bad)}: the refusal says the value is malformed, what it is, what is expected (a "
+            "list of system or judge names) and that no one may read the dataset until it is fixed",
+            r.returncode != 0
+            and "not-allowed" in out(r)
+            and "readers is malformed" in out(r)
+            and json.dumps(bad) in out(r)
+            and "a list of system or judge names" in out(r)
+            and "no one may read val_v1 until it is fixed" in out(r)
+            and "read only by ;" not in out(r)
+            and calls() == before,
+            out(r)[-500:],
+        )
+    _runstore.write_text(
+        proj, "datasets/val_v1.json", json.dumps({**alone, "dataset_id": "val_v1", "readers": []}) + "\n"
+    )
+    evh("dataset", "materialize", "val_v1")
+    r = evh("run", "create", "--system", "a_v1", "--dataset", "val_v1")
+    check(
+        "an empty list is a rule that admits no one, and says so (not 'read only by ;')",
+        r.returncode != 0
+        and "no one" in out(r)
+        and "read only by ;" not in out(r)
+        and "malformed" not in out(r),
+        out(r)[-400:],
+    )
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 sys.exit(summary())

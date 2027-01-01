@@ -43,6 +43,7 @@ from evaluation_harness._runs import (
     AMBIGUOUS_HOW,
     better_word,
     deciding_metric,
+    is_ambiguous,
     mixed_versions,
     note_assumed,
     per_item,
@@ -50,7 +51,6 @@ from evaluation_harness._runs import (
     runs_on,
 )
 from evaluation_harness.model import datasets as model_datasets
-from evaluation_harness.model.runs import is_set
 from evaluation_harness.stats import kept
 
 # COST_KEYS / SPEED_KEYS / DESCRIPTIVE_KEYS now live in _common, so that
@@ -857,7 +857,7 @@ def _warn_ambiguous(arm_runs: dict[str, list[tuple[Path, dict]]]) -> None:
     same reference that nothing says apart (a run another reference scored is not in the row)."""
     for name, runs in arm_runs.items():
         ids = sorted(m["run_id"] for _d, m in runs)
-        if len(ids) > 1 and not is_set(runs):
+        if is_ambiguous(runs):
             _events.say(f"  WARNING: {len(ids)} runs claim system_id {name!r} — {', '.join(ids)}.")
             _events.say(AMBIGUOUS_HOW)
 

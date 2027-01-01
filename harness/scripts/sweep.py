@@ -63,7 +63,8 @@ def body(
     _spend.drop_notes_file(seen)
     if failed:
         _events.say(f"  {len(failed)} arm(s) failed: {', '.join(failed)}")
-        _events.say("  The rest still ran; their results are on the leaderboard below.\n")
+        if len(failed) < len(configs):
+            _events.say("  The rest still ran; their results are on the leaderboard below.\n")
 
     if dry_run:
         _events.say("Dry run — nothing was called and nothing was spent.")

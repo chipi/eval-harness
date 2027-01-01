@@ -57,7 +57,7 @@ What is measured on: items, their labels and the guard on test sets.
 | fields on an existing dataset | `evh dataset create … --update-fields --fieldset … --fields …` |
 | validation and test | `evh dataset split … --test 0.3 --seed 7 [--key F]` · the split rule is `--split-by hash\|time` (hash is the default, and the seed applies to hash; the hash split's share is approximate, each item picking its side on its own: `--test 0.4` on 20 items gave 15 and 5 in the 0.8.1 newcomer run, and can give 10 and 10; read the counts it prints, since a held-out look needs at least 7 test items at its first look, and `evh study confirm` names the fewest) |
 | a dataset for choosing, never evidence | `evh dataset create … --use selection`, or `evh dataset set D --use selection\|evidence` (a mark on the record, no new version). The validation side of a split is one without a mark. A goal never decides on it (no recommendation, out of the home page's glance) and `evh run promote` and `evh round close --promote` refuse a run on it (`not-allowed`). `evh goal leaderboard`, the goal page, the glance and the arms page leave its runs out and say so in one line (`left out: N dataset(s) for selection only`; `evh goal leaderboard G --include-selection` shows them, marked `selection`); a view that names the dataset (`evh dataset leaderboard D`, `evh stats pair`, `evh stats family`, `evh comparison show`, `evh round evidence`, its catalog page) shows its runs headed `selection only: not evidence`, with `selection_only: true` in `--json` |
-| who may be called on a dataset | `evh dataset set D --readers a_v1,b_*` (system ids or globs; a judge is `judge:<scorer_id>/<judge_id>`; `--readers none` clears it; no new version). Any other system, judge, smoke, replay or publish is refused (`not-allowed`) before any call and before anything is written: see "Who may be called on a dataset" below |
+| who may be called on a dataset | `evh dataset set D --readers a_v1,b_*` (system ids or globs; a judge is `judge:<scorer_id>/<judge_id>`; `--readers open` clears it; no new version). Any other system, judge, smoke, replay or publish is refused (`not-allowed`) before any call and before anything is written: see "Who may be called on a dataset" below |
 | a sealed held-out side | `evh dataset split … --split-by time --key F --at T --seal [--count-by F,…]` · Each side gets the parent's references on its own items, promoted from the same label set at the same tier, recorded with who split it; an existing reference is kept; the sealed test side gets none and the command to run after unsealing is printed. A parent with references needs `--by` or `EVH_ACTOR` (bad-argument otherwise). `evh heldout unseal …_test --system S --reason "…"` |
 | pick for the next version | `evh dataset pick … --item … --for V` · `evh dataset picks [--for V]` |
 | the next version of a dataset | `evh dataset extend V1 --as V2 --picks` (or `--pick ITEM …`) |
@@ -265,8 +265,10 @@ same words from the dataset's profile and never the picture (a release carries n
 
 **Who may be called on a dataset** (RFC-044 C). A dataset may name `readers`: system ids or globs (`a_v1`, `b_*`), and a
 judge as `judge:<scorer_id>/<judge_id>` (`judge:*` is every judge). With none, any system may read it, as before.
-`evh dataset set D --readers a_v1,b_*` sets them and `evh dataset set D --readers none` takes them off (as `--licence none`
-does); it is not a new version, and the command says the change (`readers (any system) -> a_v1, b_*`). `evh dataset show D`,
+`evh dataset set D --readers a_v1,b_*` sets them and `evh dataset set D --readers open` takes them off (`--readers none` is refused: it reads as "no one may read"); it is
+not a new version, and the command says the change (`readers (any system) -> a_v1, b_*`; a clear says "readers
+a_v1, b_* cleared: any system may now read it"). `--readers ""` (an unset shell variable, a blank, a comma) is refused
+(`bad-argument`), so it cannot open a private dataset by accident: to clear them say `--readers open`. `evh dataset show D`,
 the dataset's catalog page and MCP's dataset answer say "read only by a_v1, b_*".
 
 With readers set, every route by which an item's content reaches a model or leaves the machine is checked before any call and
@@ -293,6 +295,13 @@ readers, they are the effective ones, met with the ancestors that are still ther
 not in this project)`). `readers` decides who may *call* on a dataset, not who may *see* it: that is `text: hidden` on public surfaces and
 the seal's exposure register. It names systems, never a property such as "local", because the harness cannot know where a
 custom adapter sends an item; the adapter's own check stays.
+
+A record whose `readers` cannot be read is refused for every system and judge (`not-allowed`), on every route above and
+`dataset publish`: "D: readers is malformed: "a_v1" is not a list of system or judge names (...); no one may read D until it
+is fixed". That is a value that is not a list of names (a string, a number, `null`), and a key within two edits of `readers`
+that is not it (`reader`, `readres`, `Readers`), which would otherwise leave the dataset open: the message names the key.
+Edit the record (`data/datasets/D.json`) or set them with `evh dataset set D --readers …`. An empty list is a rule, and says
+so: "D may be read by no one (its readers is an empty list)". `evh check` flags the same records (V1).
 
 **Where the items came from** is the record's `source` block, the same keys whatever the source: `provider`
 (huggingface, kaggle, openml, croissant, url, folder, or a project's own), `ref` (its name for the dataset),
@@ -604,7 +613,7 @@ evh reference promote my_v1 --labels best_v1 --tier silver \
 Promoted as **silver**: a model's answers, consistent rather than correct, enough to rank
 arms against each other; not a claim about truth. `evh label from-run` calls nothing, and the set names
 the run, system, fingerprint and build it came from. It refuses a run from a dirty tree or of an
-unknown build (as `evh run promote` does), an unfinished or derived run, and an empty output or one that
+unknown build (`label from-run` refuses every dirty run; `evh run promote` refuses one only when it read a changed file), an unfinished or derived run, and an empty output or one that
 stopped at `max_tokens` (raise `max_tokens` in a new system_id; `--allow-cut-off` for outputs that end
 at the cap by design). The reference records which set it was promoted from, by whom, when and why.
 Commit both before the next run: an uncommitted reference makes every later run dirty.
@@ -641,6 +650,7 @@ records the set's source as `dataset` with `made_by` (the generator, a script an
 `--kind rule` is the same for a mapping over recorded outcomes. Both kinds need `--made-by`, and `--made-by` is refused
 without one of them. The set is promoted as any is, at the tier you choose, and the reference, `evh reference show` and the
 catalog say "known by construction (made by …)".
+`evh sheet show` heads such a set's column `label: NAME (KIND · WHO IMPORTED)` and says the generator once in a line under the table, not in the header.
 
 Gold that a script builds (a dataset's own labels, fetched from where it is published) is promoted where the
 script puts it, its manifest recording the promotion as `evh reference promote` does: whose labels they are, how they
@@ -775,7 +785,7 @@ The last line is per item: `per item, on overlap_f1: 3 runs, the same score on 3
 that score nearly every item the same are one observation, not three: count items, never item-runs. `evh stats pair` does: an arm's repeats are averaged per item,
 and its `repeats` line (JSON `repeats`) names each arm's runs and how many items they agree on.
 
-`--repeat N` is refused (`would-overwrite`) when the system already has a measured run on the dataset (a previous repeat set counts too). To measure the arm's noise, repeat the run it has: `evh run create --system S --dataset D --purpose repeat --of <run_id>` once per repeat (the refusal names the system's latest run), or delete it first with `evh data delete runs/<run_id>`. A repeat run as that run was run (the same data, deployment, settings and adapter in the two fingerprints; a later build of the harness does not matter, and is named) joins that run's arm, which is then read as one measurement over all its runs. `evh run create` says before its first call, and in its last line, whether the repeat joins, and what differs when it does not: that run is read under `repeats`, as another measurement. `--purpose repeat` with no `--of` is refused (`bad-argument`; `--scratch` excepted), and so is an `--of` that names another system's or dataset's run (`mismatch`). Not refused: `--resume`, `--scratch`, `--labels`, another `--purpose`, a pair listed in validate.json `duplicate_ok`.
+`--repeat N` is refused (`would-overwrite`) when the system already has a measured run on the dataset (a previous repeat set counts too). To measure the arm's noise, repeat the run it has: `evh run create --system S --dataset D --purpose repeat --of <run_id>` once per repeat (the refusal names the system's latest run), or delete it first with `evh data delete runs/<run_id>`. A repeat run as that run was run (the same data, deployment, settings and adapter in the two fingerprints; a later build of the harness does not matter, and is named) joins that run's arm, which is then read as one measurement over all its runs. `evh run create` says before its first call, and in its last line, whether the repeat joins. When something differs it is refused (`mismatch`) before any call, naming what differs; `--as-new-arm` runs it as an arm of its own under `repeats`. A repeat served by another model or provider than the run it repeats is the one case that runs and is read under `repeats`. `--purpose repeat` with no `--of` is refused (`bad-argument`; `--scratch` excepted), and so is an `--of` that names another system's or dataset's run (`mismatch`). Not refused: `--resume`, `--scratch`, `--labels`, another `--purpose`, a pair listed in validate.json `duplicate_ok`.
 
 When the command spent anything it prints the total over every run it wrote, so nobody adds
 up `total_cost_usd` by hand across repeats (§4 says where the number comes from). The basis is one of: "(the provider's bill)", "(the system's price table: tokens x usd_per_mtok_in / usd_per_mtok_out, the provider sent no bill)", "$x the provider's bill, $y…", or the adapter's own figure:
@@ -910,7 +920,10 @@ read under a label of its own so it never shares a row with the measurement it c
   written over (`would-overwrite`): then nothing is written for any run, and one refusal names every refused run with its cause,
   whatever their order (`--goal G --round R` too). `--skip-refused` writes the others and lists the skipped in the answer
   (`skipped`: `run_id`, `key`, `cause`); it then exits 5 (`EXIT_PARTLY`: some of several runs were not done, the others are
-  kept; 0 when nothing was skipped). A faithfulness refusal of a replay is still made for every run before any is scored;
+  kept; 0 when nothing was skipped). The refusal names the first row that differs (`first difference: item I, key: held A,
+  now B`). A re-score of a run that no scorer change touches is "already scored, not written again", whatever an adapter
+  reports as `cost_usd` against its bill (`_meta.usage.cost`): a re-score reads the bill again, and rows that differ only in
+  that cost keep the held costs. A faithfulness refusal of a replay is still made for every run before any is scored;
 - **a judge's verdicts** (`evh scorer judge`) are a score under each judged run, read under `judged/<scorer>`, with
   the pass's checks in `data/judge-summaries/`.
 
@@ -1162,7 +1175,7 @@ Three things worth knowing:
   by this version of the harness.
 
 Exit codes: `0` complete, `4` stopped early by the cost cap with usable partial
-results, `7` nothing was measured at all, `75` a server could not be reached (run the same
+results, `7` nothing was measured at all, `75` a server could not be reached, or a provider kept answering with a transient error past every retry (run the same
 command again; it resumes). The full table: [Exit codes](#exit-codes).
 
 A run that stops prints one `STOPPED:` line: the error's first sentence, cut near 160 characters, ending "(the whole error:
@@ -1274,7 +1287,7 @@ into a *finding* is a separate verb: these are the tools behind the numbers in `
 | `evh stats pair … --cluster FIELD` | items that share a value of FIELD count as one: one sign per cluster (and `--margin` by clusters). With `--round`, the goal's `cluster:` is the default |
 | `evh stats holdout … --exclude-dataset …` | does the result survive on the items the pilot slice never contained |
 | `evh stats rank-stability …` | how many items before the ordering stops moving — measured, not assumed from a power table: two disjoint halves of 10, 20, 50 and 100 items where the dataset has them, plus halves of 5 and of half the dataset, so 20 items give a line (5, 10), not one point; "saturated" is read from halves of 10 up, where ties mean something |
-| `evh stats bootstrap … --a … --against …` | a percentile interval for a corpus-level metric that has no per-item value, against the dataset's gold; `--reference silver/NAME` reads that reference instead and says "against silver/NAME: ranks arms against each other, not correctness" (its `--json` names `reference` and `tier`). With no gold and no `--reference` the refusal names the references there are. A silver interval describes; it is never shown on a goal page ([ADR-0037](../../docs/adr/ADR-0037-a-silver-interval-describes-never-decides.md)) |
+| `evh stats bootstrap … --a … --against …` | a percentile interval for a corpus-level metric that has no per-item value, against the dataset's gold; `--reference silver/NAME` reads that reference instead and says "against silver/NAME: ranks arms against each other, not correctness" (its `--json` names `reference` and `tier`). With no gold and no `--reference` the refusal names the references there are. Two arms that never differ have p = 1 and are not significant; an arm none of whose predictions parses is refused, naming `TASK.parse_label`. A silver interval describes; it is never shown on a goal page ([ADR-0037](../../docs/adr/ADR-0037-a-silver-interval-describes-never-decides.md)) |
 | `evh run rescore --dataset …` | recompute every score from stored outputs under the current scorer — or, with `--reference gold/…`, against a reference set that arrived later. **$0, no API calls** |
 | `evh run cost` | what each arm actually cost, from the provider's bill (`_meta.usage.cost` in its predictions) against the cost the run recorded; runs with no bill there are listed apart (§4); then what judging cost, per scorer, judging set and judge, from the verdicts' own cost; then what the arm smokes cost, one line per smoke a deployment keeps a check of (a smoke that was not recorded is in no report) |
 | `evh reference calibrate …` | does a model-authored reference rank arms the way the trusted one does |
@@ -1365,7 +1378,11 @@ programs it started and their arguments, and what the adapter declares in `READS
 changed. A dirty run whose `dirt_read` is empty promotes without `--allow-dirty` and says "dirty: N files it did not read"; one whose
 `dirt_read` is not empty is refused, naming those paths ("dirty: it read settings.json"). A run made before 0.9.0, a run the audit
 hook could not observe, a resume of a run that recorded none, and a changed path whose name is quoted with escapes (a non-ASCII
-name) record no `dirt_read` and are refused as every dirty run was; `evh run list` says "what it read was not recorded". A resume
+name) record no `dirt_read` and are refused as every dirty run was; `evh run list`, `evh run show` and `evh baseline list` (each version, in its history too) say "what it read was not recorded"
+(a public server's `baseline list` gives the count of files, not their names). The tree is read again when the run ends or stops:
+a tree clean at launch is recorded dirty, with the path in `dirt_read`, when a file the run read changed during the run or was touched
+and put back (its modification time is after the launch); a module imported before the pass began and edited later is not counted.
+A resume
 adds its reads to the stopped run's (and a run that was dirty when it stopped stays dirty when resumed after the edit was committed);
 a re-score carries its parent's and adds its own: of one command, the reads of the whole command (every run it re-scores, and
 every module any of them imported), so a run re-scored beside others may list a changed file only a neighbour read: a superset,
@@ -1485,7 +1502,7 @@ What it holds *your* project to is yours to declare, in `data/validate.json` (al
 `committed` is the arm label prefixes (`runs`, `pair`, `repeats`, `adjudicated`, `judged-<scorer>`, etc.) your reports cite, each with its `floors`; every other arm with a score git tracks is checked too, so one re-allowed in `.gitignore` is never
 skipped. `floors` makes deleting cited runs fail. `scorer_sources` lets V10 check that derived
 runs carry the current scorer's hash; each has `arms` (the label prefix its runs are under), `glob`, `path`, `module` (from project root), and `callable`. `duplicate_ok`
-names the (dataset, system) pairs allowed to repeat. `systems` adds globs (from the project root)
+names the (dataset, system) pairs allowed to repeat; the leaderboard's "runs claim system_id" warning skips them, and skips runs recorded `as_new_arm`, as V8 does. `systems` adds globs (from the project root)
 of systems kept outside `data/systems`, so every check of systems (V1's schema, V5, V18, V20) sees them.
 
 The duplicate-score check catches a specific and nasty failure: two
@@ -1573,6 +1590,7 @@ lists them).
      must ask for JSON with one list of n numbers per dimension. A prompt without `{n}` is
      taken to be SummEval's, whose own count phrases are rewritten instead; a prompt with both
      is refused, since its fixed phrases would keep saying 16.
+     `prompt:` is a mapping, `prompt: {file: PATH}`; a string there is refused (`invalid-file`, naming the field and the scorer's file) by `evh scorer judge` and `evh scorer validate`.
      A worked prompt is `prompts/judge_prompt_example.txt`, which `evh init` writes into every project (the tutorial
      kit's is `tutorial/judge_prompt.txt`). Copy it and match the scorer: `{n}`, each name in `task.dimensions` as a JSON
      key (`evh scorer judge` refuses a prompt that leaves one out) and `task.scale`. The prompt file is sent whole, so
@@ -2447,7 +2465,9 @@ evh model list                                       # what is onboarded, vetted
    model runs (`mac`, `dgx`, `x3`, a hosted route with its `provider_routing`). One tag name can name different builds on different
    machines (an MLX build on a Mac, an older pull on another host): compare digests across every deployment
    that will run the arm, and against the registry, before the first run. `evh model onboard <model>
-   --deployment dgx` probes one deployment and writes its onboarding. A system names the record and the
+   --deployment dgx` probes one deployment and writes its onboarding, with a fixed text through the deployment's endpoint: it
+   sends no item of any dataset, so a dataset's `readers` do not apply to it, and `--system` and `--dataset` (which onboard an
+   ML model or a baseline through an arm) are refused for an LLM (`bad-argument`) rather than ignored. A system names the record and the
    deployment (`model_record: gem`, `deployment: dgx`); its run's fingerprint then takes the weights, server
    and hardware from that entry (`source: record`), and `metrics.json` records `deployment_id`.
 2. **Smoke a few items.** `evh arm smoke --system <id> --dataset <id>` runs three with the system's own settings and writes
@@ -2567,11 +2587,11 @@ Every command, `make` target and `evh` subcommand, for scripts and CI that branc
 | `2` | a usage error: an unknown command or argument (the usage is printed) | `evh`, every command's argument parser |
 | `3` | the judge scorer is not validated; `--unvalidated` runs it labelled as such | `evh scorer judge` |
 | `4` | stopped early: the cost cap, or a judge call that kept failing; the partial results are kept and the same command resumes | `evh run create`, `evh scorer judge` |
-| `5` | some of several runs failed; the others are kept | `evh run sweep` |
+| `5` | some of several runs failed or were skipped; the others are kept (`evh run sweep` says "The rest still ran" only when an arm did; `evh run rescore --skip-refused` writes the others and exits 5) | `evh run sweep`, `evh run rescore --skip-refused` |
 | `6` | the command's checks ran and some failed; the output lists them | `evh check`, `evh self-test`, `evh check --env`, `evh capture check-importer`, `evh arm smoke`, `evh model onboard`, `evh system deploy-sheet --capture`, `evh label mutants`, `evh heldout check` |
 | `7` | it ran and measured nothing | `evh run create`, `evh scorer judge`, `evh dataset leaderboard --goal` (a goal whose measure no run records) |
 | `70` | an error nothing caught: a traceback on stderr, from the harness or the project's own code (an adapter, a scorer) | `evh` |
-| `75` | a server could not be reached: nothing is wrong with the command; run it again later and it resumes | `evh run create` |
+| `75` | a server could not be reached, or a provider kept answering with an error it treats as transient, past every retry: nothing is wrong with the command; run it again later and it resumes | `evh run create` |
 | `130` | interrupted (Ctrl-C) | `evh` |
 | `141` | the reader of its output closed the pipe (output piped to `head`, for example); nothing more is written and there is no traceback | `evh` |
 
@@ -2597,7 +2617,7 @@ the rest.
 | `not-enough` | too little to work on: too few items, arms or outputs |
 | `nothing-measured` | the thing named is there and nothing it reads was measured (exit 7) |
 | `not-public` | the text asked for is not shown on a public server or for a hidden dataset |
-| `not-allowed` | a rule refuses it: a dirty build, a closed round, a bind beyond this machine |
+| `not-allowed` | a rule refuses it: a run that read a changed file, a closed round, a bind beyond this machine |
 | `not-configured` | a key, a cost cap, a build ref, an endpoint or the project's store is not set |
 | `failed` | something outside the command failed: an importer, a server, a hook, the warm-up |
 | `missing-dependency` | a package or a part of the installation is missing |
@@ -2690,7 +2710,7 @@ that must run on its own key and budget keeps naming its file.
 | `EVAL_FETCH_HEADERS` | JSON `{"host": {"Header": "value"}}` for URL items behind a login |
 | `EVAL_NO_CACHE` | `1`: `evh stats family` recomputes instead of replaying an identical earlier run |
 | `EVH_P_CACHE` | a file that keeps every estimated p of the paired test between processes (one JSON line each, read back exactly); every `evh` command (and `evh mcp serve`, and `evh catalog serve`, also when started as `python catalog_serve.py`) uses `<project>/.cache/evh-p.jsonl` when it is unset; an empty value turns it off (ADR-0028). A library import (an adapter, a notebook) stores nothing unless it is set. A file that cannot be read is no cache; a read-only one is read and never written |
-| `EVH_VIEW_CACHE_VALUES` | how many per-item scores the view cache keeps in a process that answers more than one view (`evh catalog serve`, the MCP server, a notebook): default 2,000,000, ~72 bytes each (this repository's catalog is 1.4 million, ~100 MB); a catalog that does not fit is answered right and not made faster. Lower it for a process with less room, such as the public inspector's 384 MB container |
+| `EVH_VIEW_CACHE_VALUES` | how many per-item scores the view cache keeps in a process that answers more than one view (`evh catalog serve`, the MCP server, a notebook): default 2,000,000, ~72 bytes each (this repository's catalog is 1.4 million, ~100 MB); a catalog that does not fit is answered right and not made faster. Lower it for a process with less room than that; the public inspector's container (768 MB, no swap) keeps the default |
 | `EVH_FREEZE_ROWS` | `1`: every row the kept-rows cache holds is frozen (RFC-033): a view or command that changes a row it shares with other readers raises `TypeError` where it does, and a copy (`copy.deepcopy`, `dict(row)`) is a plain dict. The harness's test suite runs under it; set it when writing code that reads rows |
 | `EVH_VIEW_CACHE` | `0`: the view cache keeps nothing (every view is read from the data again); for a test that compares a view with and without it |
 | `EVH_WORKERS` | how many child processes may draw a command's resampled tests at once (the same p's); default: the CPUs the process may use, capped by its container's CPU quota, so under one whole CPU none; `1` turns it off |

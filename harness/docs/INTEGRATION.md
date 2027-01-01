@@ -75,7 +75,7 @@ def call_system(text: str, params: dict, item: Item) -> Result:
 | `item_id`, `dataset_id` | the item and the dataset the run is on |
 | `path` | the materialized file (not the source it came from), a real file in either store |
 | `media_type` | from the suffix: `image/png`, `image/jpeg`, `image/webp`, `image/gif`, `text/plain`, `application/json`, `text/markdown`; `text/plain` for a suffix it does not know |
-| `fields` | the item's fields, a read-only mapping (it never shapes the item's identity, ADR-0003) |
+| `fields` | a deep copy of the item's fields, a read-only mapping: a nested value you change is not the one the harness holds (it never shapes the item's identity, ADR-0003) |
 | `tags` | the item's tags, a tuple |
 | `read()` | the file's bytes |
 
@@ -125,21 +125,28 @@ in `failed_items` and scored as an empty answer (or by the adapter's `score_fail
 the items called have failed, which stops it as an adapter or configuration error.
 
 What a stop records: the STOPPED line gives the error's first sentence and ends "(the whole error: evh run show RUN)". The
-run's `run.json` gains `stopped`: `type` and `message` of the error that stopped it, and, when it is an HTTP error from the
-bundled provider layer (or was raised from one), its `status` and its response `body`, each kept to 4,000 characters; a
-failed item's `error` in `failed_items` keeps 4,000 too (it kept 300 before 0.9.0). An error a provider quotes the request
+run's `run.json` gains `stopped`: `type` and `message` of the error that stopped it, the `type` and `message` of each error it
+was raised from (`chain`: a run stopped because most items failed holds the last item's whole error there), and, when it or one of
+them is an HTTP error (an exception with an integer `status_code` attribute, and `body` for the response body: the bundled
+provider layer's errors have both, and so can your adapter's own), its `status` and its response `body`. Each is kept to 4,000
+characters. A plain exception (`RuntimeError("...")`, no `status_code`) keeps its type and message but has no status or body: to
+have them kept, raise an exception that carries `status_code` and `body`, or call the model through the provider layer. A
+failed item's `error` in `failed_items` keeps 4,000 too, with "caused by ..." for each error it was raised from (it kept 300
+before 0.9.0). An error a provider quotes the request
 in (a content filter, a gateway's 400) can hold an item's text, so a release of a dataset marked `text: hidden` keeps only
 the type and status of `stopped` and the mark in place of each `error`. Before either is written, every credential value the
 run used (the values of the system's `key_file`, or of `EVH_KEY_FILE`, and the key the provider reads from the environment)
 is replaced by `[key]`, at any length; the one exception is a key file's other variables (a port, a flag), which are left alone under 8 characters so a one-digit setting does not blank every digit of an error. A project adapter that reads its own key from somewhere else
-is not known to the harness: keep it out of what the adapter raises.
+is not known to the harness, and a key the harness does not know is not redacted: name it in the system (`key_file`,
+`api_key_env`, or a secret param) and it is, otherwise keep it out of what the adapter raises.
 
 **A dataset can say which systems may be called on it** (RFC-044 C): `readers: [a_v1, b_*]` on its record, set with `evh dataset
-set D --readers a_v1,b_*`. The harness refuses any other system (and any judge not named `judge:<scorer_id>/<judge_id>`) before
+set D --readers a_v1,b_*`; `--readers open` clears it, and `--readers ""` and `--readers none` are refused, so an unset shell variable cannot open a dataset. The harness refuses any other system (and any judge not named `judge:<scorer_id>/<judge_id>`) before
 your `call_system` runs. That is a rule about *which system*, by name: the harness cannot know where an adapter sends an item (a
 local model, a hosted one, a pipeline that calls one), so **your adapter's own check stays**: if an item must never leave the
 machine, `call_system` must refuse to send it, whatever the dataset's readers say. `readers` names who may call, never a
-property such as "local", and it does not say who may see the dataset (`text: hidden` and the seal do).
+property such as "local", and it does not say who may see the dataset (`text: hidden` and the seal do). A record whose `readers`
+is not a list of names, or that has a misspelt key for it (`reader`, `readres`), is read by no one until it is fixed; the refusal says which.
 
 That is the integration. Everything else — freezing the dataset, hashing it,
 recording which build ran, timing the call, aggregating, refusing bad
@@ -163,6 +170,11 @@ model that answered), which `evh run create` stores under the row's `_meta`. Two
   that differs keeps its own. A stored row's setting is found in the run's `call`.
 
 Everything else in `meta` (a parser's `predicted`, `ranking`, `gates`, ...) stays in the row's `_meta`.
+
+**A classification metric needs the label of each output.** Macro-F1, a confusion matrix and `evh stats bootstrap` read one
+label per item: the adapter's `TASK.parse_label(output)` (the module's `TASK` object, as the bundled examples have), else the
+`predicted` a run stored in `meta`. A custom adapter with neither has every item `<unparsed>`: `evh stats bootstrap` then
+refuses (`not-allowed`), naming `TASK.parse_label`, rather than compute a score over nothing.
 
 **An artifact: something a person should open.** One key of `meta` is the harness's own: `artifact`, a path to a directory
 or a file inside the project (an agent's trial directory, a rendered report): `meta["artifact"] = "artifacts/<system>/<trial>"`.
@@ -476,7 +488,7 @@ re-authoring what you have.
 | provenance | every run records which build produced it |
 | noise floor | `--repeat 3` reports the arm's own spread, so you stop promoting jitter |
 | cost and speed | per item and totalled, alongside quality |
-| refusals | cross-dataset comparisons, dirty-tree promotions and unreasoned baselines are blocked, not warned about |
+| refusals | cross-dataset comparisons, promotions of a run that read a changed file and unreasoned baselines are blocked, not warned about |
 | integrity | `evh check` fails CI on a tree that has drifted |
 | re-measurement | stored outputs scored again for a new reference or scorer at $0, or by validated LLM judges, without re-running an arm |
 | goals | what each evaluation is for, named by each run (`evh run create --goal`) and checked by `evh check` |
@@ -494,6 +506,13 @@ a reporting script beside your adapter that the run never opened can be edited, 
 (the run says "dirty: 1 file it did not read"). The harness watches the run's own process: every file it opens, imports or
 executes, and the program and arguments of every process it starts. A modified config your adapter opens, a module it imports, or a
 script it runs is read, and the promotion names it.
+
+**A file edited while the run reads it makes the run dirty.** The harness looks at the tree again when the run ends (and when
+it stops): a file the run read that git now lists as changed, or whose modification time is after the run began, is in
+`dirt_read`, even if it is put back the same, and the run is refused a promotion. A module your adapter imported before the pass
+began is loaded once: editing it in flight leaves the run clean, because the old code ran. The same does not hold for a file
+read on every item. Limits: a file put back with its modification time restored (`cp -p`, `rsync -t`) is not seen, and a
+process killed before it finished does not record it (its resume is judged by its own reads).
 
 **The limit: a child process's own reads are not seen.** If `call_system` runs another program (a compiler, a model server, a
 shell script) and that program reads a project file that is not in its command line, the harness cannot know. Declare it in the
@@ -700,7 +719,8 @@ pip install "evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.9
 evh init --store files                        # folders, config.yaml, .gitignore, AGENTS.md for an agent, an example judge prompt
 export EVAL_MAX_COST_USD=2                    # a run stops when it has spent this; with none, no cap
 
-cp some/real/items/* data/sources/            # your data
+cp some/real/items/* data/sources/            # your data: text, and valid UTF-8 (another file is refused; pictures and
+                                              # other bytes need `--content bytes` and an adapter that takes the item)
 evh dataset create pilot_v1 --limit 10
 evh dataset materialize pilot_v1
 evh dataset profile pilot_v1              # what is inside, for its catalog page

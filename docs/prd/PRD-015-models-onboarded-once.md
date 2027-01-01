@@ -72,7 +72,7 @@ really ran.
 
 ## Functional Requirements
 
-- **FR1 Records.** `data/models/<model_id>.yaml` (schema `model.schema.json`, validate V1 and V18): kind,
+- **FR1 Records.** `data/models/<model_id>.yaml` (schema `model.schema.json`; `evh check` V1 and V18): kind,
   aliases, weights and licence, capabilities, settings with `settings_why`, history, and deployments, each with
   an id, where, server and settings or device and backend, the build (digest, revision or hash; quantization),
   for a hosted one its provider id and route, an endpoint, and its own onboarding.
@@ -80,10 +80,11 @@ really ran.
   the digest its server reports against the record's, reasoning at the default and with the record's settings,
   JSON, determinism, speed (the last two written to the deployment, not the record), and a probe reply cut off.
   A build the server serves differently is flagged, and the record takes it with a history entry for the one
-  replaced. An ML model or a baseline is onboarded through an arm (`--system S --dataset D`). `ONBOARD PASS` or `ONBOARD
+  replaced. An ML model or a baseline is onboarded through an arm (`--system S --dataset D`); for an LLM `--system` and
+  `--dataset` are refused (`bad-argument`), and `evh arm smoke` is the command that runs an arm's first items. `ONBOARD PASS` or `ONBOARD
   CHECK`; the record's settings are never changed by it.
 - **FR3 Arm smoke.** `evh arm smoke --system <id> --dataset <id>` runs any arm's first items and writes no run: runs, valid
-  output for the scorer, a projection of the full run, build pinned, determinism, cost; for an LLM, each model
+  output for the scorer, a projection of the full run, build pinned, determinism (a note that exits 0, not a flag, for a hosted deployment or a temperature above 0), cost; for an LLM, each model
   call (a provider's `_meta`, or an adapter's `meta["calls"]`): reasoning, slow, long, cut off, no answer, and a
   hosted call served off its pinned route. Written into the record.
 - **FR4 Arms name a record.** `model_record:` and `deployment:` in a system; the record's settings (what holds

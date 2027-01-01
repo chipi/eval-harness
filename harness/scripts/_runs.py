@@ -21,6 +21,7 @@ if not __package__:  # run as a file (a checkout's python scripts/x.py, or an in
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # the package's parent
 
 import contextvars
+import json
 import math
 import re
 import statistics
@@ -29,7 +30,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, Literal, overload
 
-from evaluation_harness import _common, _events, _metrics_added, _outputs
+from evaluation_harness import _common, _events, _metrics_added, _outputs, _store
 from evaluation_harness._common import is_descriptive, lower_is_better
 from evaluation_harness._number import counted, is_scored
 from evaluation_harness.axes import BUILTIN, axes_of
@@ -665,6 +666,31 @@ def runs_by_arm(label: str, dataset_id: str, prefix: str = "", strip: str = "") 
     return {k: [d for d, _m in sorted(v, key=lambda x: x[1]["run_id"])] for k, v in sorted(groups.items())}
 
 
+def _duplicate_ok() -> set[tuple[str, str]]:
+    """The (dataset, system) pairs the project's validate.json allows two runs of (`duplicate_ok`); none when it is absent or
+    does not parse (`evh check` names that)."""
+    f = _common.DATA / "validate.json"
+    try:
+        doc = json.loads(_store.read_text(f, encoding="utf-8")) if _store.is_file(f) else {}
+    except ValueError:
+        return set()
+    allowed = doc.get("duplicate_ok") if isinstance(doc, dict) else None
+    return {(str(x[0]), str(x[1])) for x in allowed or [] if isinstance(x, list) and len(x) == 2}
+
+
+def is_ambiguous(runs: list[Run]) -> bool:
+    """Whether these runs of one system_id are two measurements that nothing tells apart, as `evh check` (V8) counts them:
+    not a repeat set, not a repeat recorded `as_new_arm` (a deliberate second arm), and not a pair `duplicate_ok` allows."""
+    allowed = _duplicate_ok()
+    found = [
+        (d, m)
+        for d, m in runs
+        if not (m.get("as_new_arm") and _model_runs._is_repeat(m))
+        and (str(m.get("dataset_id")), str(m.get("system_id"))) not in allowed
+    ]
+    return len(found) >= 2 and not _model_runs.is_set(found)
+
+
 def warn_on_ambiguous_runs(read_as: str = "", dataset_id: str | None = None, label: str = "") -> int:
     """Say loudly when two runs share a system_id for reasons other than --repeat.
 
@@ -715,6 +741,6 @@ def _ambiguous(read_as: str, dataset_id: str | None) -> tuple[list[tuple[str, li
     bad = [
         (cid, sorted(m["run_id"] for _d, m in found))
         for cid, found in sorted(groups.items())
-        if len(found) >= 2 and not _model_runs.is_set(found)
+        if is_ambiguous(found)
     ]
     return bad, left_out_of(scores)

@@ -1150,6 +1150,9 @@ def sheet_view(A, args) -> dict:
 
     head, body, _ = _sheet.flat(model, shown, scores_only=args.scores_only, short=True, picked=picked)
     _show(head, body)
+    for c in model["label_cols"]:
+        if "made by" in c["by"]:
+            _events.say(f"  label: {c['name']}  {c['by']}")
     # The rows as values (the Workbench's W3 picks rows; WORKBENCH_GAPS: sheet-show answered blocks only): what is printed
     out = {
         "dataset": args.dataset_id,

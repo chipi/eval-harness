@@ -230,9 +230,9 @@ def test_bootstrap_test_basic() -> int:
     write_reference(meta, "gold", dataset_id, items)
 
     # Arm A: good on items 0-12 (label 0), poor on items 13-14 (label 1)
-    a_outputs = {f"i{i:02d}": {"pred": "0" if i < 13 else "1"} for i in range(15)}
+    a_outputs = {f"i{i:02d}": {"_meta": {"predicted": "0" if i < 13 else "1"}} for i in range(15)}
     # Arm B: opposite, slightly worse overall
-    b_outputs = {f"i{i:02d}": {"pred": "1" if i >= 13 else "0"} for i in range(15)}
+    b_outputs = {f"i{i:02d}": {"_meta": {"predicted": "1" if i >= 13 else "0"}} for i in range(15)}
 
     write_run(meta, "run_a", dataset_id, "arm_a", {"macro_f1": 0.85}, outputs=a_outputs)
     write_run(meta, "run_b", dataset_id, "arm_b", {"macro_f1": 0.80}, outputs=b_outputs)
@@ -503,7 +503,7 @@ def test_bootstrap_test_missing_opponent() -> int:
     write_materialized(meta, dataset_id, items)
     write_reference(meta, "gold", dataset_id, items)
 
-    a_outputs = {f"i{i:02d}": {"pred": "0"} for i in range(15)}
+    a_outputs = {f"i{i:02d}": {"_meta": {"predicted": "0"}} for i in range(15)}
     write_run(meta, "run_a", dataset_id, "arm_a", {"acc": 0.9}, outputs=a_outputs)
 
     gold_data = {f"i{i:02d}": "0" if i < 10 else "1" for i in range(15)}
@@ -626,8 +626,8 @@ def mutation_test_bootstrap_test() -> int:
     write_reference(meta, "gold", dataset_id, items)
 
     # Create two arms with clear difference
-    a_outputs = {f"i{i:02d}": {"pred": "1"} for i in range(20)}
-    b_outputs = {f"i{i:02d}": {"pred": "0"} for i in range(20)}
+    a_outputs = {f"i{i:02d}": {"_meta": {"predicted": "1"}} for i in range(20)}
+    b_outputs = {f"i{i:02d}": {"_meta": {"predicted": "0"}} for i in range(20)}
 
     write_run(meta, "run_a", dataset_id, "arm_a", {"accuracy": 0.95}, outputs=a_outputs)
     write_run(meta, "run_b", dataset_id, "arm_b", {"accuracy": 0.50}, outputs=b_outputs)

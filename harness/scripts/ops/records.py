@@ -512,6 +512,18 @@ _SHEET_PROPERTIES: dict[str, Any] = {
         },
     },
 }
+_DIRT: dict[str, Any] = {
+    "dirt_read": {
+        "type": ["array", "null"],
+        "items": _STR,
+        "description": "a dirty run: the changed paths it read; null when that was not recorded (a run made before 0.9.0, or one the audit hook could not observe). Absent for a run that was not dirty",
+    },
+    "dirt_read_count": {
+        "type": ["integer", "null"],
+        "description": "a public server's answer for a dirty run: how many changed files it read (null: not recorded), in place of `dirt_read`",
+    },
+    "dirt": {"type": "string", "description": "a dirty run: which files, in a sentence"},
+}
 _BASELINE_VERSION: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -523,6 +535,11 @@ _BASELINE_VERSION: dict[str, Any] = {
         "replaces": {"type": "integer", "description": "the version it replaced"},
         "restores": {"description": "the version it restores, when it is a restore"},
         "evidence": _EVIDENCE,
+        "dirty": {
+            "type": "boolean",
+            "description": "the promoted run came from a dirty tree (--allow-dirty, or it read no changed file); absent otherwise",
+        },
+        **_DIRT,
     },
 }
 _BASELINES = {
@@ -659,6 +676,11 @@ _STOPPED = {
         },
         "status": {"type": "integer", "description": "an HTTP error's status, from the provider's client"},
         "body": {"type": "string", "description": "an HTTP error's response body, up to 4,000 characters"},
+        "chain": {
+            "type": "array",
+            "description": "the errors it was raised from or while handling, nearest first, each with its type and whole message (up to 4,000 characters)",
+            "items": {"type": "object", "properties": {"type": _STR, "message": _STR}},
+        },
     },
 }
 #: run-show's answer.
@@ -676,6 +698,8 @@ _RUN_SHOW = {
             "description": "finished (it has a score), or unfinished: stopped before it finished, or still running",
         },
         "build_ref": {"type": ["string", "null"]},
+        "dirty": {"type": ["boolean", "null"], "description": "whether that build had changes"},
+        **_DIRT,
         "scores": {"type": "integer", "description": "how many scores the run has"},
         "stopped": {**_STOPPED, "description": "why the run stopped, when it did and said so (RFC-044 F)"},
         "failed_items": {
@@ -721,16 +745,7 @@ _RUNS = {
                     "created_at": _NSTR,
                     "build_ref": {"type": ["string", "null"], "description": "the harness build it ran on"},
                     "dirty": {"type": ["boolean", "null"], "description": "whether that build had changes"},
-                    "dirt_read": {
-                        "type": ["array", "null"],
-                        "items": _STR,
-                        "description": "a dirty run: the changed paths it read; null when that was not recorded (a run made before 0.9.0, or one the audit hook could not observe). Absent for a run that was not dirty",
-                    },
-                    "dirt_read_count": {
-                        "type": ["integer", "null"],
-                        "description": "a public server's answer for a dirty run: how many changed files it read (null: not recorded), in place of `dirt_read`",
-                    },
-                    "dirt": {"type": "string", "description": "a dirty run: which files, in a sentence"},
+                    **_DIRT,
                     "directory": _STR,
                     "scores": shapes.keyed("its scores by metric", _SCORES_VALUE),
                     "coverage": shapes.keyed(
@@ -1467,6 +1482,7 @@ def say_baselines(r: dict[str, Any]) -> str:
         out.append(f"{b['goal'] or 'the dataset'}'s baseline on {b['dataset']}: version {b['current']}")
         out.append(
             f"    run      {b.get('promoted_from')}, promoted {str(b.get('promoted_at') or '')[:10]} by {named}"
+            + (f"  [{b['dirt']}]" if b.get("dirt") else "")
         )
         if b.get("goal_reads"):
             out.append(
@@ -1498,6 +1514,7 @@ def say_baselines(r: dict[str, Any]) -> str:
             )
             out.append(
                 f"    v{h['version']:<4}   {str(h.get('promoted_at') or '')[:10]} {h.get('promoted_from')} ({what}): {h.get('reason', '')}"
+                + (f"  [{h['dirt']}]" if h.get("dirt") else "")
             )
     return "\n".join(out)
 
@@ -1609,16 +1626,9 @@ _RUN_COLUMNS = (
 
 
 def _dirt_of(build: dict[str, Any]) -> dict[str, Any]:
-    """Which files a dirty run read (RFC-044 H): `dirt_read` the paths (null: not recorded), `dirt` the sentence. A public
-    server's answer names no path (a project's file names are its own): `dirt_read_count`, and a sentence of the count."""
-    from evaluation_harness import _reads, _visibility  # noqa: PLC0415
+    from evaluation_harness import _reads  # noqa: PLC0415
 
-    if build.get("dirty") is not True:
-        return {}
-    read = build.get("dirt_read")
-    if _visibility.public():
-        return {"dirt_read_count": len(read) if isinstance(read, list) else None, "dirt": _reads.says(build)}
-    return {"dirt_read": read if isinstance(read, list) else None, "dirt": _reads.says(build)}
+    return _reads.dirt_fields(build)
 
 
 def runs_list(label: str | None = None) -> dict[str, Any]:
@@ -1669,11 +1679,15 @@ def run_show(run: str) -> dict[str, Any]:
     if not rec:
         die(f"no run {run!r} (`evh run list` names them)", "not-found")
     scores = len(model_runs.scores_of(run))
+    first = model_runs.first_score(run)  # a finished run's build, with what it read, is its score's
+    build = ((model_runs.record(first) if first else None) or rec).get("build") or {}
     out: dict[str, Any] = {
         "run_id": run,
         "state": "finished" if scores else "unfinished",
         "scores": scores,
-        "build_ref": (rec.get("build") or {}).get("ref"),
+        "build_ref": build.get("ref"),
+        "dirty": build.get("dirty"),
+        **_dirt_of(build),
     }
     for k in ("system_id", "dataset_id", "purpose", "started_at", "stopped", "failed_items"):
         if rec.get(k) is not None:
@@ -1688,12 +1702,16 @@ def say_run_show(r: dict[str, Any]) -> str:
         f"run {r['run_id']}: {r['state']}" + (f" ({r['scores']} score(s))" if r["scores"] else no_score),
         f"  system {r.get('system_id')}  dataset {r.get('dataset_id')}  build {r.get('build_ref')}  started {r.get('started_at')}",
     ]
+    if r.get("dirt"):
+        lines.append(f"  {r['dirt']}")
     if st := r.get("stopped"):
         lines += [
             "",
             f"stopped: {st['type']}" + (f" (HTTP {st['status']})" if "status" in st else ""),
             st["message"],
         ]
+        for c in st.get("chain") or []:
+            lines += ["", f"caused by {c['type']}:", c["message"]]
         if "body" in st:
             lines += ["", "response body:", st["body"]]
     if r.get("failed_items"):

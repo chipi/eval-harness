@@ -281,6 +281,14 @@ def body(
     _events.say(f"model-onboard: {model_id} ({rec.get('kind')})")
     probe: dict[str, Any] = {}
     if rec.get("kind") == "llm":
+        if system or dataset:
+            die(
+                f"{' and '.join(f for f, v in (('--system', system), ('--dataset', dataset)) if v)} "
+                f"{'does' if bool(system) != bool(dataset) else 'do'} not apply to {model_id}: an LLM is probed "
+                "through its deployment's endpoint with a fixed text, sending no item of any dataset (they are for an "
+                "ML model or a baseline). To check a system on a dataset: evh arm smoke --system <id> --dataset <id>",
+                "bad-argument",
+            )
         deployments = rec.get("deployments") or []
         dep = (
             _models.deployment_of(rec, deployment)

@@ -215,6 +215,30 @@ try:
                            "source": {"kind": "person", "by": "owner"}}}
     )  # fmt: skip
     check("catalog: a person's set is shown as before", "known by construction" not in plain, plain)
+
+    # the sheet: a column per label set, headed by the set and its source's kind, not by the generator's whole string
+    r = evh("sheet", "show", "tickets_v1", "--runs", "")
+    heads = [ln for ln in r.stdout.splitlines() if ln.lstrip().startswith("item_id")]
+    check(
+        "sheet-show: a generator's set heads its column short (the set's name), not with --made-by",
+        r.returncode == 0
+        and bool(heads)
+        and all(MADE not in ln for ln in heads)
+        and "label: plain_v1" in r.stdout,
+        (r.returncode, heads, out(r)[-300:]),
+    )
+    check(
+        "sheet-show: the generator is said under the table, once for the set",
+        r.stdout.count("label: planted_j  ") == 1 and f"label: planted_j  dataset · {KBC}" in r.stdout,
+        r.stdout[-600:],
+    )
+    j = evh("sheet", "show", "tickets_v1", "--runs", "", "--json")
+    table = json.loads(j.stdout)["result"]["table"] if j.returncode == 0 else []
+    check(
+        "sheet-show --json: the table's keys are the short headers",
+        bool(table) and all(MADE not in k for row in table for k in row),
+        (j.returncode, j.stderr[-200:]),
+    )
 finally:
     shutil.rmtree(proj, ignore_errors=True)
 

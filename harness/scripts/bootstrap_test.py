@@ -76,7 +76,7 @@ from evaluation_harness._common import (
     reference_dir,
     reference_texts,
 )
-from evaluation_harness._labels import per_class, reference_labels, repeats_of
+from evaluation_harness._labels import UNPARSED, per_class, reference_labels, repeats_of
 from evaluation_harness._runs import warn_on_ambiguous_runs
 from evaluation_harness.stats import holm
 
@@ -178,14 +178,23 @@ def body(
     # is a number with no meaning. Refused rather than computed.
     if len(gold) >= 4 and len(labels) > len(gold) / 2:
         die(
-            f"bootstrap-test is for classification: {ref_id} ({dataset_id}'s {tier}) has {len(labels)} distinct "
+            f"stats bootstrap is for classification: {ref_id} ({dataset_id}'s {tier}) has {len(labels)} distinct "
             f"labels over {len(gold)} items, so it reads as free text, not labels. For a per-item "
-            "score, pair-test and family-test are the exact tests.",
+            "score, `evh stats pair` and `evh stats family` are the exact tests.",
             "not-allowed",
         )
     preds = _over_repeats(dataset_id)
     if a not in preds:
         die(f"no runs for {a} on {dataset_id}", "not-found")
+    for arm in (a, *(c for c in preds if c != a and against in c)):
+        if preds[arm] and all(label == UNPARSED for ls in preds[arm].values() for label in ls):
+            die(
+                f"no prediction of {arm} parses: every item of {dataset_id} is <unparsed>, so a score over them measures "
+                "nothing. A custom adapter reads its outputs into labels with TASK.parse_label (INTEGRATION, "
+                "'A classification metric needs the label of each output'); without it the runs' _meta.predicted "
+                "must hold the label.",
+                "not-allowed",
+            )
 
     drop, keep = item_selection(exclude_dataset, items)
 
@@ -229,9 +238,12 @@ def body(
         lo = deltas[int(0.025 * len(deltas))]
         hi = deltas[min(int(0.975 * len(deltas)), len(deltas) - 1)]
         below = sum(1 for d in deltas if d <= 0) / len(deltas)
+        above = sum(1 for d in deltas if d >= 0) / len(deltas)
         # Two-sided, and floored at 1/draws: a bootstrap cannot report a p smaller than
         # its own resolution, and printing 0.0000 would claim precision it does not have.
-        p = max(2 * min(below, 1 - below), 1.0 / draws)
+        # A draw on zero counts on both sides: with 1 - below the zeros fell on one side only, so
+        # arms that never differ had p = 1/draws, and an interval ending on 0 could still be SIGNIFICANT.
+        p = min(1.0, max(2 * min(below, above), 1.0 / draws))
         rows.append({"opp": opp, "n": n, "units": len(units), "delta": observed, "lo": lo, "hi": hi, "p": p})
 
     if not rows:

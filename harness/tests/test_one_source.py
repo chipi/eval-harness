@@ -482,6 +482,11 @@ ALLOWED: dict[tuple[str, str, str], str] = {
         "value_text",
     ): "formats a cost in dollars and a speed in ms: the unit, not which way is better",
     ("F1/metric-name-compared", "axes.py", "cell_text"): "the same: the axis's unit",
+    (
+        "F1/metric-name-compared",
+        "rescore.py",
+        "_with_held_costs",
+    ): "puts back the held cost a re-score read again from the bill, to compare the rest of the row: no direction",
     ("F1/metric-name-compared", "catalog_build.py", "axis_fmt"): "the same: the axis's unit",
     ("F1/metric-name-compared", "catalog_build.py", "tradeoff_charts"): "the same: the axis's unit",
     ("F1/metric-name-compared", "catalog_build.py", "strip_fmt"): "formats a latency in seconds: the unit",

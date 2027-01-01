@@ -20,6 +20,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, NoReturn
@@ -655,9 +656,11 @@ def build_info() -> dict[str, Any]:
         except (OSError, subprocess.SubprocessError):
             return None
 
+    at_ns = time.time_ns()  # before git looks: a file touched after this, and read, is touched during the run
     ref = git("rev-parse", "HEAD")
     # The same rule as the instrument's flag: untracked run output is not code, so a
     # previous run's directory no longer marks the next run dirty. One rule, one place.
+    from evaluation_harness import _reads  # noqa: PLC0415
     from evaluation_harness._fingerprint import _git, tree_dirt  # noqa: PLC0415
 
     dirt = tree_dirt(project_root(), _paths()["DATA"])
@@ -666,11 +669,12 @@ def build_info() -> dict[str, Any]:
         # None when git could not say (a timeout, no repository): not False, which claims a clean tree
         "dirty": bool(dirt) if dirt is not None else None,
         "source": "git",
-        # Private to the run in progress (RFC-044 H): what was changed when it started, for `_reads.settle` to match
-        # against what the run read. Never written; `_reads.public` takes it off.
+        # Private to the run in progress (RFC-044 H): what was changed when it started (nothing, when clean) and when,
+        # for `_reads.settle` to match against what the run read, and to look at the tree again when the run ends.
+        # Never written; `_reads.public` takes it off.
         **(
-            {"dirt": {"top": _git(project_root(), "rev-parse", "--show-toplevel"), "lines": dirt}}
-            if dirt
+            {"dirt": _reads.launch_state(_git(project_root(), "rev-parse", "--show-toplevel"), dirt, at_ns)}
+            if dirt is not None
             else {}
         ),
     }
@@ -1112,7 +1116,7 @@ EXIT_PARTLY = (
 EXIT_PROBLEMS = 6  # the command's checks ran and some failed (validate, importer-check, arm-smoke, ...)
 EXIT_NOTHING = 7  # it ran and measured nothing
 EXIT_INTERNAL = 70  # an error nothing caught, in the harness or the project's code: a traceback on stderr
-EXIT_TRY_LATER = 75  # a server could not be reached: run the same command again later, it resumes
+EXIT_TRY_LATER = 75  # try later: a server could not be reached, or a provider kept answering with an error it calls transient; the same command again resumes
 EXIT_INTERRUPTED = 130  # Ctrl-C
 EXIT_PIPE = (
     141  # the reader of its output closed the pipe (`evh … | head`): as a program ended by SIGPIPE reports
@@ -1131,7 +1135,7 @@ REFUSALS = {
     "not-enough": "too little to work on: too few items, arms or outputs",
     "nothing-measured": "the thing named is there and nothing it reads was measured (exit 7)",
     "not-public": "the text asked for is not shown on a public server or for a hidden dataset",
-    "not-allowed": "a rule refuses it: a dirty build, a closed round, a bind beyond this machine",
+    "not-allowed": "a rule refuses it: a run that read a changed file, a closed round, a bind beyond this machine",
     "not-configured": "a key, a cost cap, a build ref, an endpoint or the project's store is not set",
     "failed": "something outside the command failed: an importer, a server, a hook, the warm-up",
     "missing-dependency": "a package or a part of the installation is missing",

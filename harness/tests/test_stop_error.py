@@ -59,6 +59,13 @@ def call_system(text, params):
         raise Http("Error code: 503 - " + str(said), 503, said)
     if params.get("mode") == "short" and "export" in text:
         raise ValueError("{BIG} the key " + os.environ[params["api_key_env"]] + " was refused for: " + text[:40])
+    if params.get("mode") == "plain":
+        raise RuntimeError("{BIG}{BIG}{BIG} plain " + KEY + " " + "Z" * 1000 + " END-OF-PLAIN")
+    if params.get("mode") == "chained":
+        try:
+            raise ConnectionError("the cause: {BIG} " + KEY + " CAUSE-END")
+        except ConnectionError as inner:
+            raise RuntimeError("the outer wrapper") from inner
     if params.get("mode") == "bad" and "export" in text:
         raise ValueError("{BIG} parsed " + text[:40] + " with " + KEY)
     return Result(output=text[:40])
@@ -95,7 +102,7 @@ try:
     keys = proj / "keys.env"
     keys.write_text(f"FAKE_API_KEY={KEY}\n", encoding="utf-8")
     keys.chmod(0o600)
-    for name in ("down", "bad"):
+    for name in ("down", "bad", "plain", "chained"):
         _runstore.write_text(
             proj,
             f"systems/{name}_v1.yaml",
@@ -127,7 +134,7 @@ try:
     msg, body = str(stopped.get("message", "")), str(stopped.get("body", ""))
     check(
         "the run's record says what stopped it: the error's type and its whole message (over 300, up to 4,000 characters)",
-        stopped.get("type") == "ServerUnreachable" and BIG in msg and 300 < len(msg) <= 4000,
+        stopped.get("type") == "ProviderKeptFailing" and BIG in msg and 300 < len(msg) <= 4000,
         (stopped.get("type"), len(msg)),
     )
     check(
@@ -198,6 +205,54 @@ try:
         ],
     )
 
+    for name in ("plain", "chained"):
+        r = evh("run", "create", "--system", f"{name}_v1", "--dataset", "tickets_v1")
+        rid = run_id(f"{name}_v1")
+        rec = _runstore.read_json(proj, f"runs/{rid}/run.json")
+        st = rec.get("stopped") or {}
+        chain = " ".join(f"{c.get('type')}: {c.get('message')}" for c in st.get("chain") or [])
+        items = rec.get("failed_items") or []
+        check(
+            f"{name}: a run stopped by a plain exception (no status, no body) is recorded with its type",
+            bool(rid) and r.returncode != 0 and st.get("type") == "SystematicFailure",
+            (r.returncode, st, (r.stdout + r.stderr)[-300:]),
+        )
+        if name == "plain":
+            check(
+                "a 3,000-character message is whole in the record (type and message, in the chain), the key [key]",
+                "END-OF-PLAIN" in chain
+                and "RuntimeError" in json.dumps(st.get("chain"))
+                and KEY not in json.dumps(rec),
+                chain[-200:],
+            )
+            check(
+                "... and each failed item keeps its error whole (4,000 at most)",
+                bool(items) and all("END-OF-PLAIN" in str(i["error"]) for i in items),
+                items[:1],
+            )
+        else:
+            check(
+                "an error raised from another keeps the cause's message too, the key [key]",
+                "the outer wrapper" in chain
+                and "CAUSE-END" in chain
+                and "ConnectionError" in chain
+                and KEY not in chain,
+                chain[-300:],
+            )
+            check(
+                "... and a failed item's error holds its cause",
+                bool(items) and all("CAUSE-END" in str(i["error"]) for i in items),
+                items[:1],
+            )
+        shown = evh("run", "show", rid)
+        out = shown.stdout + shown.stderr
+        marker = "END-OF-PLAIN" if name == "plain" else "CAUSE-END"
+        check(
+            f"{name}: `evh run show` prints the whole error and the failed items, no key",
+            shown.returncode == 0 and marker in out and KEY not in out and "failed item(s)" in out,
+            out[-500:],
+        )
+
     git("init", "-q")
     git("add", "-A")
     git("commit", "-qm", "project")
@@ -223,7 +278,8 @@ try:
         cwd=proj,
         check=False,
     )
-    copied = {n: (dst / "runs" / n / "run.json") for n in (down, bad)}
+    plain = run_id("plain_v1")
+    copied = {n: (dst / "runs" / n / "run.json") for n in (down, bad, plain)}
     ok = cp.returncode == 0 and all(p.is_file() for p in copied.values())
     docs = {n: json.loads(p.read_text(encoding="utf-8")) for n, p in copied.items()} if ok else {}
     check("setup: the hidden dataset's runs are copied into a release", ok, (cp.stdout + cp.stderr)[-400:])
@@ -235,10 +291,18 @@ try:
         "the type and the status stay",
         s_out.get("message") in (None, HIDDEN_WHAT)
         and "body" not in s_out
-        and s_out.get("type") == "ServerUnreachable"
+        and s_out.get("type") == "ProviderKeptFailing"
         and s_out.get("status") == 503
         and BIG not in text,
         s_out,
+    )
+    p_out = (docs.get(plain) or {}).get("stopped") or {}
+    check(
+        "a hidden dataset's stopped run with a chain keeps type and status only",
+        set(p_out) <= {"type", "status", "message"}
+        and p_out.get("message") in (None, HIDDEN_WHAT)
+        and "END-OF-PLAIN" not in text,
+        p_out,
     )
     check(
         "... and a failed item's error is the mark",

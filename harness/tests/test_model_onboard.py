@@ -24,6 +24,8 @@ import _runstore  # noqa: E402
 from _model_records import deployment, put, view  # noqa: E402
 from _schema import answer_problems  # noqa: E402
 
+HITS: list[dict] = []  # the bodies the fake server was sent
+
 
 class Fake(http.server.BaseHTTPRequestHandler):
     def _send(self, doc):
@@ -39,6 +41,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        HITS.append(body)
         off = body.get("reasoning_effort") == "none"
         msg = {"role": "assistant", "content": '{"answer": "yes", "reason": "17 has no divisors"}'}
         if not off:
@@ -103,6 +106,45 @@ with tempfile.TemporaryDirectory() as td:
         "onboard: a model whose settings turn its reasoning off passes",
         run.returncode == 0 and "ONBOARD PASS" in out,
         out[-600:],
+    )
+    probes = [json.dumps(b.get("messages")) for b in HITS]
+    check(
+        "onboard of an LLM sends the fixed probe text and nothing else: no item of any dataset leaves",
+        len(probes) == 3 and all("is 17 a prime number" in p for p in probes),
+        probes,
+    )
+    sent = len(HITS)
+    bad = subprocess.run(
+        [
+            sys.executable,
+            str(HERE / "scripts" / "cli.py"),
+            "model",
+            "onboard",
+            "fake-1b",
+            "--deployment",
+            "here",
+            "--system",
+            "s_v1",
+            "--dataset",
+            "d_v1",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        encoding="utf-8",
+    )
+    text = bad.stdout + bad.stderr
+    check(
+        "onboard of an LLM with --system or --dataset is refused, not ignored: bad-argument, says they do not apply to a "
+        "hosted endpoint and where to check a system on a dataset (arm smoke); nothing is sent",
+        bad.returncode != 0
+        and "bad-argument" in text
+        and "--system" in text
+        and "--dataset" in text
+        and "arm smoke" in text
+        and len(HITS) == sent
+        and "ONBOARD PASS" not in text,
+        text[-500:],
     )
     got = view(td, "fake-1b")
     caps = got.get("capabilities") or {}

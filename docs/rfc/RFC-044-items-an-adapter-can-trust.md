@@ -1,6 +1,6 @@
 # RFC-044: Items an adapter can trust: pictures, who may read a dataset, and what a run says when it stops
 
-- **Status**: Accepted by the owner, 2026-12-27 ("yes"), after the review below (0.9.0, planned). Scope accepted by the owner (2026-12-27: "let's plan all of this for 0.9"; "the goal is not to
+- **Status**: Accepted and built (0.9.0): accepted by the owner, 2026-12-27 ("yes"), after the review below. Scope accepted by the owner (2026-12-27: "let's plan all of this for 0.9"; "the goal is not to
   rush 0.9"): the eight gaps of [issue #79](https://github.com/chipi/eval-harness/issues/79), with three choices made
   the same day: a dataset names the systems that may read it (an allow-list, C); pictures through every view (B, "full
   media"); and a promotion refuses a dirty run only when a file the run read changed (H, "scope the refusal too", a
@@ -205,6 +205,9 @@ that runs another program declares what that program reads with `READS = [...]`.
   its commit (`_coderec.py:32-34`).
 - A re-score's record (`rescore.py:619`) carries its parent's `dirt_read` plus its own scorer file.
 - An editable harness installed from inside the project is read like any project file: its modified modules count.
+- The tree is read again when the run ends: a tree clean at launch whose read file changed during the run, or was touched and
+  put back, is dirty with that path in `dirt_read` (beta rerun, #79 finding 2). A module already imported when the pass began is
+  loaded once, and stays exempt.
 
 A promotion of a dirty run refuses only when `dirt_read` is not empty, or when the run predates the field; `--allow-dirty`
 stays. Every page that says a run is dirty says which: "dirty: N files it did not read" or the paths it read. Recce's case

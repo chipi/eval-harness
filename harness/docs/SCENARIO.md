@@ -157,8 +157,9 @@ and prints the command that resumes it once you raise the cap.
 git add -A && git commit -qm "datasets, gold, goals, adapters, systems"
 evh run create --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --repeat 3 --dry-run   # price it first
 evh arm smoke --system briefs_mistral_small_v1 --dataset briefs_v1   # a few items, before the full run; prints "spent $…"
-# exit 6 (SMOKE CHECK) is a flag, not a failure: a hosted model at temperature 0 can still answer item 1 differently
-# twice ("determinism: ... repeats will vary"). Do not chain arm-smoke with && in front of the run; read the flags.
+# exit 6 (SMOKE CHECK) is a flag, not a failure. A hosted model, or one at temperature above 0, can answer item 1
+# differently twice: the smoke prints that as a note ("repeats will vary") and exits 0. Any other flag exits 6.
+# Do not chain arm-smoke with && in front of the run; read the flags.
 evh run create --system <hosted id> --dataset briefs_v1 --goal brief_summary --repeat 3   # each cheap hosted arm: its measurement and its noise floor
 evh run create --system <id> --dataset briefs_v1 --goal brief_summary       # each other arm, once
 evh dataset leaderboard briefs_v1
@@ -573,9 +574,9 @@ nothing, or the inspector's Conditions header.
 - Fixed in 0.8.3: the round `evh study run` opens names its actor (`evh check` had noted it as a record with none); a
   judge reply of unclosed JSON that ended on its own no longer says "the reply ran out"; the held-out screen's example
   reader is `agent:NAME or person:NAME`; step 11 says what to do when no trial is kept.
-- Open: `evh run compare` between two rounds' runs in an installed project reads `instrument differs: harness.commit`
-  and "not a controlled comparison" when only the project's own commit moved (`commit` is the project's tree; `version`
-  and `code_sha256` were equal).
+- Fixed in 0.9.0: `evh run compare` between two rounds' runs in an installed project read `instrument differs:
+  harness.commit` and "not a controlled comparison" when only the project's own commit moved; it now says "the
+  project's commit moved" and does not call it a change of the instrument.
 - As designed: `evh comparison show`'s Conditions leave out what an arm varies (its prompt, its params), so a round that
   changed only the prompt shows no condition differing on it; `evh run compare` names the prompt under "settings differ".
 - Exercised for 0.9.0 (2026-11-29, branch 090, $0): a real 403 from the homelab LiteLLM gateway (a system naming a

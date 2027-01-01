@@ -281,6 +281,16 @@ def load_scorer(path: Path, data: Path | None = None) -> dict[str, Any]:
     for k in ("scorer_id", "dataset_id", "judges", "prompt", "protocol"):
         if not sc.get(k):
             die(f"{path.name}: missing {k!r}", "invalid-file")
+    if (
+        not isinstance(sc["prompt"], dict)
+        or not isinstance(sc["prompt"].get("file"), str)
+        or not sc["prompt"]["file"]
+    ):
+        die(
+            f"{path.name}: 'prompt' must be a mapping with the prompt's path as 'file' (prompt: {{file: PATH}}), "
+            f"got {sc['prompt']!r}",
+            "invalid-file",
+        )
     try:
         _scorers.resolve_judges(sc, data)
     except Problem as exc:

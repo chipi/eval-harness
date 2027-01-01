@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from evaluation_harness import _baselines, _models
+from evaluation_harness import _baselines, _models, _reads
 from evaluation_harness._common import BOOKKEEPING_PREFIXES, load_goals
 
 SCHEMA = "evh-baselines/1"
@@ -59,7 +59,9 @@ def _entry(v: dict[str, Any]) -> dict[str, Any]:
         "restores",
         "evidence",
     )
-    return {k: v.get(k) for k in keep if v.get(k) is not None}
+    build = v.get("build") or {}
+    dirty = {"dirty": True, **_reads.dirt_fields(build)} if build.get("dirty") is True else {}
+    return {**{k: v.get(k) for k in keep if v.get(k) is not None}, **dirty}
 
 
 def goal_reads(rows: list[dict[str, Any]]) -> dict[tuple[str, str], str | None]:

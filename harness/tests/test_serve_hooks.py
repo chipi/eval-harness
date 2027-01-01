@@ -6,8 +6,9 @@ default.
 
 A real server in public mode on a free port, with a hooks file that records every call: start
 once, a request per request with its route and status, error when a route raises (answered 500),
-a hook route answered before the host check; a hook that raises breaks nothing; without --hooks
-the hook route does not exist.
+a hook route answered before the host check; a client that is gone (a broken pipe, a reset
+connection) is not an error; a hook that raises breaks nothing; without --hooks the hook route does
+not exist.
 """
 
 from __future__ import annotations
@@ -59,7 +60,15 @@ def _boom(query):
     raise ValueError("a route that fails")
 
 
-routes = {"/x/ping": _ping, "/x/boom": _boom}
+def _gone(query):
+    raise BrokenPipeError(32, "Broken pipe")
+
+
+def _reset(query):
+    raise ConnectionResetError(104, "Connection reset by peer")
+
+
+routes = {"/x/ping": _ping, "/x/boom": _boom, "/x/gone": _gone, "/x/reset": _reset}
 """
 
 
@@ -133,6 +142,11 @@ def main() -> int:
     ping = get(p, "/x/ping?a=1", host="10.0.0.9:8080")  # not a served Host: a hook route still answers
     boom = get(p, "/x/boom")
     other = get(p, "/x/ping", host="evil.example")
+    for path in ("/x/gone", "/x/reset"):  # the server sees the client as gone: it may close without an answer
+        try:
+            get(p, path)
+        except OSError:
+            pass
 
     # The request hook runs once each answer has gone, in no fixed order: wait for all five (serve()'s readiness
     # health, then the four above) and for the 500's own entry, before stopping the server. Waiting for any four
@@ -143,7 +157,8 @@ def main() -> int:
 
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline and not (
-        len(got := logged_requests()) >= 5 and any(r.get("route") == "/x/boom" for r in got)
+        len(got := logged_requests()) >= 7
+        and {"/x/boom", "/x/gone", "/x/reset"} <= {r.get("route") for r in got}
     ):
         time.sleep(0.05)
     stop(proc)
@@ -175,6 +190,14 @@ def main() -> int:
         >= {("/api/health", 200), ("/x/ping", 200), ("/x/boom", 500)}
         and all(r["ms"] >= 0 and r["method"] == "GET" for r in reqs),
         str(reqs[-4:]),
+    )
+    check(
+        "a client that is gone (a broken pipe, a reset connection) is not the server's error: no error hook, the "
+        "request logged 499 (the client closed it), not 500",
+        not [e for e in errs if e["info"]["route"] in ("/x/gone", "/x/reset")]
+        and {(r["route"], r["status"]) for r in reqs if r["route"] in ("/x/gone", "/x/reset")}
+        == {("/x/gone", 499), ("/x/reset", 499)},
+        f"{errs} {[r for r in reqs if r['route'] in ('/x/gone', '/x/reset')]}",
     )
     check("health still answers with hooks", health[0] == 200)
 

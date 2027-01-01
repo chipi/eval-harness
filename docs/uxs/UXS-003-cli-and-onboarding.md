@@ -51,9 +51,9 @@ on every change, comparing each quoted output. Its order is the order a newcomer
 | 3 | describe the arms, say what the evaluation is for, commit | `cp tutorial/systems/tickets_*.yaml data/systems/`, `cp tutorial/goals/tickets_summary.yaml data/goals/` |
 | 4 | run the best arm first (a dry run prices it); the run names its goal | `evh run create --system tickets_author_v1 --dataset tickets_v1 --goal tickets_summary [--dry-run]` |
 | 5 | optional: make its outputs the reference (its outputs become a model's labels, which you promote) | `evh label from-run author_v1 --run <run_id>`, then `evh reference promote tickets_v1 --labels author_v1 --tier silver --reason "…" --by <you>` |
-| 6 | run the other arms, three times each (a system that already has a plain run on the dataset refuses `--repeat`; it repeats the run it has) | `evh run create --system … --dataset … --goal … --repeat 3`; for the system that has a run: `evh run create --system … --dataset … --purpose repeat --of <run_id>` (`--of` is required; a repeat made as that run was made joins its arm) |
+| 6 | run the other arms, three times each (a system that already has a plain run on the dataset refuses `--repeat`; it repeats the run it has) | `evh run create --system … --dataset … --goal … --repeat 3`; for the system that has a run: `evh run create --system … --dataset … --purpose repeat --of <run_id>` (`--of` is required; a repeat made as that run was made joins its arm; one that differs is refused unless `--as-new-arm`) |
 | 7 | compare | `evh dataset leaderboard`, `evh stats pair`, `evh stats family` |
-| 8 | choose: promote a baseline, then validate | `evh run promote … --reason "…"`, `evh baseline list`, `evh check` |
+| 8 | choose: promote a baseline, then check | `evh run promote … --reason "…"`, `evh baseline list`, `evh check` |
 
 The [tutorials](../tutorials/1-local-model.md) take it on from there: a local model and its own
 adapter (1), a hosted model with the user's own key (2), gold, `evh reference calibrate` and an LLM judge
@@ -75,8 +75,8 @@ models).
   for a script or an agent to branch on. An unknown command or argument prints the usage and exits 2.
 - **Exit codes** ([Runbook: exit codes](../../harness/docs/RUNBOOK.md#exit-codes)): one meaning
   each: 0 done; 1 refused; 2 a usage error; 3 a judge scorer not validated; 4 stopped early by the cost
-  cap, the partial results kept and resumable; 5 some runs of a sweep failed; 6 the checks ran and some
-  failed; 7 nothing measured; 70 an error nothing caught; 75 a server not reached; 130 interrupted.
+  cap, the partial results kept and resumable; 5 some runs of a sweep failed, or `evh run rescore --skip-refused` skipped some; 6 the checks ran and some
+  failed; 7 nothing measured; 70 an error nothing caught; 75 try later (a server not reached, or a provider that kept answering with a transient error); 130 interrupted.
 - **Who acted:** a command that writes takes `--by person:NAME` (or `agent:NAME` with
   `EVH_FOR=person:NAME`); the default is `EVH_ACTOR`, else the terminal's user, and `unknown` with
   no terminal. A decision (promote, roll back, close a round, unseal) refuses `unknown`.

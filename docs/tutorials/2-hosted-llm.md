@@ -39,6 +39,10 @@ writing `key_file` into a scorer that has judged scores: a scorer is hashed as w
 a new scorer. Where a key is kept is in no fingerprint: the judge's is the same with its key in a file or in the
 environment.
 
+**One key file for every system: `EVH_KEY_FILE`.** Set `EVH_KEY_FILE` to the absolute path of a key file (a path, never a
+key) and every system and judge that names no `key_file` of its own reads its key from that file, with the same checks. A
+system's own `key_file` outranks it. A relative path is refused. It keeps a key out of your shell.
+
 Every provider takes `model`, `temperature` (default 0), `max_tokens`, `base_url` (an address
 that overrides the environment's) and `api_key_env` (another variable to read the key from).
 `model` is the provider's own name for it: on OpenRouter the id on the model's page; on an
@@ -175,6 +179,11 @@ exact command to continue it:
 ```bash
 evh run create --system briefs_mistral_small_v1 --dataset briefs_v1 --goal brief_summary --resume <run_id>
 ```
+
+The `STOPPED:` line gives the first sentence of the error. `evh run show <run_id>` prints the whole of it: the status, the
+response body and each failed item's error, up to 4,000 characters each, with the key shown as `[key]`. A provider that
+keeps answering with an error it treats as transient (a 429 or a 5xx), past every retry, stops the run with exit 75, and
+the same `--resume` command continues it later.
 
 A resumed pass calls the model only for the items that are missing. Or delete the run directory.
 A stopped run that you commit (files store) fails `evh check` (V7) until one or the other. Retries wrap every call

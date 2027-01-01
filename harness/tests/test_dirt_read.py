@@ -11,6 +11,9 @@ In a git project with a custom adapter, $0 and offline. A run records `build.dir
 - a modified config the adapter opens, a modified module it imports, a modified script it runs as a child process, and a
   file the adapter declares in `READS` for a child it runs, are in `dirt_read`, and the promotion is refused naming them;
 - a child process's own undeclared read is the one that is not seen (the limit, ADR-0038);
+- a file the run reads on every item and that is edited while it runs (a tree clean when it began, a file dirty
+  when it began and edited again, a file edited and put back) makes the run dirty with that file in `dirt_read`; a
+  module imported before the pass began and edited after it is the code that ran, and stays clean;
 - a run without `dirt_read`, or with `dirt_unobserved`, is refused as every dirty run was; `--allow-dirty` still promotes;
 - a resume adds its process's reads to the stopped run's, and a resume of a run that recorded none records none;
 - a re-score carries its parent's `dirt_read` and adds what it read itself (its scorer).
@@ -58,12 +61,21 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 PRIMARY_METRIC = "pass"
 READS = ["tools/declared.txt"] if os.environ.get("DIRT_DECLARE") else []
+if os.environ.get("IMPORT_HELPER"):
+    import helper  # imported once, when the adapter is loaded
 
 
 def call_system(text, params):
     mode = params.get("mode", "plain")
     if os.environ.get("READ_SETTINGS"):
         (ROOT / "settings.json").read_text(encoding="utf-8")
+    # an edit in flight: WRITE_AT is {"<last word of the item>": {"<file>": "<content>"}}
+    for rel, body in json.loads(os.environ.get("WRITE_AT", "{}")).get(text.split()[-1], {}).items():
+        # saved the way an editor saves: a temp file moved over the target, so the target is not opened to write
+        (ROOT / ".cache").mkdir(exist_ok=True)
+        tmp = ROOT / ".cache" / "edit.tmp"
+        tmp.write_text(body, encoding="utf-8")
+        os.replace(tmp, ROOT / rel)
     if mode == "config":
         json.loads((ROOT / "settings.json").read_text(encoding="utf-8"))
     elif mode == "module":
@@ -314,6 +326,112 @@ try:
             said(r)[-300:],
         )
 
+    # -- 1a: a file edited while the run reads it ----------------------------------------------------------------------
+    def edit_at(item, **files):
+        return json.dumps({item: {k.replace("__", "."): v for k, v in files.items()}})
+
+    @part
+    def a_file_edited_while_the_run_reads_it():
+        reset()
+        check("setup: the tree is clean when the next run begins", git("status", "--porcelain") == "")
+        r = run("r_mid", "plain", READ_SETTINGS="1", WRITE_AT=edit_at("1", settings__json='{"k": 9}\n'))
+        bld = build_of("r_mid")
+        check(
+            "a clean tree, a file read on every item and edited at item 1: the run is dirty with it in `dirt_read`",
+            r.returncode == 0 and bld.get("dirty") is True and bld.get("dirt_read") == ["settings.json"],
+            (said(r)[-300:], bld),
+        )
+        p = promote("r_mid")
+        check(
+            "... and the promotion is refused, naming the file",
+            p.returncode != 0 and "not-allowed" in said(p) and "dirty: it read settings.json" in said(p),
+            said(p)[-500:],
+        )
+        reset()
+        back = json.dumps(
+            {"1": {"settings.json": '{"k": 9}\n'}, "2": {"settings.json": FILES["settings.json"]}}
+        )
+        r = run("r_mid_back", "plain", READ_SETTINGS="1", WRITE_AT=back)
+        bld = build_of("r_mid_back")
+        check(
+            "edited at item 1 and put back at item 2 (git sees no change to it at the end): still dirty, the file in `dirt_read`",
+            r.returncode == 0
+            and git("diff", "--stat", "--", "settings.json") == ""
+            and bld.get("dirty") is True
+            and bld.get("dirt_read") == ["settings.json"]
+            and promote("r_mid_back").returncode != 0,
+            (said(r)[-300:], bld),
+        )
+        reset()
+        r = run("r_mid_unread", "plain", WRITE_AT=edit_at("1", report__py="print('x')\n"))
+        bld = build_of("r_mid_unread")
+        check(
+            "a file the run never opens, written at item 1: the run stays clean",
+            r.returncode == 0 and bld.get("dirty") is False and "dirt_read" not in bld,
+            (said(r)[-300:], bld),
+        )
+        reset()
+        write("settings.json", '{"k": 7}\n')
+        r = run("r_mid_dirty", "plain", READ_SETTINGS="1", WRITE_AT=edit_at("1", settings__json='{"k": 8}\n'))
+        bld = build_of("r_mid_dirty")
+        check(
+            "a file dirty when the run began and edited again: dirty, in `dirt_read`, refused",
+            r.returncode == 0
+            and bld.get("dirt_read") == ["settings.json"]
+            and promote("r_mid_dirty").returncode != 0,
+            (said(r)[-300:], bld),
+        )
+        reset()
+        r = run(
+            "r_mid_module",
+            "module",
+            IMPORT_HELPER="1",
+            WRITE_AT=edit_at("1", helper__py="def shout(text):\n    return text\n"),
+        )
+        bld = build_of("r_mid_module")
+        check(
+            "a module imported when the adapter loaded and edited at item 1: the old code ran, the run stays clean",
+            r.returncode == 0 and bld.get("dirty") is False and "dirt_read" not in bld,
+            (said(r)[-300:], bld),
+        )
+        reset()
+        r = run(
+            "r_mid_lazy", "module", WRITE_AT=edit_at("0", helper__py="def shout(text):\n    return text\n")
+        )
+        bld = build_of("r_mid_lazy")
+        check(
+            "a module edited and then imported for the first time in the pass: the new code ran, dirty, in `dirt_read`",
+            r.returncode == 0 and bld.get("dirt_read") == ["helper.py"],
+            (said(r)[-300:], bld),
+        )
+        reset()
+        r = run(
+            "r_mid_stop",
+            "plain",
+            READ_SETTINGS="1",
+            STOP_AT="2",
+            WRITE_AT=edit_at("1", settings__json='{"k": 9}\n'),
+        )
+        stopped = (model_runs.run("r_mid_stop") or {}).get("build") or {}
+        check(
+            "a run stopped after the edit records it too",
+            r.returncode != 0
+            and stopped.get("dirty") is True
+            and stopped.get("dirt_read") == ["settings.json"],
+            (said(r)[-300:], stopped),
+        )
+        git("add", "-A")
+        git("commit", "-qm", "the edit the stopped run read")
+        r = run("r_mid_resumed", "plain", "--resume", "r_mid_stop")
+        bld = build_of("r_mid_resumed")
+        check(
+            "its resume on the tree with the edit committed stays dirty with the file in `dirt_read`, refused",
+            r.returncode == 0
+            and bld.get("dirt_read") == ["settings.json"]
+            and promote("r_mid_resumed").returncode != 0,
+            (said(r)[-300:], bld),
+        )
+
     # -- 6, 7: a run that predates the field, and the flag ------------------------------------------------------------
     def with_build(src, name, build):
         """A copy of a run under a new id, with another build (a record as an older harness wrote it)."""
@@ -533,6 +651,74 @@ try:
             "label from-run refuses a dirty run that read nothing changed, as before (the gate is the promotion's)",
             r.returncode != 0 and "1 file it did not read" in said(r),
             said(r)[-500:],
+        )
+
+    @part
+    def show_and_baseline_list_say_which():
+        r = evh("run", "show", "r_config")
+        check(
+            "run show says which file a dirty run read",
+            r.returncode == 0 and "dirty: it read settings.json" in r.stdout,
+            said(r)[-400:],
+        )
+        row = json.loads(evh("run", "show", "r_config", "--json").stdout)["result"]
+        check(
+            "... and --json gives `dirty`, `dirt_read` and the sentence",
+            row.get("dirty") is True
+            and row.get("dirt_read") == ["settings.json"]
+            and row.get("dirt") == "dirty: it read settings.json",
+            row,
+        )
+        r = evh("run", "show", "r_report_new")
+        check(
+            "run show of a dirty run that read nothing changed says so",
+            "dirty: 1 file it did not read" in r.stdout,
+            said(r)[-400:],
+        )
+        r = evh("run", "show", "r_old")
+        check(
+            "run show of a dirty run that recorded no reads says so",
+            "what it read was not recorded" in r.stdout,
+            said(r)[-400:],
+        )
+        r = evh("run", "show", "r_clean")
+        check(
+            "run show of a clean run says nothing of dirt",
+            r.returncode == 0 and "dirty" not in r.stdout,
+            said(r)[-400:],
+        )
+        r = evh("run", "show", "r_config", EVH_PUBLIC="1")
+        check(
+            "a public server does not serve run show at all (a run's error may quote an item): no path leaves there",
+            r.returncode != 0 and "settings.json" not in said(r),
+            said(r)[-300:],
+        )
+        r = evh("baseline", "list", "--all-versions")
+        check(
+            "baseline list says which files the promoted dirty runs read, in the history too",
+            r.returncode == 0
+            and "r_config" in r.stdout
+            and "[dirty: it read settings.json]" in r.stdout
+            and "[dirty: 1 file it did not read]" in r.stdout
+            and "[dirty: what it read was not recorded" in r.stdout,
+            r.stdout[-1500:],
+        )
+        got = json.loads(evh("baseline", "list", "--all-versions", "--json").stdout)["result"]["baselines"]
+        hist = {h["promoted_from"]: h for x in got for h in [*x["history"], x]}
+        check(
+            "... and --json gives `dirty`, `dirt_read` and `dirt` on the version",
+            hist["r_config"].get("dirty") is True
+            and hist["r_config"].get("dirt_read") == ["settings.json"]
+            and hist["r_config"].get("dirt") == "dirty: it read settings.json"
+            and hist["r_old"].get("dirt_read") is None
+            and "dirt" in hist["r_old"],
+            {k: v for k, v in hist.items() if k in ("r_config", "r_old")},
+        )
+        r = evh("baseline", "list", "--all-versions", "--json", EVH_PUBLIC="1")
+        check(
+            "a public server's baseline list names no path",
+            r.returncode == 0 and "settings.json" not in r.stdout and '"dirt_read_count": 1' in r.stdout,
+            r.stdout[-600:],
         )
 
     # -- the helper's own cases, no run -------------------------------------------------------------------------------

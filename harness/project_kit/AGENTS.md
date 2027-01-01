@@ -26,7 +26,7 @@ The procedures are skills: `evh skills` copies them into `.claude/skills/` (or
    that has runs. Running the same system again is `evh run create --repeat N` or `--purpose repeat --of RUN_ID`, a deliberate repeat; any
    other second run of a system on the same dataset fails `evh check` (V8).
 3. **Commit before you run.** A run records the commit it was made from; a run from a dirty tree
-   is refused later (`label-from-run`, `run-promote`). Commit `data/` as the harness writes it,
+   is refused later by `evh label from-run`, and by `evh run promote` when it read a changed file. Commit `data/` as the harness writes it,
    runs included: they are the evidence. `.gitignore` already keeps out what is derived.
 4. **Spending is capped, and checked first.** Before any run that calls a paid model, set
    `EVAL_MAX_COST_USD` (with none, a run has no cap). `evh run create --system S --dataset D --dry-run`

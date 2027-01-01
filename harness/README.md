@@ -68,7 +68,7 @@ what people thought:
 | a source file changed under a frozen dataset | every item is hashed; `evh dataset materialize` re-verifies and fails loudly |
 | model-generated references quoted as ground truth | gold and silver are distinct; every run records which it used |
 | "model B is better" with no mention of 4× the cost | cost, tokens and latency recorded beside quality |
-| a baseline nobody can justify | `evh run promote` refuses a dirty build, an unknown build, or a reason under three words |
+| a baseline nobody can justify | `evh run promote` refuses a run that read a changed file, an unknown build, or a reason under three words |
 
 The refusals are the product. A tool that always yields a number teaches people
 to trust numbers.
@@ -138,6 +138,9 @@ def call_system(text, params):
                   tokens_in=out.usage.prompt_tokens,
                   tokens_out=out.usage.completion_tokens)
 ```
+
+`call_system(text, params, item)` may take the item as a third parameter: `item.read()` gives its bytes, which a dataset
+of pictures (`--content bytes`) needs, as `text` is `""` for it.
 
 And one more, `score()`, for what "good" means in your domain. That is the
 whole integration — no refactor, no wrapper, no base class.
@@ -376,7 +379,8 @@ Most real integrations replace them with one function that calls their own syste
 
 ## See also
 
-- [`../examples/`](../examples) — six worked examples, what each one found, and
-  what each one broke in this harness.
+- [`../examples/`](../examples) — six measured evals, what each one found and what it
+  broke in this harness, and beside them the replays of a system's own code and the
+  builds of judge-validation data.
 - [`../research/`](../research) — the reports, the append-only journal, and a
   handover per example for the work that was not finished.

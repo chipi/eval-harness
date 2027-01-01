@@ -308,6 +308,8 @@ decision moves. Then apply the change one of two ways:
 
 - **Re-score a round**: `evh run rescore --goal tickets_summary --round r2 --reason "what was wrong"` re-scores the round's
   arms at $0 (a score under each run, read under `rescored <scorer>`), and the round records the scorer it is now judged by, and why.
+  It is all-or-nothing: one run that would overwrite a held score stops the whole re-score with nothing written, and the
+  refusal names every such run. `--skip-refused` writes the others, lists the skipped, and exits 5.
 - **Adopt it from the next round**: `evh round open tickets_summary --dataset tickets_v1 --from r2 --keep all
   --scoring "what was wrong"` opens round 3 judged by the new scorer, re-scoring every arm it carries in first.
 

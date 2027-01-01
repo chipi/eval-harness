@@ -81,7 +81,7 @@ git add -A && git commit -qm "tickets_v1: dataset and systems" --allow-empty
 ```
 
 Commit before every run: a run records the commit it ran from, and one from a dirty tree is refused
-later. (In the database store the commit holds the project's code, not its data: `--allow-empty`
+later by `evh label from-run`, and by `evh run promote` when it read a changed file. (In the database store the commit holds the project's code, not its data: `--allow-empty`
 keeps the step the same there.)
 
 ## 3. A reference

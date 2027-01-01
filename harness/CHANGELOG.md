@@ -12,25 +12,22 @@ that can move a result is never a patch release without saying so under **Change
 
 ## 0.9.0 — 2026-11-29
 
-What a lab training a learned controller needs ([RFC-042](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-042-what-a-learned-controller-needs.md)): a progression chart, guards that hold in rounds and on another dataset, a system's parent, selection-only datasets, metrics added to a recorded run, items that flipped, and what served a run. **Some results move** (below). Data format 7 becomes 8: run `evh migrate --by NAME`. Five changes can stop a run that worked on 0.8.3: every command's new name (see the notes), an `EVAL_JUDGE_<NAME>` variable, a promotion over a guard, a promotion on a selection-only dataset, a paired test across references ([UPGRADING](https://github.com/chipi/eval-harness/blob/main/harness/docs/UPGRADING.md)).
+What a lab training a learned controller needs ([RFC-042](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-042-what-a-learned-controller-needs.md)), and items an adapter can trust ([RFC-044](https://github.com/chipi/eval-harness/blob/main/docs/rfc/RFC-044-items-an-adapter-can-trust.md)): pictures as items, a dataset's readers, the whole stop error. **Some results move** (below). Data format 7 becomes 8: run `evh migrate --by NAME`, and move the pin in the same commit. Changes that can stop a run that worked on 0.8.3: every command's new name, an `EVAL_JUDGE_<NAME>` variable, a promotion over a guard or on a selection-only dataset, a paired test across references, a text item that is not UTF-8, a repeat that is not the same measurement ([UPGRADING](https://github.com/chipi/eval-harness/blob/main/harness/docs/UPGRADING.md)).
 
-- **Removed, `EVAL_JUDGE_<NAME>`:** a judge with no `key_file` whose variable is set is refused before any call (`not-configured`), naming the variable; give it `key_file: PATH`, or unset the variable to use the arms' `<NAME>`.
-- **Changed, results that move:** a repeat served by another model or provider is read under `repeats`; runs with equal scorer hashes pool whatever their `--scored-by`; a goal's limits rule an arm out in a round as on the goal page, and `limit: baseline` reads the round's baseline; arms tested against a leader chosen from them are corrected for every pair.
-- **Changed, a promotion is refused** (`not-allowed`) for an arm out on a goal's limit (`--override-guard`, recorded) and for a run on a selection-only dataset; a refused `evh round close --promote` leaves the round open.
-- **New, `use: selection` on a dataset** (`evh dataset create --use`, `evh dataset set --use`; the validation side of a split counts): cross-dataset views leave its runs out and say so (`evh goal leaderboard --include-selection` shows them); a view that names it heads it "selection only: not evidence".
-- **New, a guard on another dataset:** an axis may name `dataset: ID`; an arm with no run there is out; `evh round close` records the runs each guard read.
-- **New, `compare: mean`** on a `limit: baseline` axis: the arm's mean against the baseline's, no test.
-- **New, `evh view chart progression`:** each arm's measure across a goal's rounds, with the baseline, a verdict mark and a panel per guard; on the goal page and the Workbench. `evh view chart intervals` draws an arm out on a limit, marked.
-- **New, `parent: {system, change}`** on a system, and `evh system lineage`: each step's paired difference and what changed; `evh stats pair --a` defaults `--b` to the parent.
-- **New, `evh run add-metrics`:** per-item descriptive metrics on a recorded run, results unchanged; `--where metric.NAME:V|LO..HI`; `evh comparison crosstab` reads flips over repeats.
-- **New, what served a run:** `served: {models, providers}` in its record; a declared build (`--build-ref`, `EVAL_BUILD_REF`) is compared too.
-- **New, judging:** an adapter's `judge_view` is what a judge and a blind sheet see; pairwise scorers gain `pairwise_scale: graded5` and `counterbalance: true`.
-- **New, `evh run import --onto`:** an imported run scored against another reference; a baseline per reference; `evh stats pair` and `family` refuse arms read against different ones.
-- **Changed, comparisons:** a moved project commit is no instrument difference in `evh run compare`; the arm's model is no condition that differs; V20 knows any goal's measure before a first run.
-- **Fixed, older data** was read, and written, by some commands before `evh migrate`; all that read a project now refuse it.
-- **Fixed,** a 403 on a model names it; `evh catalog serve`, the Workbench and catalog pages no longer show stale or twice-escaped text.
-- **Fixed, resumes, budgets, rounds, public servers:** see notes.
-- **Changed, the dry run** leads with the typical cost when a run gives one, and says why the bound is high.
+- **Changed, results that move:** a repeat served by another model or provider is read under `repeats`; runs with equal scorer hashes pool; a goal's limits rule an arm out in a round as on the goal page; arms tested against a leader chosen from them are corrected for every pair; a bootstrap of identical arms is p = 1, not significant.
+- **New, the item in the adapter:** `call_system(text, params, item)` gets a read-only `Item` (path, media type, fields, `read()`).
+- **New, byte items:** `evh dataset create --content bytes`; pictures shown where the items are, never on the public site; a text dataset is strict UTF-8.
+- **New, `readers` on a dataset:** the systems and judges that may receive its items, enforced before any call on every route; derived datasets inherit it; a malformed value means no one.
+- **New, the whole stop error**, redacted, with its cause chain: `evh run show`.
+- **Changed, dirty runs:** a promotion is refused only when the run read a changed file, including one edited while it ran; every answer says which.
+- **Changed, repeats and re-scores:** a repeat that is not the same measurement is refused before it spends (`--as-new-arm`); `evh run rescore` computes every run before it writes any (`--skip-refused`).
+- **New, silver:** `evh stats bootstrap --reference silver/NAME` describes, never decides; `evh label import --kind dataset --made-by`.
+- **Changed, a promotion is refused** (`not-allowed`) for an arm out on a goal's limit (`--override-guard`, recorded) and for a run on a selection-only dataset (`use: selection`).
+- **New, guards:** an axis may name `dataset: ID`; `compare: mean` on a `limit: baseline` axis.
+- **New, `evh view chart progression`**, `parent: {system, change}` with `evh system lineage`, `evh run add-metrics`, `served: {models, providers}` in a run's record, `evh run import --onto`.
+- **New, judging:** an adapter's `judge_view`; `pairwise_scale: graded5`, `counterbalance: true`.
+- **Removed, `EVAL_JUDGE_<NAME>`:** a judge with no `key_file` whose variable is set is refused (`not-configured`).
+- **Fixed:** older data is refused before `evh migrate`; a client that leaves mid-answer is no server error; stale or twice-escaped text; resumes, budgets, rounds, public servers: see notes.
 
 Every change, by area: [docs/releases/0.9.0.md](https://github.com/chipi/eval-harness/blob/main/docs/releases/0.9.0.md)
 
