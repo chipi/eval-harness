@@ -179,10 +179,12 @@ def _unrecorded_out(node: Any) -> Any:
 
 
 def _files() -> list[Path]:
+    # A `.gitignore` moves with its folder: a judge's `.withheld/` keeps its reply texts out of git by one, and the texts
+    # moved without it would be committed by the `git add -A data` the migration advises.
     return sorted(
         p
         for p in _store.rglob(_common.DATA, "*")
-        if p.suffix in TEXT and _store.is_file(p) and p.name != "renames.json"
+        if (p.suffix in TEXT or p.name == ".gitignore") and _store.is_file(p) and p.name != "renames.json"
     )
 
 

@@ -75,7 +75,7 @@ Pin a release tag:
 
 ```toml
 # pyproject.toml
-"evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.9.0#subdirectory=harness",
+"evaluation-harness @ git+https://github.com/chipi/eval-harness@v0.9.1#subdirectory=harness",
 ```
 
 - **Pin a tag, never a branch.** A branch moves; a run recorded against it cannot be

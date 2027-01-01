@@ -3,6 +3,17 @@
 You pin a release (below, "How to upgrade"). When you move the pin, read the section of the release you move to: what it
 says can move a result, or stop a run, and what to do.
 
+## From 0.9.0 to 0.9.1
+
+Change the pin to `@v0.9.1` and reinstall with `--force-reinstall --no-deps` (step 2 of
+[How to upgrade](#how-to-upgrade)); `evh --version` prints `0.9.1`. The data format stays 8: no migration, and no result
+moves. A project still on 0.8.3 goes straight to 0.9.1 by the section below.
+
+If you migrated to format 8 on 0.9.0 and judged with `evh scorer judge` before it, check that no withheld reply text
+reached git: `git ls-files data | grep /.withheld/` prints nothing when none did. Where `git status` shows a
+`.withheld/` folder's files untracked, write `*` into that folder's `.gitignore`. Where one was committed, remove it
+from the index (`git rm --cached`) and add the `.gitignore`; a text already pushed stays in the repository's history.
+
 ## From 0.8.3 to 0.9.0
 
 Change the pin to `@v0.9.0` and reinstall. From 0.8.3, `evh --version` prints `0.9.0` when the upgrade took. From a

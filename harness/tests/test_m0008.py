@@ -191,6 +191,9 @@ def project(root):
         f"judge-verdicts/sc/{sid}/j1/i1.primary.b0.json",
         {"set_id": sid, "item_id": "i1", "scores": [4, 5]},
     )
+    # A withheld reply's text, as `judge_score._keep_withheld` keeps it: in a folder that ignores itself in git.
+    put(data, f"judge-verdicts/sc/{sid}/j1/.withheld/.gitignore", "*\n")
+    put(data, f"judge-verdicts/sc/{sid}/j1/.withheld/i1.primary.b0.txt", "the judge's withheld reply\n")
     for r in ("a_ref", "b_ref"):
         put(
             data,
@@ -479,6 +482,13 @@ for store in ("files", "sqlite"):
         tag + "the verdict moved under the new id, and names it",
         v is not None and json.loads(v)["set_id"] == sid,
         sorted(k for k in data if "verdicts" in k),
+    )
+    w = f"judge-verdicts/sc/{sid}/j1/.withheld"
+    check(
+        tag + "a withheld reply moved with the folder that keeps it out of git, the .gitignore with it",
+        data.get(f"{w}/i1.primary.b0.txt") == "the judge's withheld reply\n"
+        and data.get(f"{w}/.gitignore") == "*\n",
+        sorted(k for k in data if ".withheld" in k),
     )
     for r in ("a_ref", "b_ref"):
         key = f"runs/{r}/scores/sc@{sid}"
