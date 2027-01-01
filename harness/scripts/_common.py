@@ -20,6 +20,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, NoReturn
@@ -655,9 +656,11 @@ def build_info() -> dict[str, Any]:
         except (OSError, subprocess.SubprocessError):
             return None
 
+    at_ns = time.time_ns()  # before git looks: a file touched after this, and read, is touched during the run
     ref = git("rev-parse", "HEAD")
     # The same rule as the instrument's flag: untracked run output is not code, so a
     # previous run's directory no longer marks the next run dirty. One rule, one place.
+    from evaluation_harness import _reads  # noqa: PLC0415
     from evaluation_harness._fingerprint import _git, tree_dirt  # noqa: PLC0415
 
     dirt = tree_dirt(project_root(), _paths()["DATA"])
@@ -666,11 +669,12 @@ def build_info() -> dict[str, Any]:
         # None when git could not say (a timeout, no repository): not False, which claims a clean tree
         "dirty": bool(dirt) if dirt is not None else None,
         "source": "git",
-        # Private to the run in progress (RFC-044 H): what was changed when it started, for `_reads.settle` to match
-        # against what the run read. Never written; `_reads.public` takes it off.
+        # Private to the run in progress (RFC-044 H): what was changed when it started (nothing, when clean) and when,
+        # for `_reads.settle` to match against what the run read, and to look at the tree again when the run ends.
+        # Never written; `_reads.public` takes it off.
         **(
-            {"dirt": {"top": _git(project_root(), "rev-parse", "--show-toplevel"), "lines": dirt}}
-            if dirt
+            {"dirt": _reads.launch_state(_git(project_root(), "rev-parse", "--show-toplevel"), dirt, at_ns)}
+            if dirt is not None
             else {}
         ),
     }

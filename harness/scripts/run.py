@@ -3283,6 +3283,7 @@ def _passes(
             **({"call_once": True} if declared_once else {}),
         }
         _model_runs.write_run(this_run, identity, scratch=scratch)
+        _reads.mark_loaded()  # the adapter's imports are loaded once: an edit after this is not the code it ran
         try:
             result = one_pass(
                 {**ds, "items": plan.items} if plan is not None else ds,

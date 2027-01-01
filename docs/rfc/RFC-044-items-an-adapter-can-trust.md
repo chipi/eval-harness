@@ -205,6 +205,9 @@ that runs another program declares what that program reads with `READS = [...]`.
   its commit (`_coderec.py:32-34`).
 - A re-score's record (`rescore.py:619`) carries its parent's `dirt_read` plus its own scorer file.
 - An editable harness installed from inside the project is read like any project file: its modified modules count.
+- The tree is read again when the run ends: a tree clean at launch whose read file changed during the run, or was touched and
+  put back, is dirty with that path in `dirt_read` (beta rerun, #79 finding 2). A module already imported when the pass began is
+  loaded once, and stays exempt.
 
 A promotion of a dirty run refuses only when `dirt_read` is not empty, or when the run predates the field; `--allow-dirty`
 stays. Every page that says a run is dirty says which: "dirty: N files it did not read" or the paths it read. Recce's case

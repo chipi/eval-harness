@@ -495,6 +495,13 @@ a reporting script beside your adapter that the run never opened can be edited, 
 executes, and the program and arguments of every process it starts. A modified config your adapter opens, a module it imports, or a
 script it runs is read, and the promotion names it.
 
+**A file edited while the run reads it makes the run dirty.** The harness looks at the tree again when the run ends (and when
+it stops): a file the run read that git now lists as changed, or whose modification time is after the run began, is in
+`dirt_read`, even if it is put back the same, and the run is refused a promotion. A module your adapter imported before the pass
+began is loaded once: editing it in flight leaves the run clean, because the old code ran. The same does not hold for a file
+read on every item. Limits: a file put back with its modification time restored (`cp -p`, `rsync -t`) is not seen, and a
+process killed before it finished does not record it (its resume is judged by its own reads).
+
 **The limit: a child process's own reads are not seen.** If `call_system` runs another program (a compiler, a model server, a
 shell script) and that program reads a project file that is not in its command line, the harness cannot know. Declare it in the
 adapter, paths from the project's root; a directory counts every changed file under it:

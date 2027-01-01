@@ -17,6 +17,8 @@ from __future__ import annotations
 import contextlib
 import os
 import shlex
+import stat
+import subprocess
 import sys
 import threading
 from collections.abc import Iterator
@@ -34,6 +36,9 @@ _failed: str | None = None  # why nothing can be said; set once, for the life of
 _lost: str | None = None  # an event the hook could not record in this recording
 _opened: set[Any] = set()
 _spawned: list[tuple[str, tuple]] = []
+#: The project files already imported when a pass began, with their mtime then (`mark_loaded`): their code is loaded
+#: once, so an edit after that is not the code the run ran.
+_loaded: dict[str, int] = {}
 
 
 def _hook(event: str, args: tuple) -> None:
@@ -80,6 +85,7 @@ def recording() -> Iterator[None]:
         if _depth == 0:
             _opened.clear()
             _spawned.clear()
+            _loaded.clear()
             _lost = None
         _depth += 1
         _on = _installed
@@ -89,6 +95,26 @@ def recording() -> Iterator[None]:
         with _lock:
             _depth -= 1
             _on = _installed and _depth > 0
+
+
+def launch_state(top: str | None, lines: list[str], at_ns: int) -> dict[str, Any]:
+    """What `build_info` keeps private to the run in progress: the tree's top, the changed lines when the run started
+    (none when it was clean), and the clock then, which a file read and touched since is compared with."""
+    return {"top": top, "lines": lines, "at_ns": at_ns}
+
+
+def mark_loaded() -> None:
+    """Called when a pass begins: a project module already imported is loaded once, and is recorded with its mtime. An
+    edit after that is not the code the run ran (ADR-0038): a file imported later is not marked, so an edit before its
+    import counts."""
+    if not _on:
+        return
+    for m in list(sys.modules.values()):
+        with contextlib.suppress(Exception):
+            f = getattr(m, "__file__", None)
+            if f:
+                real = os.path.realpath(f)
+                _loaded.setdefault(real, os.stat(real).st_mtime_ns)
 
 
 def public(build: dict[str, Any]) -> dict[str, Any]:
@@ -202,6 +228,62 @@ def _read_paths(top: str, root: str) -> tuple[set[str], set[str]]:
     return files, given
 
 
+def _git_rc(top: str, *args: str) -> int:
+    """git's exit status in `top`; 128 when it could not be run, so that the caller fails closed."""
+    try:
+        return subprocess.run(  # nosec B603 B607
+            ["git", "-C", top, *args], capture_output=True, timeout=10, stdin=subprocess.DEVNULL
+        ).returncode
+    except (OSError, subprocess.SubprocessError):
+        return 128
+
+
+def _touched(top: str, root: str, at_ns: int, data_dir: str) -> list[str]:
+    """The files the run read whose mtime is at or after the run's start, as paths from the tree's top: edited while it
+    ran, and perhaps put back (git's status then says nothing, the mtime does). A file git ignores is not code; one
+    under the data folder counts only when git tracks it (the run writes and reads its own outputs there). A module
+    already imported when the pass began is exempt (`mark_loaded`). Failing to ask git keeps the file."""
+    files, _ = _read_paths(top, root)
+    top_real = os.path.realpath(top)
+    data_real = os.path.realpath(data_dir)
+    out: set[str] = set()
+    for p in {os.path.realpath(f) for f in files}:
+        if not p.startswith(top_real + os.sep):
+            continue
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue  # gone: git's status says so when the file is tracked
+        if not stat.S_ISREG(st.st_mode) or st.st_mtime_ns < at_ns:
+            continue
+        if p in _loaded and _loaded[p] < at_ns:
+            continue
+        rel = os.path.relpath(p, top_real).replace(os.sep, "/")
+        if p.startswith(data_real + os.sep):
+            keep = _git_rc(top, "ls-files", "--error-unmatch", "--", rel) != 1
+        else:
+            keep = _git_rc(top, "check-ignore", "-q", "--", rel) != 0
+        if keep:
+            out.add(rel)
+    return sorted(out)
+
+
+def _midrun(lines: list[str], start: list[str], top: str, at_ns: int) -> list[str]:
+    """The lines that appeared since the run started, less those of a module already loaded then (old code ran)."""
+    top_real = os.path.realpath(top)
+    out = []
+    for line in lines:
+        if line in start:
+            continue
+        loaded = False
+        for path, escaped in _paths_of([line]):
+            real = os.path.realpath(os.path.join(top_real, path))
+            loaded = not escaped and real in _loaded and _loaded[real] < at_ns
+        if not loaded:
+            out.append(line)
+    return out
+
+
 def _read_of(lines: list[str], top: str, root: str, declared: list[str]) -> list[str]:
     """The changed paths of `lines` that were read, or are under a path a child process was given or declares."""
     files, given = _read_paths(top, root)
@@ -236,9 +318,13 @@ def settle(
 ) -> dict[str, Any]:
     """The build a finished (or stopped) run records: `dirt_count` and `dirt_read` when its tree was dirty, which is the
     changed paths it read, with those of the run it resumes (`prior`, its build) added. `dirt_unobserved` and no
-    `dirt_read` when that cannot be said."""
+    `dirt_read` when that cannot be said.
+
+    A tree that was clean when the run started is looked at again here (ADR-0038): a file the run read that changed
+    since, or was touched and put back, makes the run dirty with that path in `dirt_read`."""
     out = public(build)
-    if build.get("dirty") is not True:
+    watched = build.get("dirty") is False and isinstance(build.get("dirt"), dict)
+    if build.get("dirty") is not True and not watched:
         if resumed and (prior or {}).get("dirty") is True:
             # The edit was committed between the stop and the resume: the tree is clean now, the run still is not.
             carried = (prior or {}).get("dirt_read")
@@ -249,24 +335,53 @@ def settle(
             else:
                 out["dirt_unobserved"] = "the run it resumed did not record what it read"
         return out
+    carried_dirty = resumed and (prior or {}).get("dirty") is True
+    launch = build.get("dirt") or {}
+    start = list(launch.get("lines") or [])
+    top = launch.get("top")
+    at_ns = int(launch.get("at_ns") or 0)
     why = _why_not(build, prior, resumed)
-    start = (build.get("dirt") or {}).get("lines") or []
-    top = (build.get("dirt") or {}).get("top")
-    out["dirt_count"] = len(start)
-    if why is None:
-        try:
-            from evaluation_harness._common import _paths, project_root  # noqa: PLC0415
-            from evaluation_harness._fingerprint import tree_dirt_detail  # noqa: PLC0415
+    now: tuple[list, str | None] | None = None
+    data_dir = ""
+    try:
+        from evaluation_harness._common import _paths, project_root  # noqa: PLC0415
+        from evaluation_harness._fingerprint import tree_dirt_detail  # noqa: PLC0415
 
-            now = tree_dirt_detail(project_root(), _paths()["DATA"])
-            lines = list(dict.fromkeys([*start, *(now[0] if now else [])]))
-            read = _read_of(lines, str(top), str(project_root()), declared_reads(adapter_path))
-            carried = list((prior or {}).get("dirt_read") or []) if resumed else []
-            out["dirt_read"] = sorted({*read, *carried})
-            out["dirt_count"] = max(out["dirt_count"], len(lines))
+        data_dir = str(_paths()["DATA"])
+        now = tree_dirt_detail(project_root(), _paths()["DATA"])
+    except Exception as exc:  # noqa: BLE001
+        why = why or f"the tree could not be read at the end of the run: {type(exc).__name__}"
+    if now is None and why is None:
+        why = "git could not say, at the end of the run, what had changed"
+    read: list[str] = []
+    lines = start
+    if why is None and now is not None:
+        try:
+            lines = list(dict.fromkeys([*start, *_midrun(now[0], start, str(top), at_ns)]))
+            touched = _touched(str(top), str(project_root()), at_ns, data_dir) if at_ns else []
+            read = sorted(
+                {
+                    *_read_of(lines, str(top), str(project_root()), declared_reads(adapter_path)),
+                    *touched,
+                }
+            )
+            lines = list(dict.fromkeys([*lines, *(f" M {t}" for t in touched)]))
         except Exception as exc:  # noqa: BLE001
             why = f"the reads could not be matched to the changed files: {type(exc).__name__}"
-    if why is not None:
+    if watched and not start and not carried_dirty:
+        # Clean when it began: it stays clean unless a file it read changed, or it cannot be said whether one did.
+        if why is None and not read:
+            return out
+        if why is not None and now is not None and not now[0]:
+            return out
+    out["dirty"] = True
+    out["dirt_count"] = max(
+        len(start), len(lines), ((prior or {}).get("dirt_count") or 0) if carried_dirty else 0
+    )
+    if why is None:
+        carried = list((prior or {}).get("dirt_read") or []) if resumed else []
+        out["dirt_read"] = sorted({*read, *carried})
+    else:
         out.pop("dirt_read", None)
         out["dirt_unobserved"] = why
     return out
