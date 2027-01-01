@@ -1419,6 +1419,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # The client left before its answer was sent (a closed tab, a cancelled fetch): not the server's fault,
+            # and there is no one to answer. Logged as 499, the status nginx gives a client that closed the request.
+            self._status = 499
         except Exception as exc:  # noqa: BLE001 — the request's last resort: printed or told to the hooks, answered 500
             if HOOKS is None:
                 traceback.print_exc(file=sys.stderr)
