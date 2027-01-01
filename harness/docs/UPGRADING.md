@@ -16,6 +16,9 @@ steps that brought it forward, so run `evh migrate` with 0.8.3 first. No run is 
 A server that reads your repository as it pulls it (a catalog or MCP server on its own checkout, with the harness at your pin)
 reads the data at every commit it pulls: 0.9.0 refuses format 7 (`old-format`), and 0.8.3 refuses format 8 (`mismatch`).
 Commit the pin's move and the migrated data together, in one commit, so that no commit it pulls has one without the other.
+The data format stays 8 between the 0.9 betas, but an earlier 0.9 beta cannot read a dataset record that has `content` (or
+`readers`): it refuses it with `V1 ... Additional properties are not allowed ('content' was unexpected)`. So a project that
+sets `content` or `readers` moves its pin in the same commit as that data.
 
 `evh migrate` can stop, with nothing written (`not-materialized`), on a reference whose texts are kept out of the project
 (`redistributed: false`), are not on this machine, and whose hashed authorship the step rewrites: before migrating, put each

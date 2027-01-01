@@ -125,14 +125,20 @@ in `failed_items` and scored as an empty answer (or by the adapter's `score_fail
 the items called have failed, which stops it as an adapter or configuration error.
 
 What a stop records: the STOPPED line gives the error's first sentence and ends "(the whole error: evh run show RUN)". The
-run's `run.json` gains `stopped`: `type` and `message` of the error that stopped it, and, when it is an HTTP error from the
-bundled provider layer (or was raised from one), its `status` and its response `body`, each kept to 4,000 characters; a
-failed item's `error` in `failed_items` keeps 4,000 too (it kept 300 before 0.9.0). An error a provider quotes the request
+run's `run.json` gains `stopped`: `type` and `message` of the error that stopped it, the `type` and `message` of each error it
+was raised from (`chain`: a run stopped because most items failed holds the last item's whole error there), and, when it or one of
+them is an HTTP error (an exception with an integer `status_code` attribute, and `body` for the response body: the bundled
+provider layer's errors have both, and so can your adapter's own), its `status` and its response `body`. Each is kept to 4,000
+characters. A plain exception (`RuntimeError("...")`, no `status_code`) keeps its type and message but has no status or body: to
+have them kept, raise an exception that carries `status_code` and `body`, or call the model through the provider layer. A
+failed item's `error` in `failed_items` keeps 4,000 too, with "caused by ..." for each error it was raised from (it kept 300
+before 0.9.0). An error a provider quotes the request
 in (a content filter, a gateway's 400) can hold an item's text, so a release of a dataset marked `text: hidden` keeps only
 the type and status of `stopped` and the mark in place of each `error`. Before either is written, every credential value the
 run used (the values of the system's `key_file`, or of `EVH_KEY_FILE`, and the key the provider reads from the environment)
 is replaced by `[key]`, at any length; the one exception is a key file's other variables (a port, a flag), which are left alone under 8 characters so a one-digit setting does not blank every digit of an error. A project adapter that reads its own key from somewhere else
-is not known to the harness: keep it out of what the adapter raises.
+is not known to the harness, and a key the harness does not know is not redacted: name it in the system (`key_file`,
+`api_key_env`, or a secret param) and it is, otherwise keep it out of what the adapter raises.
 
 **A dataset can say which systems may be called on it** (RFC-044 C): `readers: [a_v1, b_*]` on its record, set with `evh dataset
 set D --readers a_v1,b_*`. The harness refuses any other system (and any judge not named `judge:<scorer_id>/<judge_id>`) before
