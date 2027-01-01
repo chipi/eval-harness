@@ -1,6 +1,6 @@
 # RFC-044: Items an adapter can trust: pictures, who may read a dataset, and what a run says when it stops
 
-- **Status**: Accepted by the owner, 2026-12-27 ("yes"), after the review below (0.9.0, planned). Scope accepted by the owner (2026-12-27: "let's plan all of this for 0.9"; "the goal is not to
+- **Status**: Accepted and built (0.9.0): accepted by the owner, 2026-12-27 ("yes"), after the review below. Scope accepted by the owner (2026-12-27: "let's plan all of this for 0.9"; "the goal is not to
   rush 0.9"): the eight gaps of [issue #79](https://github.com/chipi/eval-harness/issues/79), with three choices made
   the same day: a dataset names the systems that may read it (an allow-list, C); pictures through every view (B, "full
   media"); and a promotion refuses a dirty run only when a file the run read changed (H, "scope the refusal too", a
