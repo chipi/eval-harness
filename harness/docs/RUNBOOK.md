@@ -1365,7 +1365,8 @@ programs it started and their arguments, and what the adapter declares in `READS
 changed. A dirty run whose `dirt_read` is empty promotes without `--allow-dirty` and says "dirty: N files it did not read"; one whose
 `dirt_read` is not empty is refused, naming those paths ("dirty: it read settings.json"). A run made before 0.9.0, a run the audit
 hook could not observe, a resume of a run that recorded none, and a changed path whose name is quoted with escapes (a non-ASCII
-name) record no `dirt_read` and are refused as every dirty run was; `evh run list` says "what it read was not recorded". The tree is read again when the run ends or stops:
+name) record no `dirt_read` and are refused as every dirty run was; `evh run list`, `evh run show` and `evh baseline list` (each version, in its history too) say "what it read was not recorded"
+(a public server's `baseline list` gives the count of files, not their names). The tree is read again when the run ends or stops:
 a tree clean at launch is recorded dirty, with the path in `dirt_read`, when a file the run read changed during the run or was touched
 and put back (its modification time is after the launch); a module imported before the pass began and edited later is not counted.
 A resume

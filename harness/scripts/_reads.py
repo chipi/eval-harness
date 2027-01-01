@@ -17,13 +17,14 @@ from __future__ import annotations
 import contextlib
 import os
 import shlex
-import stat
 import subprocess
 import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+from evaluation_harness import _store
 
 #: The events whose arguments name a process to start: what each carries is (argv, cwd) after the key's position.
 _SPAWN = frozenset({"subprocess.Popen", "os.exec", "os.posix_spawn", "os.spawn", "os.system"})
@@ -114,7 +115,7 @@ def mark_loaded() -> None:
             f = getattr(m, "__file__", None)
             if f:
                 real = os.path.realpath(f)
-                _loaded.setdefault(real, os.stat(real).st_mtime_ns)
+                _loaded.setdefault(real, _store.stat(Path(real)).st_mtime_ns)
 
 
 def public(build: dict[str, Any]) -> dict[str, Any]:
@@ -251,11 +252,10 @@ def _touched(top: str, root: str, at_ns: int, data_dir: str) -> list[str]:
         if not p.startswith(top_real + os.sep):
             continue
         try:
-            st = os.stat(p)
+            if not _store.is_file(Path(p)) or _store.stat(Path(p)).st_mtime_ns < at_ns:
+                continue
         except OSError:
             continue  # gone: git's status says so when the file is tracked
-        if not stat.S_ISREG(st.st_mode) or st.st_mtime_ns < at_ns:
-            continue
         if p in _loaded and _loaded[p] < at_ns:
             continue
         rel = os.path.relpath(p, top_real).replace(os.sep, "/")
@@ -456,6 +456,20 @@ def says(build: dict[str, Any]) -> str:
     if isinstance(n, int) and n > 0:
         return f"dirty: {n} file{'s' if n != 1 else ''} it did not read"
     return "dirty: files it did not read"
+
+
+def dirt_fields(build: dict[str, Any]) -> dict[str, Any]:
+    """What an answer about a dirty build adds (RFC-044 H, ADR-0038): `dirt_read` the paths (null: not recorded) and `dirt`
+    the sentence; a public server's answer names no path (a project's file names are its own): `dirt_read_count` and the
+    sentence of the count. Nothing for a build that was not dirty."""
+    from evaluation_harness import _visibility  # noqa: PLC0415
+
+    if build.get("dirty") is not True:
+        return {}
+    read = build.get("dirt_read")
+    if _visibility.public():
+        return {"dirt_read_count": len(read) if isinstance(read, list) else None, "dirt": says(build)}
+    return {"dirt_read": read if isinstance(read, list) else None, "dirt": says(build)}
 
 
 def declared_reads(adapter_path: Path | None) -> list[str]:

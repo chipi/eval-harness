@@ -43,7 +43,8 @@ The way out, `--allow-dirty`, loosens the check for every file at once, the one 
   project's top folder; the run it resumed recorded none; a path git quotes with escapes cannot be matched). `--allow-dirty` stays
   as it was. `evh label from-run` keeps refusing every dirty run: this changes the promotion of a baseline and nothing else.
 - **Every answer that says a run is dirty says which**: "dirty: N files it did not read", or the paths it read, or that it
-  recorded none (`run list`, `run compare`, the refusals).
+  recorded none (`run list`, `run show`, `run compare`, `baseline list` with its history, the refusals). A public server gives the
+  count of the changed files read, never the paths. The catalog's pages do not say a run is dirty, so they have nothing to add.
 
 ## Consequences
 
