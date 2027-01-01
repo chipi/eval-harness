@@ -48,6 +48,9 @@ already held a score under the same key with other rows (`would-overwrite`) stop
 sorted before it written and the rest not. Now nothing is written and the one refusal names every refused run with its cause. A script that
 relied on the partial write adds `--skip-refused`, which writes the others, lists what it skipped (`skipped` in `--json`) and
 exits 5 (`EXIT_PARTLY`) when it skipped any; 0 when it skipped none. `evh round open --scoring` re-scores the carried arms the same way: all or none, with no `--skip-refused`.
+The refusal now names the first row and key in which the held score and the re-score differ, with both values. A run whose
+adapter reports a `cost_usd` other than its bill (`_meta.usage.cost`), or none, and an adapter whose `extra` names a key its
+`score` also returns, were refused for an unchanged adapter: they are now "already scored", the held costs standing.
 
 **A script that relied on `evh arm smoke` exiting 6 for `determinism` on a hosted model, or at a temperature above 0,
 now sees exit 0:** the smoke prints it as `note: determinism: ...` and lists it in `notes` (its `--json`), not in `flags`. A

@@ -911,7 +911,10 @@ read under a label of its own so it never shares a row with the measurement it c
   written over (`would-overwrite`): then nothing is written for any run, and one refusal names every refused run with its cause,
   whatever their order (`--goal G --round R` too). `--skip-refused` writes the others and lists the skipped in the answer
   (`skipped`: `run_id`, `key`, `cause`); it then exits 5 (`EXIT_PARTLY`: some of several runs were not done, the others are
-  kept; 0 when nothing was skipped). A faithfulness refusal of a replay is still made for every run before any is scored;
+  kept; 0 when nothing was skipped). The refusal names the first row that differs (`first difference: item I, key: held A,
+  now B`). A re-score of a run that no scorer change touches is "already scored, not written again", whatever an adapter
+  reports as `cost_usd` against its bill (`_meta.usage.cost`): a re-score reads the bill again, and rows that differ only in
+  that cost keep the held costs. A faithfulness refusal of a replay is still made for every run before any is scored;
 - **a judge's verdicts** (`evh scorer judge`) are a score under each judged run, read under `judged/<scorer>`, with
   the pass's checks in `data/judge-summaries/`.
 

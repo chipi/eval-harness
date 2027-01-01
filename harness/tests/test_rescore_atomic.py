@@ -149,6 +149,12 @@ try:
             (r.returncode, text[-500:]),
         )
         check(
+            f"{tag}: the refusal names the first differing row and key, and the two values",
+            "first difference: item " + held_rows[0]["item_id"] in text
+            and ", tampered: held 1, now (absent)" in text,
+            text[-600:],
+        )
+        check(
             f"{tag}: nothing is written: the other run holds no re-score, the refusing run's held rows are as they were",
             rescores(ids[other]) == [] and rows_of(held) == held_rows and len(rescores(ids[refuser])) == 1,
             (rescores(ids[other]), len(rescores(ids[refuser]))),
@@ -257,6 +263,38 @@ try:
         and [x.get("runs") for x in doc.get("scoring") or []] == [1],
         (r.returncode, out(r)[-500:], doc.get("scoring")),
     )
+    # G: an arm re-scored unchanged is "nothing to change", not would-overwrite: what the customer of issue 79 met with
+    # three passes of one arm (`--repeat 3`), made under the adapter a re-score loads again. Each adapter reports its
+    # cost and its bill (`_meta.usage.cost`) another way; the re-score reads the bill again (a re-cost).
+    G_COMMON = """
+from types import SimpleNamespace
+
+def call_system(text, params, item):
+    return SimpleNamespace(output=text[:30] + item.item_id[:2], tokens_in=10, tokens_out=5, %s,
+                           latency_ms=None, extra=%s, meta=%s)
+
+def score(output, reference, source):
+    return {"words": float(len(output.split())), "src": float(len(source))}
+
+PRIMARY_METRIC = "words"
+"""
+    for tag, cost, extra, meta, what in (
+        ("sg1", "cost_usd=0.05", "{}", '{"usage": {"cost": 0.05}}', "the cost is the bill"),
+        ("sg2", "cost_usd=0.1", "{}", '{"usage": {"cost": 0.045870123456789}}', "the cost is not the bill"),
+        ("sg3", "cost_usd=None", "{}", '{"usage": {"cost": 0.05}}', "no cost, a bill"),
+        ("sg4", "cost_usd=0.05", '{"words": 7.0}', '{"usage": {"cost": 0.05}}', "an extra named as a score"),
+    ):
+        (proj / f"{tag}.py").write_text(G_COMMON % (cost, extra, meta), encoding="utf-8")
+        system(f"{tag}_v1", f"{tag}.py")
+        r = evh("run", "create", "--system", f"{tag}_v1", "--dataset", DS, "--repeat", "3")
+        check(f"{tag} setup: three passes", r.returncode == 0, out(r)[-300:])
+        r = evh("run", "rescore", "--dataset", DS, "--match", f"{tag}_v1")
+        text = " ".join(out(r).split())
+        check(
+            f"{tag}: {what}: the three passes re-scored unchanged are 'already scored', nothing to change, exit 0",
+            r.returncode == 0 and text.count("already scored") == 3 and "would-overwrite" not in text,
+            (r.returncode, text[-500:]),
+        )
     check(
         "--help names --skip-refused",
         "--skip-refused" in evh("run", "rescore", "--help").stdout,

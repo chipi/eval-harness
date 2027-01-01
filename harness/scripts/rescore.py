@@ -162,8 +162,11 @@ def _rescore_row(
     else:
         scored = score(output, reference, source_text) if wants_source else score(output, reference)
     row: dict[str, Any] = {"item_id": item_id, **scored}
+    extras = old.get("_extra") or {}
     for k, v in old.items():
-        if k == "item_id" or k in scored:
+        # An extra the adapter named as a score beat it at run time (`run._fill_row`), except on a replayed row: the
+        # same here, or a re-score of an unchanged arm gives other rows than the run wrote.
+        if k == "item_id" or (k in scored and not (k in extras and not old.get("resumed"))):
             continue
         # Carry ONLY things that describe the call. "Keep everything the new
         # scorer does not produce" was too generous: it carried the previous
@@ -173,7 +176,7 @@ def _rescore_row(
         # computed.
         # The row's own `_extra` names what the adapter attached at call time (any adapter's
         # extras, not only the examples' names): those describe the call too.
-        if k in CARRY or k in extra_keys or k in (old.get("_extra") or {}) or k.startswith("_"):
+        if k in CARRY or k in extra_keys or k in extras or k.startswith("_"):
             row[k] = v
 
     # ...EXCEPT THE PARTS OF `_meta` THE PARSER PRODUCED.
@@ -557,23 +560,75 @@ def _mark_record(
         new.pop("run_metrics", None)  # the source's: this scorer computed none of them
 
 
+_MISSING = "(absent)"
+
+
+def _short(v: Any) -> str:
+    text = v if v is _MISSING else json.dumps(v, sort_keys=True)
+    return text if len(text) <= 80 else text[:77] + "..."
+
+
+def _first_diff(held: Any, now: Any, path: str = "") -> tuple[str, Any, Any] | None:
+    """(the key, the held value, the new one) of the first place two rows differ, a nested key as `a.b`."""
+    if isinstance(held, dict) and isinstance(now, dict):
+        for k in sorted(set(held) | set(now)):
+            sub = f"{path}.{k}" if path else k
+            if (d := _first_diff(held.get(k, _MISSING), now.get(k, _MISSING), sub)) is not None:
+                return d
+        return None
+    return None if held == now else (path, held, now)
+
+
+def _differs_where(held: Path, rows: list[dict[str, Any]]) -> str:
+    """The first place the held rows and the re-score's differ: the item, the key, the two values."""
+    held_rows = _outputs.rows(held) or []
+    now_rows = [json.loads(_outputs.row_line(r)) for r in _outputs.prepared(held, rows)]
+    for n, (a, b) in enumerate(zip(held_rows, now_rows, strict=False), 1):
+        if a.get("item_id") != b.get("item_id"):
+            return f"row {n} is item {a.get('item_id')} as held and {b.get('item_id')} now (order or items differ)"
+        if (d := _first_diff(a, b)) is not None:
+            return f"item {a.get('item_id')}, {d[0]}: held {_short(d[1])}, now {_short(d[2])}"
+    return f"the held score has {len(held_rows)} row(s), this re-score gives {len(now_rows)}"
+
+
+def _with_held_costs(held: Path, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`rows` with each row's `cost_usd` as the held score has it: what a re-score gives but for the re-costing."""
+    by_item = {r.get("item_id"): r for r in _outputs.rows(held) or []}
+    out = []
+    for row in rows:
+        r = {k: v for k, v in row.items() if k != "cost_usd"}
+        if "cost_usd" in by_item.get(r.get("item_id"), {}):
+            r["cost_usd"] = by_item[r["item_id"]]["cost_usd"]
+        out.append(r)
+    return out
+
+
 def _overwrite_cause(
-    rid: str, scorer: str, reference: str | None, rows: list[dict[str, Any]], provenance: dict
+    rid: str,
+    scorer: str,
+    reference: str | None,
+    rows: list[dict[str, Any]],
+    provenance: dict,
+    recosted: int = 0,
 ) -> str | None:
     """Why writing this re-score would overwrite another (the run already holds a score under the same key with other
-    rows), or None when it would not: nothing held, or the same rows."""
+    rows), or None when it would not: nothing held, or the same rows. Rows that differ only in `cost_usd`, read again
+    from the bill (`recosted`), are the same measurement: the held costs stand."""
     held = _model_runs.run_dir(rid) / "scores" / _model_runs.key(scorer, reference)
     if _model_runs.record(held) is None or _outputs.rows_text(held) == _outputs.rows_as_written(held, rows):
         return None
+    if recosted and _outputs.rows_text(held) == _outputs.rows_as_written(held, _with_held_costs(held, rows)):
+        return None
+    first = f"first difference: {_differs_where(held, rows)}; "
     # The scorer's hash covers its code and the files it declares, so the same hash and other rows mean the
     # references or outputs moved, or the scorer reads something its adapter does not declare.
     if provenance.get("inputs"):
         return (
-            "its references or outputs changed under the same scorer, or the scorer reads a file its adapter "
-            "does not declare in SCORER_INPUTS (the files it declares are as they were)"
+            f"{first}its references or outputs changed under the same scorer, or the scorer reads a file its "
+            "adapter does not declare in SCORER_INPUTS (the files it declares are as they were)"
         )
     return (
-        "its references or outputs changed under the same scorer, or the scorer reads a file (a lookup "
+        f"{first}its references or outputs changed under the same scorer, or the scorer reads a file (a lookup "
         "table, a cache) that its adapter does not declare in SCORER_INPUTS"
     )
 
@@ -593,7 +648,7 @@ def _write_score(
     label_as = label_for(scorer, reference) if label_as is None else label_as
     key = _model_runs.key(scorer, reference)
     held = _model_runs.run_dir(rid) / "scores" / key
-    if cause := _overwrite_cause(rid, scorer, reference, rows, provenance):
+    if cause := _overwrite_cause(rid, scorer, reference, rows, provenance, recosted):
         die(
             f"{rid} is already scored by {key}, with other rows than this re-score gives ({cause}): a score is "
             "not written over, so nothing is. Read it as it is, or score with a scorer that differs.",
@@ -601,7 +656,8 @@ def _write_score(
         )
     if _model_runs.record(held) is not None:
         if not quiet:
-            _events.say(f"  {rid}  already scored by {key}: not written again")
+            kept = f" ({recosted} cost(s) differ from the bill: the held costs stand)" if recosted else ""
+            _events.say(f"  {rid}  already scored by {key}: not written again{kept}")
         return held, _model_runs.record(held) or new
     # no outputs of its own: they are its run's (RFC-024)
     sd = _model_runs.write_score(rid, scorer, reference, new, label_as=label_as, rows=rows)
@@ -774,7 +830,7 @@ def rescore_all(
     refused = [
         (p, cause)
         for p in plans
-        if (cause := _overwrite_cause(p.rid, p.scorer, p.reference, p.rows, p.provenance))
+        if (cause := _overwrite_cause(p.rid, p.scorer, p.reference, p.rows, p.provenance, p.recosted))
     ]
     if refused and not skip_refused:
         die(_refusal_text(refused, len(plans)), "would-overwrite")
